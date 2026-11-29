@@ -7,7 +7,7 @@
             <p class="mt-2 text-sm text-muted" x-text="heading.s"></p>
         </div>
 
-        {{-- Stepper --}}
+{{-- Stepper --}}
         <ol class="mx-auto mt-6 flex max-w-xl items-center" aria-label="Langkah registrasi">
             <template x-for="(s, idx) in steps" :key="s.n">
                 <li class="flex items-center" :class="idx < 2 ? 'flex-1' : ''" :aria-current="step === s.n ? 'step' : null">
@@ -23,7 +23,7 @@
               class="mt-8 rounded-2xl bg-white p-5 ring-1 ring-line sm:p-7" @submit.prevent="next">
             @csrf
 
-            {{-- Langkah 1: Data pemilik --}}
+{{-- Data pemilik --}}
             <div x-show="step === 1" class="grid gap-4 sm:grid-cols-2">
                 <div>
                     <label for="owner_name" class="field-label">Nama lengkap</label>
@@ -57,17 +57,17 @@
                 <div class="sm:col-span-2">
                     <label for="ktp_number" class="field-label">Nomor KTP</label>
                     <input id="ktp_number" name="ktp_number" inputmode="numeric" maxlength="19" x-model="form.ktp" placeholder="16 digit nomor KTP"
-                           class="field-input" :class="{ 'is-invalid': errors.ktp }">
+                        class="field-input" :class="{ 'is-invalid': errors.ktp }">
                     <p class="field-error" x-show="errors.ktp" x-text="errors.ktp" x-cloak></p>
                 </div>
             </div>
 
-            {{-- Langkah 2: Data stand --}}
+{{-- Data stand --}}
             <div x-show="step === 2" x-cloak class="grid gap-4 sm:grid-cols-2">
                 <div>
                     <label for="stand_name" class="field-label">Nama stand</label>
                     <input id="stand_name" name="stand_name" x-model="form.standName" placeholder="Dapur Bu Siti"
-                           class="field-input" :class="{ 'is-invalid': errors.standName }">
+                        class="field-input" :class="{ 'is-invalid': errors.standName }">
                     <p class="field-error" x-show="errors.standName" x-text="errors.standName" x-cloak></p>
                 </div>
                 <div>

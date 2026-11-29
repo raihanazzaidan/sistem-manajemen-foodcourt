@@ -2,10 +2,12 @@
     // Aman walau route halaman lain belum dibuat anggota lain.
     $forgotUrl   = Route::has('password.request') ? route('password.request') : '#';
     $registerUrl = Route::has('daftar.penjual') ? route('daftar.penjual') : '#';
+    $adminUrl    = Route::has('admin.dashboard') ? route('admin.dashboard') : '';
 @endphp
 <x-layouts.tamu title="Masuk">
     <div x-data="formMasuk({
             demo: true,
+            adminUrl: @js($adminUrl),
             email: @js(old('email', '')),
             role: @js(old('role', 'mahasiswa')),
             serverError: @js($errors->first('email')),
