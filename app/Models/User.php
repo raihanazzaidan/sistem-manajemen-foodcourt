@@ -34,6 +34,6 @@ class User extends Authenticatable
 
     public function stan(): HasOne
 {
-    return $this->hasOne(Stan::class, 'user_id');
+    return $this->hasOne(Stan::class, 'id_pemilik'); #calvin : sebelum = user_id (sesuai stan.php)
 }
 }
