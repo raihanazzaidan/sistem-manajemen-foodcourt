@@ -37,7 +37,7 @@ Alpine.data('formMasuk', (config = {}) => ({
     // true = hanya simulasi. Ubah ke false di Blade saat route login backend sudah ada.
     demo: config.demo ?? true,
     demoMessage: '',
-
+    adminUrl: config.adminUrl || '',
     attempts: 0,
     lockSeconds: 0,
 
@@ -68,7 +68,6 @@ Alpine.data('formMasuk', (config = {}) => ({
 
         return !this.errors.email && !this.errors.password;
     },
-
     submit() {
         if (this.locked) return;
 
@@ -78,7 +77,12 @@ Alpine.data('formMasuk', (config = {}) => ({
         }
 
         if (this.demo) {
-            this.demoMessage = `Validasi berhasil sebagai ${this.current.label} (mode demo, backend belum tersambung).`;
+            // Mode demo: hanya dashboard admin yang sudah ada, peran lain menampilkan pesan.
+            if (this.role === 'admin' && this.adminUrl) {
+                window.location.href = this.adminUrl;
+                return;
+            }
+            this.demoMessage = `Validasi berhasil sebagai ${this.current.label}. Dashboard ${this.current.label.toLowerCase()} belum dibuat (mode demo).`;
             return;
         }
         this.$refs.form.submit(); // kirim ke backend (POST + CSRF)

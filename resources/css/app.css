@@ -22,6 +22,8 @@
     --color-success-bg: #e8f7ef;
     --color-warn: #b7791f;
     --color-warn-bg: #fff4d6;
+    --color-sidebar: #0f2a47;
+    --color-sidebar-2: #17375a;
 }
 
 [x-cloak] { display: none !important; }

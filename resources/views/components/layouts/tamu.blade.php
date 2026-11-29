@@ -1,4 +1,4 @@
-@props(['title' => 'Foodcourt UNESA', 'width' => 'max-w-md'])
+@props(['title' => 'FOODCOURT UNESA', 'width' => 'max-w-md'])
 <!DOCTYPE html>
 <html lang="id">
 <head>
