@@ -15,6 +15,10 @@ return new class extends Migration
             $table->id();
             $table->string('nama_stan');
             $table->foreignId('id_pemilik')->constrained('users')->cascadeOnDelete();
+            $table->text('deskripsi')->nullable();
+            $table->string('kategori')->nullable();
+            $table->enum('status', ['aktif', 'nonaktif'])->default('nonaktif');
+            $table->string('logo')->nullable();
             $table->timestamps();
         });
     }
