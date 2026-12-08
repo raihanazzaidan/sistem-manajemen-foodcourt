@@ -11,6 +11,10 @@ class Stan extends Model
     protected $fillable = [
         'id_pemilik',
         'nama_stan',
+        'deskripsi',
+        'kategori',
+        'status',
+        'logo',
     ];
 
     public function user(): BelongsTo

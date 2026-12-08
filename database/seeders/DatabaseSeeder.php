@@ -54,6 +54,10 @@ class DatabaseSeeder extends Seeder
             ['id_pemilik' => $penjual1->id],
             [
                 'nama_stan' => 'Stan 01 - Lalapan & Geprek Cak Budi',
+                'deskripsi' => 'Menyediakan berbagai macam lalapan dan ayam geprek dengan sambal spesial.',
+                'kategori' => 'makanan berat',
+                'status' => 'aktif',
+                'logo' => null,
             ]
         );
 
