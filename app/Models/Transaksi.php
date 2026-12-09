@@ -3,8 +3,37 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Transaksi extends Model
 {
-    //
+    protected $table = 'transaksis';
+
+    protected $fillable = [
+        'kode_transaksi',
+        'id_pembeli',
+        'total_bayar',
+        'status_pembayaran',
+        'midtrans_transaction_id',
+        'qr_string',
+        'qr_url',
+        'expires_at',
+        'paid_at',
+    ];
+
+    protected $casts = [
+        'expires_at' => 'datetime',
+        'paid_at' => 'datetime',
+    ];
+
+    public function pesanans(): HasMany
+    {
+        return $this->hasMany(Pesanan::class, 'id_transaksi');
+    }
+
+    public function pembeli(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'id_pembeli');
+    }
 }

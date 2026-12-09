@@ -1,14 +1,22 @@
 <?php
 
+use App\Http\Controllers\Admin\SettlementController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\MidtransWebhookController;
+use App\Http\Controllers\Pembeli\CheckoutController;
+use App\Http\Controllers\Pembeli\KeranjangController;
 use App\Http\Controllers\Penjual\MenuController;
+use App\Http\Controllers\Penjual\PendapatanController;
 use App\Http\Controllers\Penjual\StanController;
 use Illuminate\Support\Facades\Route;
 
 // Route Auth Publik
 Route::post('register', [AuthController::class, 'register']);
 Route::post('login', [AuthController::class, 'login']);
+
+// Route Webhook Midtrans (Publik, divalidasi dengan SHA-512 signature_key)
+Route::post('webhooks/midtrans', MidtransWebhookController::class)->name('webhooks.midtrans');
 
 // Route Katalog Publik (Bisa dilihat tanpa login)
 Route::get('stan', [StanController::class, 'index']);
@@ -21,10 +29,27 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('me', [AuthController::class, 'me']);
     Route::post('logout', [AuthController::class, 'logout']);
 
+    // Keranjang & Multi-Stan Checkout QRIS Dinamis
+    Route::get('keranjang', [KeranjangController::class, 'index']);
+    Route::post('keranjang/items', [KeranjangController::class, 'storeItem']);
+    Route::put('keranjang/items/{itemKeranjang}', [KeranjangController::class, 'updateItem']);
+    Route::delete('keranjang/items/{itemKeranjang}', [KeranjangController::class, 'destroyItem']);
+    Route::delete('keranjang', [KeranjangController::class, 'clear']);
+
+    Route::post('checkout', [CheckoutController::class, 'store']);
+    Route::get('transaksi', [CheckoutController::class, 'index']);
+    Route::get('transaksi/{kodeTransaksi}', [CheckoutController::class, 'show']);
+    Route::get('transaksi/{kodeTransaksi}/status', [CheckoutController::class, 'checkStatus']);
+
     // Khusus Admin
     Route::middleware('role:admin')->group(function () {
         Route::apiResource('user', UserController::class);
         Route::delete('stan/{stan}', [StanController::class, 'destroy']);
+
+        // Rekap Pendapatan & Pencairan Dana (Settlement) per Stan
+        Route::get('admin/settlement', [SettlementController::class, 'index']);
+        Route::get('admin/settlement/stan/{stan}', [SettlementController::class, 'show']);
+        Route::post('admin/settlement/stan/{stan}/cairkan', [SettlementController::class, 'settle']);
     });
 
     // Khusus Penjual & Admin
@@ -32,5 +57,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('stan', [StanController::class, 'store']);
         Route::put('stan/{stan}', [StanController::class, 'update']);
         Route::apiResource('menu', MenuController::class)->except(['index', 'show']);
+
+        // Rekap Pendapatan & Status Settlement Stan milik Penjual
+        Route::get('penjual/pendapatan', [PendapatanController::class, 'index']);
     });
 });
