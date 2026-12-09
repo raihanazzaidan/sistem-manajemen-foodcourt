@@ -4,7 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
-class menu_pesanan extends Model
+class MenuPesanan extends Model
 {
     protected $fillable = [
         'id_pesanan',

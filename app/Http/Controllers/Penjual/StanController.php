@@ -28,7 +28,7 @@ class StanController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'id_pemilik' => ['required', 'exists:users,id'],
+            'id_user'    => ['required', 'exists:users,id'],
             'nama_stan'  => ['required', 'string', 'max:255'],
             'deskripsi'  => ['nullable', 'string', 'max:255'],
             'kategori'   => ['nullable', Rule::in(['makanan berat', 'makanan ringan', 'minuman'])],
@@ -36,6 +36,7 @@ class StanController extends Controller
             'logo'       => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
 
+        $validated['id_user'] = $request->user()->id;
         $validated['status'] ??= 'nonaktif';
 
         if ($request->hasFile('logo')) {
@@ -63,7 +64,7 @@ class StanController extends Controller
     public function update(Request $request, Stan $stan)
     {
         $validated = $request->validate([
-            'id_pemilik' => ['sometimes', 'required', 'exists:users,id'],
+            'id_user'    => ['sometimes', 'required', 'exists:users,id'],
             'nama_stan'  => ['sometimes', 'required', 'string', 'max:255'],
             'deskripsi'  => ['nullable', 'string', 'max:255'],
             'kategori'   => ['sometimes', 'required', Rule::in(['makanan berat', 'makanan ringan', 'minuman'])],
