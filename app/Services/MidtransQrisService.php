@@ -194,6 +194,7 @@ class MidtransQrisService
 
                 $lockedTransaksi->update([
                     'status_pembayaran' => 'paid',
+                    'status' => 'sedang diproses',
                     'paid_at' => $paidAt,
                     'midtrans_transaction_id' => $payload['transaction_id'] ?? $lockedTransaksi->midtrans_transaction_id,
                 ]);
@@ -219,7 +220,7 @@ class MidtransQrisService
         });
     }
 
-    protected function cancelPendingOrdersAndRestoreStock(Transaksi $lockedTransaksi, string $newPaymentStatus): void
+    public function cancelPendingOrdersAndRestoreStock(Transaksi $lockedTransaksi, string $newPaymentStatus): void
     {
         $pendingPesanans = Pesanan::query()
             ->with('menuPesanans')
@@ -244,6 +245,7 @@ class MidtransQrisService
 
         $lockedTransaksi->update([
             'status_pembayaran' => $newPaymentStatus,
+            'status' => 'dibatalkan',
         ]);
     }
 

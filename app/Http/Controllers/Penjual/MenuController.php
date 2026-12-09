@@ -4,35 +4,62 @@ namespace App\Http\Controllers\Penjual;
 
 use App\Http\Controllers\Controller;
 use App\Models\Menu;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
 class MenuController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request): JsonResponse
     {
         $menus = Menu::with('stan')
-            ->when($request->id_stan, fn($q, $idStan) => $q->where('id_stan', $idStan))
-            ->when($request->kategori, fn($q, $kategori) => $q->where('kategori', $kategori))
+            ->when($request->id_stan, fn ($q, $idStan) => $q->where('id_stan', $idStan))
+            ->when($request->kategori, fn ($q, $kategori) => $q->where('kategori', strtolower((string) $kategori)))
             ->latest()
             ->get();
 
         return response()->json([
             'success' => true,
             'message' => 'Daftar menu berhasil diambil.',
-            'data'    => $menus,
+            'data' => $menus,
         ]);
     }
 
-    public function store(Request $request) #calvin/////////////////////
+    public function store(Request $request): JsonResponse
     {
+        $user = $request->user();
+        $ownedStan = $user->stan;
+
+        if ($user->role !== 'admin') {
+            if ($ownedStan === null) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Anda belum memiliki stan terdaftar.',
+                ], 403);
+            }
+
+            if ($request->filled('id_stan') && $request->integer('id_stan') !== (int) $ownedStan->id) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Anda tidak memiliki akses untuk menambah menu di stan ini.',
+                ], 403);
+            }
+
+            $request->merge(['id_stan' => $ownedStan->id]);
+        }
+
+        if ($request->has('kategori') && is_string($request->input('kategori'))) {
+            $request->merge(['kategori' => strtolower($request->input('kategori'))]);
+        }
+
         $validated = $request->validate([
-            'id_stan'   => ['required', 'exists:stans,id'],
+            'id_stan' => ['required', 'exists:stans,id'],
             'nama_menu' => ['required', 'string', 'max:255'],
-            'harga'     => ['required', 'integer', 'min:0'],
-            'stok'      => ['required', 'integer', 'min:0'],
-            'kategori'  => ['required', 'enum:makanan,minuman,add on'],
-            'foto'      => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'harga' => ['required', 'integer', 'min:0'],
+            'stok' => ['required', 'integer', 'min:0'],
+            'kategori' => ['required', Rule::in(['makanan', 'minuman', 'add on'])],
+            'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
 
         if ($request->hasFile('foto')) {
@@ -45,31 +72,58 @@ class MenuController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Menu berhasil ditambahkan.',
-            'data'    => $menu,
+            'data' => $menu,
         ], 201);
     }
 
-    public function show(Menu $menu) # calvin/////////////////////
+    public function show(Menu $menu): JsonResponse
     {
         $menu->load('stan');
 
         return response()->json([
             'success' => true,
             'message' => 'Detail menu berhasil diambil.',
-            'data'    => $menu,
+            'data' => $menu,
         ]);
     }
 
-    public function update(Request $request, Menu $menu) #calvin/////////////////////
+    public function update(Request $request, Menu $menu): JsonResponse
     {
+        $user = $request->user();
+        $menu->loadMissing('stan');
+
+        if ($user->role !== 'admin') {
+            if ($menu->stan === null || (int) $menu->stan->id_user !== (int) $user->id) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Anda tidak memiliki akses untuk mengubah menu ini.',
+                ], 403);
+            }
+
+            if ($request->filled('id_stan') && $request->integer('id_stan') !== (int) $menu->id_stan) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Anda tidak dapat memindahkan menu ke stan lain.',
+                ], 403);
+            }
+        }
+
+        if ($request->has('kategori') && is_string($request->input('kategori'))) {
+            $request->merge(['kategori' => strtolower($request->input('kategori'))]);
+        }
+
         $validated = $request->validate([
-            'id_stan'   => ['sometimes', 'required', 'exists:stans,id'],
+            'id_stan' => ['sometimes', 'required', 'exists:stans,id'],
             'nama_menu' => ['sometimes', 'required', 'string', 'max:255'],
-            'harga'     => ['sometimes', 'required', 'integer', 'min:0'],
-            'stok'      => ['sometimes', 'required', 'integer', 'min:0'],
-            'kategori'  => ['sometimes', 'required', 'string', 'max:100'],
-            'foto'      => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'harga' => ['sometimes', 'required', 'integer', 'min:0'],
+            'stok' => ['sometimes', 'required', 'integer', 'min:0'],
+            'kategori' => ['sometimes', 'required', Rule::in(['makanan', 'minuman', 'add on'])],
+            'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
+
+        if ($user->role !== 'admin') {
+            unset($validated['id_stan']);
+        }
 
         if ($request->hasFile('foto')) {
             if ($menu->foto && Storage::disk('public')->exists($menu->foto)) {
@@ -77,6 +131,8 @@ class MenuController extends Controller
             }
 
             $validated['foto'] = $request->file('foto')->store('menus', 'public');
+        } else {
+            unset($validated['foto']);
         }
 
         $menu->update($validated);
@@ -85,12 +141,24 @@ class MenuController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Menu berhasil diperbarui.',
-            'data'    => $menu,
+            'data' => $menu,
         ]);
     }
 
-    public function destroy(Menu $menu) # calvin/////////////////////
+    public function destroy(Request $request, Menu $menu): JsonResponse
     {
+        $user = $request->user();
+        $menu->loadMissing('stan');
+
+        if ($user->role !== 'admin') {
+            if ($menu->stan === null || (int) $menu->stan->id_user !== (int) $user->id) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Anda tidak memiliki akses untuk menghapus menu ini.',
+                ], 403);
+            }
+        }
+
         if ($menu->foto && Storage::disk('public')->exists($menu->foto)) {
             Storage::disk('public')->delete($menu->foto);
         }

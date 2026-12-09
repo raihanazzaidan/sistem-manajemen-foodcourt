@@ -1,0 +1,124 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Meja;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+class MejaController extends Controller
+{
+    /**
+     * Daftar meja aktif untuk pembeli saat checkout (publik).
+     */
+    public function index(): JsonResponse
+    {
+        $mejas = Meja::query()
+            ->where('is_active', true)
+            ->orderBy('nomor')
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Daftar meja aktif berhasil diambil.',
+            'data' => $mejas,
+        ]);
+    }
+
+    /**
+     * Daftar seluruh meja untuk Admin (termasuk yang nonaktif).
+     */
+    public function adminIndex(Request $request): JsonResponse
+    {
+        $mejas = Meja::query()
+            ->when(
+                $request->has('is_active'),
+                fn ($q) => $q->where('is_active', filter_var($request->input('is_active'), FILTER_VALIDATE_BOOLEAN))
+            )
+            ->orderBy('nomor')
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Daftar master meja berhasil diambil.',
+            'data' => $mejas,
+        ]);
+    }
+
+    /**
+     * Menambahkan master meja baru (khusus Admin).
+     */
+    public function store(Request $request): JsonResponse
+    {
+        $nomorInput = $request->input('nomor_meja', $request->input('nomor'));
+        $request->merge(['nomor' => $nomorInput]);
+
+        $validated = $request->validate([
+            'nomor' => ['required', 'string', 'max:50', 'unique:mejas,nomor'],
+            'keterangan' => ['nullable', 'string', 'max:255'],
+            'is_active' => ['sometimes', 'boolean'],
+        ]);
+
+        $meja = Meja::query()->create([
+            'nomor' => $validated['nomor'],
+            'keterangan' => $validated['keterangan'] ?? null,
+            'is_active' => $validated['is_active'] ?? true,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Meja berhasil ditambahkan.',
+            'data' => $meja,
+        ], 201);
+    }
+
+    /**
+     * Detail satu meja (khusus Admin).
+     */
+    public function show(Meja $meja): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'message' => 'Detail meja berhasil diambil.',
+            'data' => $meja,
+        ]);
+    }
+
+    /**
+     * Memperbarui data meja (khusus Admin).
+     */
+    public function update(Request $request, Meja $meja): JsonResponse
+    {
+        if ($request->has('nomor_meja') || $request->has('nomor')) {
+            $request->merge(['nomor' => $request->input('nomor_meja', $request->input('nomor'))]);
+        }
+
+        $validated = $request->validate([
+            'nomor' => ['sometimes', 'required', 'string', 'max:50', Rule::unique('mejas', 'nomor')->ignore($meja->id)],
+            'keterangan' => ['nullable', 'string', 'max:255'],
+            'is_active' => ['sometimes', 'boolean'],
+        ]);
+
+        $meja->update($validated);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Data meja berhasil diperbarui.',
+            'data' => $meja->fresh(),
+        ]);
+    }
+
+    /**
+     * Menghapus master meja (khusus Admin).
+     */
+    public function destroy(Meja $meja): JsonResponse
+    {
+        $meja->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Meja berhasil dihapus.',
+        ]);
+    }
+}

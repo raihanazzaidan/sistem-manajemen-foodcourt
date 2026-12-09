@@ -26,6 +26,19 @@ class Pesanan extends Model
         'expires_at' => 'datetime',
     ];
 
+    protected $appends = [
+        'lokasi_pengantaran',
+    ];
+
+    public function getLokasiPengantaranAttribute(): string
+    {
+        if ($this->tipe_order === 'dine-in' && $this->id_meja !== null && $this->meja !== null) {
+            return "Meja {$this->meja->nomor}";
+        }
+
+        return 'Takeaway';
+    }
+
     public function transaksi(): BelongsTo
     {
         return $this->belongsTo(Transaksi::class, 'id_transaksi');

@@ -67,9 +67,9 @@ class CheckoutController extends Controller
 
         if ($idMeja !== null) {
             $meja = Meja::findOrFail($idMeja);
-            if ($meja->status !== 'tersedia') {
+            if (! $meja->is_active) {
                 throw ValidationException::withMessages([
-                    'id_meja' => ["Meja nomor {$meja->nomor} sedang tidak tersedia."],
+                    'id_meja' => ["Meja nomor {$meja->nomor} sedang tidak aktif."],
                 ]);
             }
         }
@@ -153,6 +153,7 @@ class CheckoutController extends Controller
                     'id_pembeli' => $user->id,
                     'total_bayar' => $totalBayar,
                     'status_pembayaran' => 'pending',
+                    'status' => 'menunggu pembayaran',
                     'expires_at' => $initialExpiresAt,
                 ]);
 

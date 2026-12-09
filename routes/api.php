@@ -3,11 +3,13 @@
 use App\Http\Controllers\Admin\SettlementController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\MejaController;
 use App\Http\Controllers\MidtransWebhookController;
 use App\Http\Controllers\Pembeli\CheckoutController;
 use App\Http\Controllers\Pembeli\KeranjangController;
 use App\Http\Controllers\Penjual\MenuController;
 use App\Http\Controllers\Penjual\PendapatanController;
+use App\Http\Controllers\Penjual\PesananController;
 use App\Http\Controllers\Penjual\StanController;
 use Illuminate\Support\Facades\Route;
 
@@ -23,6 +25,7 @@ Route::get('stan', [StanController::class, 'index']);
 Route::get('stan/{stan}', [StanController::class, 'show']);
 Route::get('menu', [MenuController::class, 'index']);
 Route::get('menu/{menu}', [MenuController::class, 'show']);
+Route::get('meja', [MejaController::class, 'index']);
 
 // Route Wajib Login (Header: Authorization: Bearer <token>)
 Route::middleware('auth:sanctum')->group(function () {
@@ -50,6 +53,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('admin/settlement', [SettlementController::class, 'index']);
         Route::get('admin/settlement/stan/{stan}', [SettlementController::class, 'show']);
         Route::post('admin/settlement/stan/{stan}/cairkan', [SettlementController::class, 'settle']);
+
+        // Master Meja Kantin (Lokasi Pengantaran)
+        Route::get('admin/meja', [MejaController::class, 'adminIndex']);
+        Route::apiResource('admin/meja', MejaController::class)->except(['index'])->parameters(['meja' => 'meja']);
     });
 
     // Khusus Penjual & Admin
@@ -57,6 +64,11 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('stan', [StanController::class, 'store']);
         Route::put('stan/{stan}', [StanController::class, 'update']);
         Route::apiResource('menu', MenuController::class)->except(['index', 'show']);
+
+        // Operasional Pesanan & Walk-In Stan
+        Route::get('penjual/pesanan', [PesananController::class, 'index']);
+        Route::post('penjual/pesanan/walk-in', [PesananController::class, 'storeWalkIn']);
+        Route::match(['put', 'patch'], 'penjual/pesanan/{pesanan}/status', [PesananController::class, 'updateStatus']);
 
         // Rekap Pendapatan & Status Settlement Stan milik Penjual
         Route::get('penjual/pendapatan', [PendapatanController::class, 'index']);

@@ -2,11 +2,11 @@
 
 namespace Database\Seeders;
 
+use App\Models\Mahasiswa;
+use App\Models\Meja;
 use App\Models\Menu;
 use App\Models\Stan;
-use App\Models\Mahasiswa;
 use App\Models\User;
-
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
@@ -82,7 +82,7 @@ class DatabaseSeeder extends Seeder
                 'nama_menu' => 'Nasi Ayam Geprek Sambal Bawang',
                 'harga' => 13000,
                 'stok' => 25,
-                'kategori' => 'Makanan',
+                'kategori' => 'makanan',
                 'foto' => null,
             ],
             [
@@ -90,7 +90,7 @@ class DatabaseSeeder extends Seeder
                 'nama_menu' => 'Nasi Lalapan Lele Goreng',
                 'harga' => 12000,
                 'stok' => 20,
-                'kategori' => 'Makanan',
+                'kategori' => 'makanan',
                 'foto' => null,
             ],
             [
@@ -98,7 +98,7 @@ class DatabaseSeeder extends Seeder
                 'nama_menu' => 'Nasi Tahu Tempe Penyet',
                 'harga' => 9000,
                 'stok' => 30,
-                'kategori' => 'Makanan',
+                'kategori' => 'makanan',
                 'foto' => null,
             ],
         ];
@@ -110,6 +110,23 @@ class DatabaseSeeder extends Seeder
                     'nama_menu' => $menu['nama_menu'],
                 ],
                 $menu
+            );
+        }
+
+        // seed meja kantin (Meja 1 - Meja 30)
+        for ($i = 1; $i <= 30; $i++) {
+            $area = match (true) {
+                $i <= 10 => 'Area Depan',
+                $i <= 20 => 'Area Tengah',
+                default => 'Area Belakang',
+            };
+
+            Meja::updateOrCreate(
+                ['nomor' => sprintf('M-%02d', $i)],
+                [
+                    'keterangan' => $area,
+                    'is_active' => true,
+                ]
             );
         }
     }

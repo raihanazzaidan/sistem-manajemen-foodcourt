@@ -15,6 +15,7 @@ class Transaksi extends Model
         'id_pembeli',
         'total_bayar',
         'status_pembayaran',
+        'status',
         'midtrans_transaction_id',
         'qr_string',
         'qr_url',
