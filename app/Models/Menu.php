@@ -34,7 +34,7 @@ class Menu extends Model
      * Dipakai saat checkout / pesanan walk-in agar stok tidak minus
      * ketika dua pembeli memesan menu yang sama secara bersamaan.
      */
-    public static function kurangiStokAman #rung barrrrrrr
+    public static function kurangiStokAman() #rung barrrrrrr
     {
     }
 }
