@@ -4,10 +4,13 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Validation\ValidationException;
 
 class Menu extends Model
 {
+    use SoftDeletes;
+
     protected $fillable = [
         'id_stan',
         'nama_menu',
@@ -15,6 +18,7 @@ class Menu extends Model
         'stok',
         'kategori',
         'foto',
+        'deleted_by',
     ];
 
     protected $appends = [ // calvin : tambah status_ketersediaan ////////
@@ -24,6 +28,11 @@ class Menu extends Model
     public function stan(): BelongsTo
     {
         return $this->belongsTo(Stan::class, 'id_stan');
+    }
+
+    public function deletedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'deleted_by');
     }
 
     public function getStatusKetersediaanAttribute(): string // calvin : tambah status_ketersediaan ///////////

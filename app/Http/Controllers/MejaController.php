@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Meja;
+use App\Services\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -66,6 +67,8 @@ class MejaController extends Controller
             'is_active' => $validated['is_active'] ?? true,
         ]);
 
+        ActivityLogger::log('Tambah', 'Meja', "Menambahkan meja {$meja->nomor}", $request->user(), ['meja_id' => $meja->id]);
+
         return response()->json([
             'success' => true,
             'message' => 'Meja berhasil ditambahkan.',
@@ -102,6 +105,8 @@ class MejaController extends Controller
 
         $meja->update($validated);
 
+        ActivityLogger::log('Ubah', 'Meja', "Memperbarui meja {$meja->nomor}", $request->user(), ['meja_id' => $meja->id]);
+
         return response()->json([
             'success' => true,
             'message' => 'Data meja berhasil diperbarui.',
@@ -112,9 +117,12 @@ class MejaController extends Controller
     /**
      * Menghapus master meja (khusus Admin).
      */
-    public function destroy(Meja $meja): JsonResponse
+    public function destroy(Request $request, Meja $meja): JsonResponse
     {
+        $meja->update(['deleted_by' => $request->user()?->id]);
         $meja->delete();
+
+        ActivityLogger::log('Hapus', 'Meja', "Menghapus meja {$meja->nomor}", $request->user(), ['meja_id' => $meja->id]);
 
         return response()->json([
             'success' => true,

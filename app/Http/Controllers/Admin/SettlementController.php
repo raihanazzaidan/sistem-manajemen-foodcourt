@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Pesanan;
 use App\Models\Stan;
+use App\Services\ActivityLogger;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -126,6 +127,14 @@ class SettlementController extends Controller
 
         $stan->loadMissing('user:id,name,email');
 
+        ActivityLogger::log(
+            'Ubah',
+            'Settlement',
+            "Mencairkan dana stan {$stan->nama_stan} sejumlah Rp".number_format($hasilPencairan['total_dana_dicairkan'], 0, ',', '.'),
+            $request->user(),
+            ['stan_id' => $stan->id, 'jumlah_pesanan' => $hasilPencairan['jumlah_pesanan_dicairkan']]
+        );
+
         return response()->json([
             'success' => true,
             'message' => 'Detail settlement stan berhasil diambil.',
@@ -197,6 +206,14 @@ class SettlementController extends Controller
                 'pesanan_ids' => $settledIds,
             ];
         });
+
+        ActivityLogger::log(
+            'Ubah',
+            'Settlement',
+            "Mencairkan dana stan {$stan->nama_stan} sejumlah Rp".number_format($hasilPencairan['total_dana_dicairkan'], 0, ',', '.'),
+            $request->user(),
+            ['stan_id' => $stan->id, 'jumlah_pesanan' => $hasilPencairan['jumlah_pesanan_dicairkan']]
+        );
 
         return response()->json([
             'success' => true,

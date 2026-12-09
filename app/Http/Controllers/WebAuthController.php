@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -39,6 +40,8 @@ class WebAuthController extends Controller
         }
 
         $request->session()->regenerate();
+
+        ActivityLogger::log('Login', 'Akun', 'Login ke aplikasi', $user);
 
         return match ($user->role) {
             'admin' => redirect()->intended(route('admin.dashboard')),

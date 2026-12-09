@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Penjual;
 
 use App\Http\Controllers\Controller;
 use App\Models\Menu;
+use App\Services\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -68,6 +69,8 @@ class MenuController extends Controller
 
         $menu = Menu::create($validated);
         $menu->load('stan');
+
+        ActivityLogger::log('Tambah', 'Menu', "Menambahkan menu {$menu->nama_menu}", $user, ['menu_id' => $menu->id]);
 
         return response()->json([
             'success' => true,
@@ -138,6 +141,8 @@ class MenuController extends Controller
         $menu->update($validated);
         $menu->load('stan');
 
+        ActivityLogger::log('Ubah', 'Menu', "Memperbarui menu {$menu->nama_menu}", $user, ['menu_id' => $menu->id]);
+
         return response()->json([
             'success' => true,
             'message' => 'Menu berhasil diperbarui.',
@@ -159,11 +164,10 @@ class MenuController extends Controller
             }
         }
 
-        if ($menu->foto && Storage::disk('public')->exists($menu->foto)) {
-            Storage::disk('public')->delete($menu->foto);
-        }
-
+        $menu->update(['deleted_by' => $user->id]);
         $menu->delete();
+
+        ActivityLogger::log('Hapus', 'Menu', "Menghapus menu {$menu->nama_menu}", $user, ['menu_id' => $menu->id]);
 
         return response()->json([
             'success' => true,

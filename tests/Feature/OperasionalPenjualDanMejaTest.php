@@ -69,7 +69,7 @@ class OperasionalPenjualDanMejaTest extends TestCase
         $this->deleteJson("/api/admin/meja/{$mejaId}")
             ->assertOk();
 
-        $this->assertDatabaseMissing('mejas', ['id' => $mejaId]);
+        $this->assertSoftDeleted('mejas', ['id' => $mejaId]);
     }
 
     public function test_beberapa_transaksi_berbeda_dapat_menggunakan_meja_yang_sama_secara_bersamaan(): void

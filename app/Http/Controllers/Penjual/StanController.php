@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Penjual;
 
 use App\Http\Controllers\Controller;
 use App\Models\Stan;
+use App\Services\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -59,6 +60,8 @@ class StanController extends Controller
         }
 
         $stan = Stan::create($validated);
+
+        ActivityLogger::log('Tambah', 'Tenant', "Menambahkan stan {$stan->nama_stan}", $user, ['stan_id' => $stan->id]);
 
         return response()->json([
             'success' => true,
@@ -127,6 +130,8 @@ class StanController extends Controller
 
         $stan->update($validated);
 
+        ActivityLogger::log('Ubah', 'Tenant', "Memperbarui data stan {$stan->nama_stan}", $user, ['stan_id' => $stan->id]);
+
         return response()->json([
             'success' => true,
             'message' => 'Data stan berhasil diperbarui.',
@@ -134,13 +139,12 @@ class StanController extends Controller
         ]);
     }
 
-    public function destroy(Stan $stan): JsonResponse
+    public function destroy(Request $request, Stan $stan): JsonResponse
     {
-        if ($stan->logo) {
-            Storage::disk('public')->delete($stan->logo);
-        }
-
+        $stan->update(['deleted_by' => $request->user()?->id]);
         $stan->delete();
+
+        ActivityLogger::log('Hapus', 'Tenant', "Menghapus stan {$stan->nama_stan}", $request->user(), ['stan_id' => $stan->id]);
 
         return response()->json([
             'success' => true,

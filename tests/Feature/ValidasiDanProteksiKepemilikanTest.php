@@ -79,7 +79,7 @@ class ValidasiDanProteksiKepemilikanTest extends TestCase
             ->assertJsonPath('data.kategori', 'add on');
 
         $this->deleteJson("/api/menu/{$menuAId}")->assertOk();
-        $this->assertDatabaseMissing('menus', ['id' => $menuAId]);
+        $this->assertSoftDeleted('menus', ['id' => $menuAId]);
     }
 
     public function test_penjual_tidak_bisa_aktivasi_stan_sendiri_atau_mengubah_stan_penjual_lain(): void

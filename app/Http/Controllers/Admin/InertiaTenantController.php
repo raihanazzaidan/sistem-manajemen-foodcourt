@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Stan;
+use App\Services\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -61,13 +62,17 @@ class InertiaTenantController extends Controller
             'kategori' => $kategori,
         ]);
 
+        ActivityLogger::log('Ubah', 'Tenant', "Memperbarui data tenant {$stan->nama_stan}", $request->user(), ['stan_id' => $stan->id]);
+
         return back()->with('success', "Data tenant {$stan->nama_stan} berhasil diperbarui.");
     }
 
-    public function toggleStatus(Stan $stan): RedirectResponse
+    public function toggleStatus(Request $request, Stan $stan): RedirectResponse
     {
         $newStatus = $stan->status === 'aktif' ? 'nonaktif' : 'aktif';
         $stan->update(['status' => $newStatus]);
+
+        ActivityLogger::log('Ubah', 'Tenant', "Mengubah status tenant {$stan->nama_stan} menjadi {$newStatus}", $request->user(), ['stan_id' => $stan->id]);
 
         return back()->with('success', "Status {$stan->nama_stan} diubah menjadi {$newStatus}.");
     }

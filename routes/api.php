@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Admin\LogAktivitasController;
+use App\Http\Controllers\Admin\PemulihanController;
 use App\Http\Controllers\Admin\SettlementController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AuthController;
@@ -57,6 +59,12 @@ Route::middleware('auth:sanctum')->group(function () {
         // Master Meja Kantin (Lokasi Pengantaran)
         Route::get('admin/meja', [MejaController::class, 'adminIndex']);
         Route::apiResource('admin/meja', MejaController::class)->except(['index'])->parameters(['meja' => 'meja']);
+
+        // Pemulihan Data (Soft Deletes) & Log Aktivitas Audit
+        Route::get('admin/pemulihan', [PemulihanController::class, 'index']);
+        Route::post('admin/pemulihan/{tipe}/{id}/restore', [PemulihanController::class, 'restore']);
+        Route::get('admin/log-aktivitas', [LogAktivitasController::class, 'index']);
+        Route::get('admin/log-aktivitas/export', [LogAktivitasController::class, 'export']);
     });
 
     // Khusus Penjual & Admin
