@@ -36,12 +36,11 @@ function isActive(href) {
 </script>
 
 <template>
-    <div class="min-h-screen w-full overflow-x-hidden bg-[#f5f7fa] text-[#10233f]" style="font-family: Inter, Arial, sans-serif;">
+    <div class="h-screen w-full overflow-hidden bg-[#f5f7fa] text-[#111827]" style="font-family: Inter, Arial, sans-serif;">
 
 <!-- TOPBAR -->
-        <header class="sticky top-0 z-40 flex min-h-[76px] items-center justify-between gap-2 bg-[#0b3c6f] px-3 py-2 text-white sm:px-5 lg:px-7">
+        <header class="fixed left-0 top-0 z-50 flex h-[76px] min-h-[76px] w-full items-center justify-between gap-2 bg-[#0b3c6f] px-3 py-2 text-white sm:h-[88px] sm:min-h-[88px] sm:px-5 lg:px-7">
             <div class="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
-
                 <button type="button" class="shrink-0 rounded-md p-1 hover:bg-white/10 lg:hidden" @click="sidebarOpen = !sidebarOpen" aria-label="Buka navigasi">
                     <AdminIcon name="menu" :size="24" />
                 </button>
@@ -77,11 +76,11 @@ function isActive(href) {
         </header>
 
 <!-- AREA UTAMA -->
-        <div class="flex min-h-[calc(100vh-76px)]">
+        <div class="flex h-full w-full pt-[76px] sm:pt-[88px]">
 
 <!-- SIDEBAR DESKTOP -->
             <aside
-                class="group sticky top-[76px] hidden h-[calc(100vh-76px)] w-[76px] shrink-0 flex-col overflow-x-hidden overflow-y-auto border-r border-[#164d80] bg-[#0b3c6f] px-2 py-6 transition-[width,padding] duration-300 ease-in-out hover:w-[270px] hover:px-4 lg:flex"
+                class="group peer fixed left-0 top-[76px] z-40 hidden h-[calc(100vh-76px)] w-[76px] flex-col overflow-x-hidden overflow-y-auto border-r border-[#164d80] bg-[#0b3c6f] px-2 py-6 transition-[width,padding] duration-200 ease-in-out hover:w-[270px] hover:px-4 sm:top-[88px] sm:h-[calc(100vh-88px)] lg:flex"
             >
                 <nav class="space-y-2">
                     <Link
@@ -96,66 +95,64 @@ function isActive(href) {
                         </span>
 
                         <span
-                            class="min-w-0 max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-[max-width,opacity] duration-300 ease-in-out group-hover:max-w-[190px] group-hover:opacity-100"
+                            class="min-w-0 max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-[max-width,opacity] duration-200 ease-in-out group-hover:max-w-[190px] group-hover:opacity-100"
                         >{{ item.label }}</span>
                     </Link>
                 </nav>
             </aside>
 
-<!-- SIDEBAR MOBILE DAN TABLET -->
-            <div v-if="sidebarOpen" class="fixed inset-0 z-50 lg:hidden">
-                <div class="absolute inset-0 bg-[#10233f]/50" @click="sidebarOpen = false"></div>
-
-                <aside class="relative flex h-full w-[85vw] max-w-[300px] flex-col overflow-y-auto bg-[#0b3c6f] px-4 py-5 shadow-xl">
-
-                    <div class="mb-6 flex items-center justify-between border-b border-white/15 pb-4">
-                        <div class="flex items-center gap-3">
-                            <img src="/images/unesa.png" alt="Logo UNESA" class="h-10 w-10 object-contain"/>
-                            <div>
-                                <p class="text-sm font-bold text-white">ADMIN FOODCOURT</p>
-                                <p class="text-[10px] text-[#d7e2ef]">UNIVERSITAS NEGERI SURABAYA</p>
-                            </div>
-                        </div>
-
-                        <button type="button" class="shrink-0 rounded-md p-2 text-white hover:bg-[#164d80]" @click="sidebarOpen = false" aria-label="Tutup navigasi">
-                            <AdminIcon name="close" :size="23" />
-                        </button>
-                    </div>
-
-                    <p class="mb-3 px-3 text-[11px] font-semibold uppercase tracking-wider text-[#a9c2dc]">Menu Navigasi</p>
-
-                    <nav class="space-y-2">
-                        <Link
-                            v-for="item in navigation"
-                            :key="item.href"
-                            :href="item.href"
-                            class="flex min-h-12 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors"
-                            :class="isActive(item.href) ? 'bg-[#e5e7eb] text-[#0b3c6f] shadow-sm' : 'bg-transparent text-white hover:bg-[#164d80]'"
-                            @click="sidebarOpen = false"
-                        >
-                            <AdminIcon :name="item.icon" :size="22" />
-                            <span>{{ item.label }}</span>
-                        </Link>
-                    </nav>
-
-                    <div class="mt-auto border-t border-white/15 pt-4">
-                        <p class="truncate text-sm font-semibold text-white">{{ adminName }}</p>
-                        <p class="text-xs text-[#d7e2ef]">Administrator</p>
-                    </div>
-                </aside>
-            </div>
-
 <!-- KONTEN HALAMAN -->
-            <main class="min-w-0 w-full flex-1 overflow-x-auto px-4 py-5 pb-24 sm:px-6 sm:py-7 lg:px-9 lg:py-8 lg:pb-8">
+            <main class="min-w-0 h-full w-full flex-1 overflow-x-hidden overflow-y-auto px-4 py-5 pb-24 transition-[margin] duration-200 ease-in-out sm:px-6 sm:py-7 lg:ml-[76px] lg:px-9 lg:py-8 lg:pb-8 lg:peer-hover:ml-[270px]">
                 <div class="min-w-0 w-full max-w-full">
                     <slot />
                 </div>
             </main>
         </div>
 
+<!-- SIDEBAR MOBILE DAN TABLET -->
+        <div v-if="sidebarOpen" class="fixed inset-0 z-[60] lg:hidden">
+            <div class="absolute inset-0 bg-[#10233f]/50" @click="sidebarOpen = false"></div>
+
+            <aside class="relative flex h-full w-[85vw] max-w-[300px] flex-col overflow-y-auto bg-[#0b3c6f] px-4 py-5 shadow-xl">
+                <div class="mb-6 flex items-center justify-between border-b border-white/15 pb-4">
+                    <div class="flex items-center gap-3">
+                        <img src="/images/unesa.png" alt="Logo UNESA" class="h-10 w-10 object-contain"/>
+                        <div>
+                            <p class="text-sm font-bold text-white">ADMIN FOODCOURT</p>
+                            <p class="text-[10px] text-[#d7e2ef]">UNIVERSITAS NEGERI SURABAYA</p>
+                        </div>
+                    </div>
+
+                    <button type="button" class="shrink-0 rounded-md p-2 text-white hover:bg-[#164d80]" @click="sidebarOpen = false" aria-label="Tutup navigasi">
+                        <AdminIcon name="close" :size="23" />
+                    </button>
+                </div>
+
+                <p class="mb-3 px-3 text-[11px] font-semibold uppercase tracking-wider text-[#a9c2dc]">Menu Navigasi</p>
+
+                <nav class="space-y-2">
+                    <Link
+                        v-for="item in navigation"
+                        :key="item.href"
+                        :href="item.href"
+                        class="flex min-h-12 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors"
+                        :class="isActive(item.href) ? 'bg-[#e5e7eb] text-[#0b3c6f] shadow-sm' : 'bg-transparent text-white hover:bg-[#164d80]'"
+                        @click="sidebarOpen = false"
+                    >
+                        <AdminIcon :name="item.icon" :size="22" />
+                        <span>{{ item.label }}</span>
+                    </Link>
+                </nav>
+
+                <div class="mt-auto border-t border-white/15 pt-4">
+                    <p class="truncate text-sm font-semibold text-white">{{ adminName }}</p>
+                    <p class="text-xs text-[#d7e2ef]">Administrator</p>
+                </div>
+            </aside>
+        </div>
+
 <!-- NAVIGASI BAWAH MOBILE DAN TABLET -->
         <nav class="fixed bottom-0 left-0 z-40 grid h-[68px] w-full grid-cols-4 border-t border-[#dce4ee] bg-white px-2 pb-[env(safe-area-inset-bottom)] shadow-[0_-3px_12px_rgba(16,35,63,0.05)] lg:hidden">
-
             <Link v-for="item in mobileNavigation" :key="item.href" :href="item.href" class="flex min-w-0 flex-col items-center justify-center gap-1 px-1 text-[10px] font-medium transition-colors" :class="isActive(item.href) ? 'text-[#0b3c6f]' : 'text-[#8795a7]'">
                 <span class="flex h-8 w-10 items-center justify-center rounded-lg transition-colors" :class="isActive(item.href) ? 'bg-[#e5e7eb]' : ''">
                     <AdminIcon :name="item.icon" :size="21" />

@@ -16,15 +16,15 @@ Route::get('/status-pendaftaran/{status?}', fn (string $status = 'terkirim') => 
 
 // Frontend dashboard admin
 Route::prefix('admin')->name('admin.')->group(function () {
-    Route::redirect('/', '/admin/dashboard');
+Route::redirect('/', '/admin/dashboard');
 
 
 
     // Dashboard Admin
     Route::get('/dashboard', fn () => Inertia::render('Admin/Dashboard'))->name('dashboard');
     Route::get('/tenant', fn () => Inertia::render('Admin/Tenant'))->name('tenant');
+    Route::get('/mahasiswa', fn () => Inertia::render('Admin/Mahasiswa'))->name('mahasiswa');
     // Halaman lainnya sementara masih menggunakan Blade
-    Route::view('/mahasiswa', 'admin.mahasiswa')->name('mahasiswa');
     Route::view('/meja', 'admin.meja')->name('meja');
     Route::view('/pesanan', 'admin.pesanan')->name('pesanan');
     Route::view('/laporan', 'admin.laporan')->name('laporan');
