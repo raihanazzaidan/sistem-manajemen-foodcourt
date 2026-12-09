@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('stans', function (Blueprint $table) {
             $table->id();
             $table->string('nama_stan');
-            $table->foreignId('id_pemilik')->constrained('users')->cascadeOnDelete();
+            $table->foreignId('id_user')->constrained('users')->cascadeOnDelete();
             $table->text('deskripsi')->nullable();
             $table->string('kategori')->nullable();
             $table->enum('status', ['aktif', 'nonaktif'])->default('nonaktif');

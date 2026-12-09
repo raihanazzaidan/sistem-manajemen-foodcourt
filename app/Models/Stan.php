@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Stan extends Model
 {
     protected $fillable = [
-        'id_pemilik',
+        'id_user',
         'nama_stan',
         'deskripsi',
         'kategori',
@@ -19,7 +19,7 @@ class Stan extends Model
 
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'id_pemilik');
+        return $this->belongsTo(User::class, 'id_user');
     }
 
     public function menus(): HasMany

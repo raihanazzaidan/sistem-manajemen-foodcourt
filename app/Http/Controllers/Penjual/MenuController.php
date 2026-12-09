@@ -31,7 +31,7 @@ class MenuController extends Controller
             'nama_menu' => ['required', 'string', 'max:255'],
             'harga'     => ['required', 'integer', 'min:0'],
             'stok'      => ['required', 'integer', 'min:0'],
-            'kategori'  => ['required', 'string', 'max:100'],
+            'kategori'  => ['required', 'enum:makanan,minuman,add on'],
             'foto'      => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
 

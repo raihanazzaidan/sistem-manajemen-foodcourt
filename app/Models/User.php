@@ -6,17 +6,17 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
 {
-    use HasFactory, Notifiable;
+    use HasApiTokens, HasFactory, Notifiable;
 
     protected $fillable = [
         'name',
         'email',
-        'role',
-        'google_id',
         'password',
+        'role',
     ];
 
     protected $hidden = [
@@ -32,8 +32,13 @@ class User extends Authenticatable
         ];
     }
 
+    public function mahasiswa(): HasOne
+    {
+        return $this->hasOne(Mahasiswa::class, 'id_user');
+    }
+
     public function stan(): HasOne
-{
-    return $this->hasOne(Stan::class, 'id_pemilik'); #calvin : sebelum = user_id (sesuai stan.php)
-}
+    {
+        return $this->hasOne(Stan::class, 'id_user');
+    }
 }

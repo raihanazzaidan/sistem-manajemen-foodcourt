@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::create('keranjangs', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('id_pembeli')->constrained('users')->cascadeOnDelete();
+            $table->foreignId('id_pembeli')->unique()->constrained('users')->cascadeOnDelete();
             $table->timestamps();
         });
     }
