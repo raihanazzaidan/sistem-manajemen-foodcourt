@@ -37,7 +37,29 @@ class HandleInertiaRequests extends Middleware
     {
         return [
             ...parent::share($request),
-            //
+            'auth' => [
+                'user' => function () use ($request) {
+                    $user = $request->user();
+
+                    if ($user === null) {
+                        return null;
+                    }
+
+                    if ($user->role === 'mahasiswa') {
+                        $user->loadMissing('mahasiswa');
+                    } elseif ($user->role === 'penjual') {
+                        $user->loadMissing('stan');
+                    }
+
+                    return $user;
+                },
+            ],
+            'flash' => [
+                'success' => fn () => $request->session()->get('success'),
+                'error' => fn () => $request->session()->get('error'),
+                'warning' => fn () => $request->session()->get('warning'),
+                'info' => fn () => $request->session()->get('info'),
+            ],
         ];
     }
 }

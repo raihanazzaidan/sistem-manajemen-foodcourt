@@ -1,7 +1,12 @@
-﻿<script setup>
-import { computed, ref } from 'vue'
-import { Head } from '@inertiajs/vue3'
+<script setup>
+import { computed, ref, watch } from 'vue'
+import { Head, router } from '@inertiajs/vue3'
 import AdminLayout from '../../Layouts/AdminLayout.vue'
+
+const props = defineProps({
+    tenants: { type: Array, default: () => [] },
+    applications: { type: Array, default: () => [] },
+})
 
 const activeTab = ref('tenant')
 const search = ref('')
@@ -18,17 +23,16 @@ const selectedDocument = ref(null)
 const decisionType = ref('')
 const decisionNote = ref('')
 
-const tenants = ref([
-    { id: 1, name: 'Kedai Nusantara', owner: 'Ahmad Fauzi', email: 'kedainusantara@email.com', phone: '081234567890', stall: 'A01', category: 'Makanan', status: 'Aktif', createdAt: '01 Desember 2026', activities: ['Akun tenant dibuat oleh Admin', 'Informasi tenant diperbarui'] },
-    { id: 2, name: 'Chicken Corner', owner: 'Siti Rahma', email: 'chickencorner@email.com', phone: '081234567891', stall: 'A02', category: 'Makanan', status: 'Aktif', createdAt: '02 Desember 2026', activities: ['Akun tenant dibuat oleh Admin'] },
-    { id: 3, name: 'Fresh Drink', owner: 'Dimas Pratama', email: 'freshdrink@email.com', phone: '081234567892', stall: 'B01', category: 'Minuman', status: 'Nonaktif', createdAt: '03 Desember 2026', activities: ['Akun tenant dibuat oleh Admin', 'Tenant dinonaktifkan oleh Admin'] }
-])
+const tenants = ref([...props.tenants])
+const applications = ref([...props.applications])
 
-const applications = ref([
-    { id: 1, businessName: 'Bakso Kampus', owner: 'Budi Santoso', email: 'bakso.kampus@email.com', phone: '081234567899', category: 'Makanan', submittedAt: '09 Desember 2026', status: 'terkirim', note: '', documents: [{ id: 1, name: 'Dokumen pendukung 1.pdf', type: 'PDF' }, { id: 2, name: 'Dokumen pendukung 2.pdf', type: 'PDF' }, { id: 3, name: 'Foto usaha.jpg', type: 'Gambar' }] },
-    { id: 2, businessName: 'Fresh Juice', owner: 'Nadia Putri', email: 'freshjuice@email.com', phone: '081234567898', category: 'Minuman', submittedAt: '08 Desember 2026', status: 'menunggu', note: '', documents: [{ id: 1, name: 'Dokumen pendukung 1.pdf', type: 'PDF' }, { id: 2, name: 'Foto usaha.jpg', type: 'Gambar' }] },
-    { id: 3, businessName: 'Rice Bowl UNESA', owner: 'Rizky Pratama', email: 'ricebowl@email.com', phone: '081234567897', category: 'Makanan', submittedAt: '07 Desember 2026', status: 'revisi', note: 'Mohon lengkapi kembali dokumen pendukung.', documents: [{ id: 1, name: 'Dokumen pendukung 1.pdf', type: 'PDF' }] }
-])
+watch(() => props.tenants, value => {
+    tenants.value = [...value]
+})
+
+watch(() => props.applications, value => {
+    applications.value = [...value]
+})
 
 const form = ref({ name: '', owner: '', email: '', phone: '', stall: '', category: 'Makanan' })
 
@@ -82,19 +86,21 @@ const openEditForm = tenant => {
 }
 
 const saveTenant = () => {
-    if (!form.value.name || !form.value.owner || !form.value.email || !form.value.stall) {
+    if (!form.value.name || !selectedTenant.value) {
         alert('Lengkapi seluruh data tenant terlebih dahulu.')
         return
     }
 
-    const index = tenants.value.findIndex(tenant => tenant.id === selectedTenant.value?.id)
-
-    if (index === -1) return
-
-    tenants.value[index] = { ...tenants.value[index], ...form.value }
-    tenants.value[index].activities.unshift('Informasi tenant diperbarui')
-    showForm.value = false
-    selectedTenant.value = null
+    router.put(`/admin/tenant/${selectedTenant.value.id}`, {
+        name: form.value.name,
+        category: form.value.category,
+    }, {
+        preserveScroll: true,
+        onSuccess: () => {
+            showForm.value = false
+            selectedTenant.value = null
+        },
+    })
 }
 
 const openDetail = tenant => {
@@ -103,8 +109,9 @@ const openDetail = tenant => {
 }
 
 const toggleStatus = tenant => {
-    tenant.status = tenant.status === 'Aktif' ? 'Nonaktif' : 'Aktif'
-    tenant.activities.unshift(`Status tenant diubah menjadi ${tenant.status}`)
+    router.patch(`/admin/tenant/${tenant.id}/status`, {}, {
+        preserveScroll: true,
+    })
 }
 
 const openResetPassword = tenant => {

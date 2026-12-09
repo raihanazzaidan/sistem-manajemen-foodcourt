@@ -6,7 +6,7 @@
 @endphp
 <x-layouts.tamu title="Masuk">
     <div x-data="formMasuk({
-            demo: true,
+            demo: false,
             adminUrl: @js($adminUrl),
             email: @js(old('email', '')),
             role: @js(old('role', 'mahasiswa')),

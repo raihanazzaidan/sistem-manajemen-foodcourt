@@ -1,41 +1,20 @@
-﻿
+
 <script setup>
+import { computed } from 'vue'
 import { Link } from '@inertiajs/vue3'
 import AdminLayout from '../../Layouts/AdminLayout.vue'
 
 defineOptions({ layout: AdminLayout })
 
-// Data sementara
-const statistics = [
-    { label: 'Tenant Aktif', value: '12', description: 'Seluruh tenant' },
-    { label: 'Pesanan Hari Ini', value: '512', description: 'Menu Terjual' },
-    { label: 'Pembayaran Berhasil', value: 'Rp8.420.000', description: 'Total Transaksi Berhasil' },
-    { label: 'Dana Belum Dicairkan', value: 'Rp5.920.000', description: 'Total dana tenant yang belum dicairkan' },
-]
+const props = defineProps({
+    statistics: { type: Array, default: () => [] },
+    orderStatusSummary: { type: Array, default: () => [] },
+    totalDailyOrders: { type: Number, default: 0 },
+    dailyTenantTransactions: { type: Array, default: () => [] },
+    incomingPayments: { type: Array, default: () => [] },
+})
 
-const orderStatusSummary = [
-    { label: 'Menunggu Pembayaran', description: 'Menunggu pembayaran mahasiswa', count: 38, dotClass: 'bg-[#D97706]', badgeClass: 'bg-amber-50 text-[#D97706]' },
-    { label: 'Menunggu Konfirmasi', description: 'Menunggu verifikasi pembayaran', count: 24, dotClass: 'bg-[#D97706]', badgeClass: 'bg-amber-50 text-[#D97706]' },
-    { label: 'Dibayar', description: 'Pembayaran telah dikonfirmasi', count: 22, dotClass: 'bg-[#2563EB]', badgeClass: 'bg-blue-50 text-[#2563EB]' },
-    { label: 'Diproses', description: 'Pesanan sedang disiapkan tenant', count: 112, dotClass: 'bg-[#2563EB]', badgeClass: 'bg-blue-50 text-[#2563EB]' },
-    { label: 'Siap Diambil', description: 'Pesanan siap diserahkan', count: 24, dotClass: 'bg-[#16A34A]', badgeClass: 'bg-green-50 text-[#16A34A]' },
-    { label: 'Selesai', description: 'Pesanan telah diselesaikan', count: 292, dotClass: 'bg-[#16A34A]', badgeClass: 'bg-green-50 text-[#16A34A]' },
-]
-
-const totalDailyOrders = orderStatusSummary.reduce((total, item) => total + item.count, 0)
-
-const dailyTenantTransactions = [
-    { name: 'Ayam Geprek Jaya', ordersToday: 86, completedRevenue: 'Rp1.820.000' },
-    { name: 'Bakso Malang', ordersToday: 74, completedRevenue: 'Rp1.460.000' },
-    { name: 'Es Teh Kampus', ordersToday: 61, completedRevenue: 'Rp645.000' },
-]
-
-const incomingPayments = [
-    { order: 'FC-0124', tenant: 'Ayam Geprek Jaya', amount: 'Rp45.000', time: '10.32 WIB' },
-    { order: 'FC-0123', tenant: 'Bakso Malang', amount: 'Rp32.000', time: '10.18 WIB' },
-    { order: 'FC-0122', tenant: 'Es Teh Kampus', amount: 'Rp18.000', time: '09.56 WIB' },
-    { order: 'FC-0121', tenant: 'Mie Ayam Pakde', amount: 'Rp28.000', time: '09.42 WIB' },
-]
+const totalDailyOrders = computed(() => props.totalDailyOrders || props.orderStatusSummary.reduce((total, item) => total + item.count, 0))
 </script>
 
 <template>
