@@ -7,6 +7,7 @@
         ['admin.mahasiswa', 'Kelola Mahasiswa', 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21c0-4 4-6 8-6s8 2 8 6', null],
         ['admin.meja', 'Kelola Meja', 'M3 9h18M5 9v11M19 9v11M7 9V6h10v3', null],
         ['admin.pesanan', 'Pesanan', 'M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6', 8],
+        ['admin.pembayaran', 'Manajemen Pembayaran', 'M2 5h20v14H2zM2 10h20M6 15h4', null],
         ['admin.laporan', 'Laporan', 'M4 20V10M10 20V4M16 20v-7M22 20H2', null],
         ['admin.pengumuman', 'Pengumuman', 'M18 16v-5a6 6 0 10-12 0v5l-2 2h16l-2-2zM10 21h4', null],
         ['admin.domain-email', 'Domain Email', 'M16 12a4 4 0 11-8 0 4 4 0 018 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-3.5 7', null],
@@ -51,11 +52,11 @@
 
         <nav class="mt-4 flex-1 space-y-1 overflow-y-auto" aria-label="Menu admin">
             @foreach ($menu as [$rute, $label, $ikon, $badge])
-                @php($aktif = request()->routeIs($rute))
-                <a href="{{ route($rute) }}" @if ($aktif) aria-current="page" @endif
+                @php($aktif = $rute === 'admin.pembayaran' ? request()->is('admin/pembayaran', 'admin/pembayaran/*') : request()->routeIs($rute, $rute.'.*'))
+                <a href="{{ $rute === 'admin.pembayaran' ? '/admin/pembayaran' : route($rute) }}" @if ($aktif) aria-current="page" @endif
                    @class([
                        'flex items-center gap-3 rounded-xl border-l-4 px-3 py-2.5 text-[13px] font-medium transition',
-                       'border-brand bg-sidebar-2 text-white' => $aktif,
+                       'border-[#d4af37] bg-[#d4af37] text-[#0b3c6f]' => $aktif,
                        'border-transparent text-white/70 hover:bg-sidebar-2/60 hover:text-white' => ! $aktif,
                    ])>
                     <svg class="size-[18px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="{{ $ikon }}"/></svg>

@@ -1,22 +1,29 @@
+
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
 
 Route::redirect('/', '/masuk');
 
-// Frontend login & registrasi 
+// Frontend login dan registrasi
 Route::view('/masuk', 'autentikasi.masuk')->name('login');
 Route::view('/daftar-stand', 'autentikasi.daftar-penjual')->name('daftar.penjual');
-Route::get('/status-pendaftaran/{status?}', fn(string $status = 'terkirim') => view('penjual.status-pendaftaran', compact('status')))
+
+Route::get('/status-pendaftaran/{status?}', fn (string $status = 'terkirim') => view('penjual.status-pendaftaran', compact('status')))
     ->whereIn('status', ['terkirim', 'menunggu', 'revisi', 'ditolak', 'disetujui'])
     ->name('penjual.status-pendaftaran');
 
-
-// Frontend dashboard admin (data contoh, belum ada backend)
+// Frontend dashboard admin
 Route::prefix('admin')->name('admin.')->group(function () {
     Route::redirect('/', '/admin/dashboard');
-    Route::view('/dashboard', 'admin.dashboard')->name('dashboard');
-    Route::view('/tenant', 'admin.tenant')->name('tenant');
+
+
+
+    // Dashboard Admin
+    Route::get('/dashboard', fn () => Inertia::render('Admin/Dashboard'))->name('dashboard');
+    Route::get('/tenant', fn () => Inertia::render('Admin/Tenant'))->name('tenant');
+    // Halaman lainnya sementara masih menggunakan Blade
     Route::view('/mahasiswa', 'admin.mahasiswa')->name('mahasiswa');
     Route::view('/meja', 'admin.meja')->name('meja');
     Route::view('/pesanan', 'admin.pesanan')->name('pesanan');
