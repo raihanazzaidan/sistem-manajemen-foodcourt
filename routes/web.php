@@ -11,6 +11,7 @@ Route::get('/status-pendaftaran/{status?}', fn(string $status = 'terkirim') => v
     ->whereIn('status', ['terkirim', 'menunggu', 'revisi', 'ditolak', 'disetujui'])
     ->name('penjual.status-pendaftaran');
 
+
 // Frontend dashboard admin (data contoh, belum ada backend)
 Route::prefix('admin')->name('admin.')->group(function () {
     Route::redirect('/', '/admin/dashboard');
