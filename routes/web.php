@@ -36,10 +36,10 @@ Route::prefix('admin')
         Route::get('/tenant', [InertiaTenantController::class, 'index'])->name('tenant');
         Route::put('/tenant/{stan}', [InertiaTenantController::class, 'update'])->name('tenant.update');
         Route::patch('/tenant/{stan}/status', [InertiaTenantController::class, 'toggleStatus'])->name('tenant.toggle-status');
-
+        Route::get('/meja', fn () => Inertia::render('Admin/Meja'))->name('meja');
+        Route::get('/meja', fn () => Inertia::render('Admin/Meja'))->name('meja');
+        Route::get('/mahasiswa', fn () => Inertia::render('Admin/Mahasiswa'))->name('mahasiswa');
         // Halaman lainnya sementara masih menggunakan Blade
-        Route::view('/mahasiswa', 'admin.mahasiswa')->name('mahasiswa');
-        Route::view('/meja', 'admin.meja')->name('meja');
         Route::view('/pesanan', 'admin.pesanan')->name('pesanan');
         Route::view('/laporan', 'admin.laporan')->name('laporan');
         Route::view('/pengumuman', 'admin.pengumuman')->name('pengumuman');
