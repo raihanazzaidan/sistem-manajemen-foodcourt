@@ -35,7 +35,7 @@ Alpine.data('formMasuk', (config = {}) => ({
     errors: { email: config.serverError || '', password: '' },
 
     // true = hanya simulasi. Ubah ke false di Blade saat route login backend sudah ada.
-    demo: config.demo ?? true,
+    demo: config.demo ?? false,
     demoMessage: '',
     adminUrl: config.adminUrl || '',
     attempts: 0,

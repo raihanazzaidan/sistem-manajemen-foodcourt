@@ -12,7 +12,6 @@ class AuthController extends Controller
 {
     public function register(Request $request)
     {
-        // Role default adalah 'mahasiswa' jika tidak dikirim; 'admin' diblokir dari registrasi publik
         $role = $request->input('role', 'mahasiswa');
 
         $rules = [
