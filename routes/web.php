@@ -11,6 +11,16 @@ use App\Models\Transaksi;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
+use App\Http\Controllers\GoogleAuthController;
+
+
+Route::middleware('guest')->group(function () {
+    Route::get('/auth/google/redirect', [GoogleAuthController::class, 'redirect'])
+        ->name('google.redirect');
+
+    Route::get('/auth/google/callback', [GoogleAuthController::class, 'callback'])
+        ->name('google.callback');
+});
 
 Route::redirect('/', '/masuk');
 
@@ -20,7 +30,7 @@ Route::post('/masuk', [WebAuthController::class, 'login'])->name('login.attempt'
 Route::post('/keluar', [WebAuthController::class, 'logout'])->name('logout');
 Route::view('/daftar-stand', 'autentikasi.daftar-penjual')->name('daftar.penjual');
 
-Route::get('/status-pendaftaran/{status?}', fn (string $status = 'terkirim') => view('penjual.status-pendaftaran', compact('status')))
+Route::get('/status-pendaftaran/{status?}', fn(string $status = 'terkirim') => view('penjual.status-pendaftaran', compact('status')))
     ->whereIn('status', ['terkirim', 'menunggu', 'revisi', 'ditolak', 'disetujui'])
     ->name('penjual.status-pendaftaran');
 
@@ -36,9 +46,9 @@ Route::prefix('admin')
         Route::get('/tenant', [InertiaTenantController::class, 'index'])->name('tenant');
         Route::put('/tenant/{stan}', [InertiaTenantController::class, 'update'])->name('tenant.update');
         Route::patch('/tenant/{stan}/status', [InertiaTenantController::class, 'toggleStatus'])->name('tenant.toggle-status');
-        Route::get('/meja', fn () => Inertia::render('Admin/Meja'))->name('meja');
-        Route::get('/meja', fn () => Inertia::render('Admin/Meja'))->name('meja');
-        Route::get('/mahasiswa', fn () => Inertia::render('Admin/Mahasiswa'))->name('mahasiswa');
+        Route::get('/meja', fn() => Inertia::render('Admin/Meja'))->name('meja');
+        Route::get('/meja', fn() => Inertia::render('Admin/Meja'))->name('meja');
+        Route::get('/mahasiswa', fn() => Inertia::render('Admin/Mahasiswa'))->name('mahasiswa');
         // Halaman lainnya sementara masih menggunakan Blade
         Route::view('/pesanan', 'admin.pesanan')->name('pesanan');
         Route::view('/laporan', 'admin.laporan')->name('laporan');
@@ -59,11 +69,11 @@ Route::prefix('tenant')
             $stan = $request->user()->stan;
             $pesanans = $stan
                 ? Pesanan::with(['meja:id,nomor,keterangan', 'menuPesanans'])
-                    ->where('id_stan', $stan->id)
-                    ->whereNotIn('status', ['menunggu pembayaran', 'dibatalkan'])
-                    ->latest()
-                    ->take(10)
-                    ->get()
+                ->where('id_stan', $stan->id)
+                ->whereNotIn('status', ['menunggu pembayaran', 'dibatalkan'])
+                ->latest()
+                ->take(10)
+                ->get()
                 : collect();
 
             return Inertia::render('Tenant/Dashboard', [
@@ -88,10 +98,10 @@ Route::prefix('tenant')
                 'stan' => $stan,
                 'pesanans' => $stan
                     ? Pesanan::with(['meja:id,nomor,keterangan', 'pembeli:id,name', 'menuPesanans'])
-                        ->where('id_stan', $stan->id)
-                        ->whereNotIn('status', ['menunggu pembayaran', 'dibatalkan'])
-                        ->oldest()
-                        ->get()
+                    ->where('id_stan', $stan->id)
+                    ->whereNotIn('status', ['menunggu pembayaran', 'dibatalkan'])
+                    ->oldest()
+                    ->get()
                     : collect(),
                 'mejas' => Meja::query()->where('is_active', true)->orderBy('nomor')->get(),
             ]);
@@ -104,15 +114,15 @@ Route::prefix('tenant')
                 'stan' => $stan,
                 'pesanans' => $stan
                     ? Pesanan::with(['meja:id,nomor', 'transaksi:id,kode_transaksi,status_pembayaran,paid_at', 'menuPesanans'])
-                        ->where('id_stan', $stan->id)
-                        ->whereIn('status', ['selesai', 'dibatalkan'])
-                        ->latest()
-                        ->get()
+                    ->where('id_stan', $stan->id)
+                    ->whereIn('status', ['selesai', 'dibatalkan'])
+                    ->latest()
+                    ->get()
                     : collect(),
             ]);
         })->name('riwayat');
 
-        Route::get('/profil', fn (Request $request) => Inertia::render('Tenant/Profil', [
+        Route::get('/profil', fn(Request $request) => Inertia::render('Tenant/Profil', [
             'stan' => $request->user()->stan,
         ]))->name('profil');
     });
@@ -124,24 +134,24 @@ Route::prefix('customer')
     ->group(function () {
         Route::redirect('/', '/customer/home');
 
-        Route::get('/home', fn () => Inertia::render('Customer/Home', [
+        Route::get('/home', fn() => Inertia::render('Customer/Home', [
             'stans' => Stan::query()->where('status', 'aktif')->withCount('menus')->latest()->get(),
         ]))->name('home');
 
-        Route::get('/menu', fn () => Inertia::render('Customer/Menu', [
+        Route::get('/menu', fn() => Inertia::render('Customer/Menu', [
             'stans' => Stan::query()->where('status', 'aktif')->orderBy('nama_stan')->get(),
-            'menus' => Menu::query()->with('stan')->whereHas('stan', fn ($q) => $q->where('status', 'aktif'))->latest()->get(),
+            'menus' => Menu::query()->with('stan')->whereHas('stan', fn($q) => $q->where('status', 'aktif'))->latest()->get(),
         ]))->name('menu');
 
-        Route::get('/cart', fn () => Inertia::render('Customer/Cart', [
+        Route::get('/cart', fn() => Inertia::render('Customer/Cart', [
             'mejas' => Meja::query()->where('is_active', true)->orderBy('nomor')->get(),
         ]))->name('cart');
 
-        Route::get('/checkout', fn () => Inertia::render('Customer/Checkout', [
+        Route::get('/checkout', fn() => Inertia::render('Customer/Checkout', [
             'mejas' => Meja::query()->where('is_active', true)->orderBy('nomor')->get(),
         ]))->name('checkout');
 
-        Route::get('/riwayat-pesanan', fn (Request $request) => Inertia::render('Customer/RiwayatPesanan', [
+        Route::get('/riwayat-pesanan', fn(Request $request) => Inertia::render('Customer/RiwayatPesanan', [
             'transaksis' => Transaksi::query()
                 ->with(['pesanans.stan', 'pesanans.meja', 'pesanans.menuPesanans'])
                 ->where('id_pembeli', $request->user()->id)
@@ -149,7 +159,7 @@ Route::prefix('customer')
                 ->get(),
         ]))->name('riwayat-pesanan');
 
-        Route::get('/profil', fn () => Inertia::render('Customer/Profil'))->name('profil');
+        Route::get('/profil', fn() => Inertia::render('Customer/Profil'))->name('profil');
     });
 
 // Frontend Tenant / Penjual (Inertia + Vue 3)
@@ -163,11 +173,11 @@ Route::prefix('tenant')
             $stan = $request->user()->stan;
             $pesanans = $stan
                 ? Pesanan::with(['meja:id,nomor,keterangan', 'menuPesanans'])
-                    ->where('id_stan', $stan->id)
-                    ->whereNotIn('status', ['menunggu pembayaran', 'dibatalkan'])
-                    ->latest()
-                    ->take(10)
-                    ->get()
+                ->where('id_stan', $stan->id)
+                ->whereNotIn('status', ['menunggu pembayaran', 'dibatalkan'])
+                ->latest()
+                ->take(10)
+                ->get()
                 : collect();
 
             return Inertia::render('Tenant/Dashboard', [
@@ -192,10 +202,10 @@ Route::prefix('tenant')
                 'stan' => $stan,
                 'pesanans' => $stan
                     ? Pesanan::with(['meja:id,nomor,keterangan', 'pembeli:id,name', 'menuPesanans'])
-                        ->where('id_stan', $stan->id)
-                        ->whereNotIn('status', ['menunggu pembayaran', 'dibatalkan'])
-                        ->oldest()
-                        ->get()
+                    ->where('id_stan', $stan->id)
+                    ->whereNotIn('status', ['menunggu pembayaran', 'dibatalkan'])
+                    ->oldest()
+                    ->get()
                     : collect(),
                 'mejas' => Meja::query()->where('is_active', true)->orderBy('nomor')->get(),
             ]);
@@ -208,15 +218,15 @@ Route::prefix('tenant')
                 'stan' => $stan,
                 'pesanans' => $stan
                     ? Pesanan::with(['meja:id,nomor', 'transaksi:id,kode_transaksi,status_pembayaran,paid_at', 'menuPesanans'])
-                        ->where('id_stan', $stan->id)
-                        ->whereIn('status', ['selesai', 'dibatalkan'])
-                        ->latest()
-                        ->get()
+                    ->where('id_stan', $stan->id)
+                    ->whereIn('status', ['selesai', 'dibatalkan'])
+                    ->latest()
+                    ->get()
                     : collect(),
             ]);
         })->name('riwayat');
 
-        Route::get('/profil', fn (Request $request) => Inertia::render('Tenant/Profil', [
+        Route::get('/profil', fn(Request $request) => Inertia::render('Tenant/Profil', [
             'stan' => $request->user()->stan,
         ]))->name('profil');
     });
@@ -228,24 +238,24 @@ Route::prefix('customer')
     ->group(function () {
         Route::redirect('/', '/customer/home');
 
-        Route::get('/home', fn () => Inertia::render('Customer/Home', [
+        Route::get('/home', fn() => Inertia::render('Customer/Home', [
             'stans' => Stan::query()->where('status', 'aktif')->withCount('menus')->latest()->get(),
         ]))->name('home');
 
-        Route::get('/menu', fn () => Inertia::render('Customer/Menu', [
+        Route::get('/menu', fn() => Inertia::render('Customer/Menu', [
             'stans' => Stan::query()->where('status', 'aktif')->orderBy('nama_stan')->get(),
-            'menus' => Menu::query()->with('stan')->whereHas('stan', fn ($q) => $q->where('status', 'aktif'))->latest()->get(),
+            'menus' => Menu::query()->with('stan')->whereHas('stan', fn($q) => $q->where('status', 'aktif'))->latest()->get(),
         ]))->name('menu');
 
-        Route::get('/cart', fn () => Inertia::render('Customer/Cart', [
+        Route::get('/cart', fn() => Inertia::render('Customer/Cart', [
             'mejas' => Meja::query()->where('is_active', true)->orderBy('nomor')->get(),
         ]))->name('cart');
 
-        Route::get('/checkout', fn () => Inertia::render('Customer/Checkout', [
+        Route::get('/checkout', fn() => Inertia::render('Customer/Checkout', [
             'mejas' => Meja::query()->where('is_active', true)->orderBy('nomor')->get(),
         ]))->name('checkout');
 
-        Route::get('/riwayat-pesanan', fn (Request $request) => Inertia::render('Customer/RiwayatPesanan', [
+        Route::get('/riwayat-pesanan', fn(Request $request) => Inertia::render('Customer/RiwayatPesanan', [
             'transaksis' => Transaksi::query()
                 ->with(['pesanans.stan', 'pesanans.meja', 'pesanans.menuPesanans'])
                 ->where('id_pembeli', $request->user()->id)
@@ -253,5 +263,5 @@ Route::prefix('customer')
                 ->get(),
         ]))->name('riwayat-pesanan');
 
-        Route::get('/profil', fn () => Inertia::render('Customer/Profil'))->name('profil');
+        Route::get('/profil', fn() => Inertia::render('Customer/Profil'))->name('profil');
     });
