@@ -16,7 +16,7 @@ use Illuminate\Validation\ValidationException;
 class SettlementController extends Controller
 {
     /**
-     * Rekap pendapatan & saldo pencairan (settlement) seluruh Stan untuk Admin Foodcourt.
+     * Rekap pendapatan & saldo pencairan seluruh Stan untuk Admin Foodcourt.
      */
     public function index(Request $request): JsonResponse
     {
@@ -104,7 +104,8 @@ class SettlementController extends Controller
         $baseStanQuery = $this->paidOrdersQuery($tanggalMulai, $tanggalSelesai)
             ->where('id_stan', $stan->id);
 
-        $allPaidOrders = (clone $baseStanQuery)->get(['id', 'total_harga', 'status_settlement']);
+        $allPaidOrders = (clone $baseStanQuery)
+            ->get(['id', 'total_harga', 'status_settlement']);
 
         $totalPendapatan = (int) round((float) $allPaidOrders->sum('total_harga'));
         $saldoBelumDicairkan = (int) round((float) $allPaidOrders
@@ -127,14 +128,6 @@ class SettlementController extends Controller
 
         $stan->loadMissing('user:id,name,email');
 
-        ActivityLogger::log(
-            'Ubah',
-            'Settlement',
-            "Mencairkan dana stan {$stan->nama_stan} sejumlah Rp".number_format($hasilPencairan['total_dana_dicairkan'], 0, ',', '.'),
-            $request->user(),
-            ['stan_id' => $stan->id, 'jumlah_pesanan' => $hasilPencairan['jumlah_pesanan_dicairkan']]
-        );
-
         return response()->json([
             'success' => true,
             'message' => 'Detail settlement stan berhasil diambil.',
@@ -154,7 +147,7 @@ class SettlementController extends Controller
     }
 
     /**
-     * Menandai pesanan lunas milik suatu Stan sebagai 'sudah_dicairkan' (Settled).
+     * Menandai pesanan lunas milik suatu Stan sebagai 'sudah_dicairkan'.
      *
      * Mendukung pencairan seluruh saldo belum cair (opsional filter tanggal)
      * maupun pencairan parsial berdasarkan `pesanan_ids`.
@@ -210,20 +203,25 @@ class SettlementController extends Controller
         ActivityLogger::log(
             'Ubah',
             'Settlement',
-            "Mencairkan dana stan {$stan->nama_stan} sejumlah Rp".number_format($hasilPencairan['total_dana_dicairkan'], 0, ',', '.'),
+            "Menandai settlement stan {$stan->nama_stan} sejumlah Rp".number_format($hasilPencairan['total_dana_dicairkan'], 0, ',', '.'),
             $request->user(),
-            ['stan_id' => $stan->id, 'jumlah_pesanan' => $hasilPencairan['jumlah_pesanan_dicairkan']]
+            [
+                'stan_id' => $stan->id,
+                'jumlah_pesanan' => $hasilPencairan['jumlah_pesanan_dicairkan'],
+                'pesanan_ids' => $hasilPencairan['pesanan_ids'],
+            ]
         );
 
         return response()->json([
             'success' => true,
-            'message' => 'Pencairan dana (settlement) ke stan berhasil diproses.',
+            'message' => 'Status settlement berhasil diperbarui.',
             'data' => $hasilPencairan,
         ]);
     }
 
     /**
-     * Query dasar pesanan yang pembayarannya sudah lunas (paid) di kasir terpusat QRIS dan tidak dibatalkan.
+     * Query dasar pesanan yang pembayarannya sudah lunas (paid)
+     * di kasir terpusat QRIS dan tidak dibatalkan.
      */
     protected function paidOrdersQuery(?string $tanggalMulai = null, ?string $tanggalSelesai = null): Builder
     {

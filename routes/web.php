@@ -41,7 +41,7 @@ Route::prefix('admin')
     ->group(function () {
         Route::redirect('/', '/admin/dashboard');
 
-        // Dashboard & Manajemen Tenant (Inertia + Vue 3)
+        // Dashboard & Manajemen Tenant 
         Route::get('/dashboard', InertiaDashboardController::class)->name('dashboard');
         Route::get('/tenant', [InertiaTenantController::class, 'index'])->name('tenant');
         Route::put('/tenant/{stan}', [InertiaTenantController::class, 'update'])->name('tenant.update');
@@ -49,13 +49,13 @@ Route::prefix('admin')
         Route::get('/meja', fn() => Inertia::render('Admin/Meja'))->name('meja');
         Route::get('/meja', fn() => Inertia::render('Admin/Meja'))->name('meja');
         Route::get('/mahasiswa', fn() => Inertia::render('Admin/Mahasiswa'))->name('mahasiswa');
-        // Halaman lainnya sementara masih menggunakan Blade
-        Route::view('/pesanan', 'admin.pesanan')->name('pesanan');
-        Route::view('/laporan', 'admin.laporan')->name('laporan');
-        Route::view('/pengumuman', 'admin.pengumuman')->name('pengumuman');
-        Route::view('/domain-email', 'admin.domain-email')->name('domain-email');
-        Route::view('/log-aktivitas', 'admin.log-aktivitas')->name('log-aktivitas');
-        Route::view('/pemulihan', 'admin.pemulihan')->name('pemulihan');
+        Route::get('/pesanan', fn () => Inertia::render('Admin/Pesanan'))->name('pesanan');
+        Route::get('/pembayaran', fn () => Inertia::render('Admin/PengaturanPembayaran'))->name('pembayaran');
+        Route::get('/pengumuman', fn() => Inertia::render('Admin/Pengumuman'))->name('pengumuman');
+        Route::get('/log-aktivitas', fn() => Inertia::render('Admin/LogAktivitas'))->name('log-aktivitas');
+        Route::get('/pemulihan', fn() => Inertia::render('Admin/Pemulihan'))->name('pemulihan');
+        Route::get('/laporan', fn() => Inertia::render('Admin/Laporan'))->name('laporan');
+
     });
 
 // Frontend Tenant / Penjual (Inertia + Vue 3)
