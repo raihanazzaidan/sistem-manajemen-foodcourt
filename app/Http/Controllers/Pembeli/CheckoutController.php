@@ -7,8 +7,11 @@ use App\Models\ItemKeranjang;
 use App\Models\Keranjang;
 use App\Models\Meja;
 use App\Models\Menu;
+use App\Models\PengaturanPembayaran;
 use App\Models\Pesanan;
+use App\Models\Refund;
 use App\Models\Transaksi;
+use App\Services\ActivityLogger;
 use App\Services\MidtransQrisService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -106,7 +109,15 @@ class CheckoutController extends Controller
                 ->all();
         }
 
-        $expiryMinutes = 15;
+        $paymentSettings = PengaturanPembayaran::current();
+        if (! $paymentSettings->qris_enabled) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pembayaran QRIS sedang dinonaktifkan sementara oleh admin.',
+            ], 422);
+        }
+
+        $expiryMinutes = max(1, (int) $paymentSettings->qris_expiry_minutes);
 
         try {
             $transaksi = DB::transaction(function () use (
@@ -269,6 +280,64 @@ class CheckoutController extends Controller
                 'transaksi' => $transaksi,
             ],
         ]);
+    }
+
+    /**
+     * Mengajukan permintaan pengembalian dana (refund) oleh pembeli.
+     */
+    public function requestRefund(Request $request, string $kodeTransaksi): JsonResponse
+    {
+        $transaksi = $this->findAuthorizedTransaksi($request, $kodeTransaksi);
+
+        if ($transaksi->status_pembayaran !== 'paid') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Refund hanya dapat diajukan untuk transaksi yang sudah dibayar.',
+            ], 422);
+        }
+
+        $existingPending = Refund::query()
+            ->where('id_transaksi', $transaksi->id)
+            ->whereIn('status', ['pending', 'approved', 'processed'])
+            ->exists();
+
+        if ($existingPending) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Permintaan refund untuk transaksi ini sudah pernah diajukan.',
+            ], 422);
+        }
+
+        $validated = $request->validate([
+            'alasan' => ['required', 'string', 'max:500'],
+            'id_stan' => ['nullable', 'integer', 'exists:stans,id'],
+        ]);
+
+        $stanId = $validated['id_stan'] ?? $transaksi->pesanans->first()?->id_stan;
+
+        $refund = Refund::query()->create([
+            'id_transaksi' => $transaksi->id,
+            'id_pembeli' => $request->user()->id,
+            'id_stan' => $stanId,
+            'kode_transaksi' => $transaksi->kode_transaksi,
+            'alasan' => $validated['alasan'],
+            'nominal' => (int) $transaksi->total_bayar,
+            'status' => 'pending',
+        ]);
+
+        ActivityLogger::log(
+            'Tambah',
+            'Pembayaran',
+            "Pembeli mengajukan refund untuk transaksi {$transaksi->kode_transaksi}",
+            $request->user(),
+            ['module' => 'pembayaran', 'kategori' => 'refund', 'refund_id' => $refund->id]
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Permintaan refund berhasil dikirim dan menunggu persetujuan admin.',
+            'data' => $refund,
+        ], 201);
     }
 
     protected function findAuthorizedTransaksi(Request $request, string $kodeTransaksi): Transaksi

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\LogAktivitasController;
+use App\Http\Controllers\Admin\PembayaranController;
 use App\Http\Controllers\Admin\PemulihanController;
 use App\Http\Controllers\Admin\SettlementController;
 use App\Http\Controllers\Admin\UserController;
@@ -13,6 +14,7 @@ use App\Http\Controllers\Penjual\MenuController;
 use App\Http\Controllers\Penjual\PendapatanController;
 use App\Http\Controllers\Penjual\PesananController;
 use App\Http\Controllers\Penjual\StanController;
+use App\Models\Pengumuman;
 use Illuminate\Support\Facades\Route;
 
 // Route Auth Publik
@@ -28,6 +30,18 @@ Route::get('stan/{stan}', [StanController::class, 'show']);
 Route::get('menu', [MenuController::class, 'index']);
 Route::get('menu/{menu}', [MenuController::class, 'show']);
 Route::get('meja', [MejaController::class, 'index']);
+Route::get('pengumuman', function () {
+    $pengumumans = Pengumuman::query()
+        ->aktif()
+        ->latest()
+        ->get(['id', 'judul', 'isi', 'mulai', 'selesai', 'created_at']);
+
+    return response()->json([
+        'success' => true,
+        'message' => 'Daftar pengumuman aktif berhasil diambil.',
+        'data' => $pengumumans,
+    ]);
+});
 
 // Route Wajib Login (Header: Authorization: Bearer <token>)
 Route::middleware('auth:sanctum')->group(function () {
@@ -45,6 +59,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('transaksi', [CheckoutController::class, 'index']);
     Route::get('transaksi/{kodeTransaksi}', [CheckoutController::class, 'show']);
     Route::get('transaksi/{kodeTransaksi}/status', [CheckoutController::class, 'checkStatus']);
+    Route::post('transaksi/{kodeTransaksi}/refund', [CheckoutController::class, 'requestRefund']);
 
     // Khusus Admin
     Route::middleware('role:admin')->group(function () {
@@ -65,6 +80,17 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('admin/pemulihan/{tipe}/{id}/restore', [PemulihanController::class, 'restore']);
         Route::get('admin/log-aktivitas', [LogAktivitasController::class, 'index']);
         Route::get('admin/log-aktivitas/export', [LogAktivitasController::class, 'export']);
+
+        // Pengaturan Pembayaran, Monitoring Transaksi, Refund & Integrasi Midtrans
+        Route::get('admin/pengaturan-pembayaran', [PembayaranController::class, 'settings']);
+        Route::put('admin/pengaturan-pembayaran', [PembayaranController::class, 'updateSettings']);
+        Route::get('admin/pembayaran/transaksi', [PembayaranController::class, 'transactions']);
+        Route::post('admin/pembayaran/transaksi/{transaksi}/sinkronisasi', [PembayaranController::class, 'syncTransaction']);
+        Route::get('admin/pembayaran/refund', [PembayaranController::class, 'refunds']);
+        Route::post('admin/pembayaran/refund/{refund}/setujui', [PembayaranController::class, 'approveRefund']);
+        Route::post('admin/pembayaran/refund/{refund}/tolak', [PembayaranController::class, 'rejectRefund']);
+        Route::get('admin/pembayaran/integrasi', [PembayaranController::class, 'integration']);
+        Route::get('admin/pembayaran/log-aktivitas', [PembayaranController::class, 'activities']);
     });
 
     // Khusus Penjual & Admin

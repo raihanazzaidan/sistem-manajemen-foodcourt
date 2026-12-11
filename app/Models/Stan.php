@@ -16,10 +16,24 @@ class Stan extends Model
         'nama_stan',
         'deskripsi',
         'kategori',
+        'phone',
         'status',
         'logo',
+        'bank_name',
+        'bank_account_name',
+        'bank_account_number',
+        'bank_account_status',
+        'bank_account_note',
+        'bank_account_verified_at',
         'deleted_by',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'bank_account_verified_at' => 'datetime',
+        ];
+    }
 
     public function user(): BelongsTo
     {

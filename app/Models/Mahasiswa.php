@@ -10,6 +10,8 @@ class Mahasiswa extends Model
         'id_user',
         'nim',
         'prodi',
+        'fakultas',
+        'status',
     ];
 
     public function user()

@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\PengaturanPembayaran;
 use App\Models\Transaksi;
 use App\Services\MidtransQrisService;
 use Illuminate\Console\Command;
@@ -28,6 +29,12 @@ class ExpirePendingTransaksis extends Command
      */
     public function handle(MidtransQrisService $midtransQrisService): int
     {
+        if (! PengaturanPembayaran::current()->auto_cancel_expired) {
+            $this->info('Pembatalan otomatis transaksi kedaluwarsa sedang dinonaktifkan.');
+
+            return self::SUCCESS;
+        }
+
         $expiredIds = Transaksi::query()
             ->where('status_pembayaran', 'pending')
             ->whereNotNull('expires_at')

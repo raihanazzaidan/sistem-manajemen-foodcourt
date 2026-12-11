@@ -1,0 +1,439 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
+use App\Models\PengaturanPembayaran;
+use App\Models\Refund;
+use App\Models\Transaksi;
+use App\Models\WebhookLog;
+use App\Services\ActivityLogger;
+use App\Services\MidtransQrisService;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Throwable;
+
+class PembayaranController extends Controller
+{
+    public function __construct(
+        protected MidtransQrisService $midtransQrisService
+    ) {}
+
+    /**
+     * Mengambil pengaturan pembayaran dan status integrasi Midtrans.
+     */
+    public function settings(): JsonResponse
+    {
+        $settings = PengaturanPembayaran::current();
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'settings' => $this->formatSettings($settings),
+                'integration' => $this->integrationStatus($settings),
+            ],
+        ]);
+    }
+
+    /**
+     * Memperbarui pengaturan pembayaran QRIS Dinamis.
+     */
+    public function updateSettings(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'qris_enabled' => ['required', 'boolean'],
+            'qris_expiry_minutes' => ['required', 'integer', 'min:5', 'max:1440'],
+            'payment_timeout_minutes' => ['required', 'integer', 'min:5', 'max:1440', 'gte:qris_expiry_minutes'],
+            'auto_cancel_expired' => ['required', 'boolean'],
+            'allow_repayment' => ['required', 'boolean'],
+            'max_payment_attempts' => ['required', 'integer', 'min:1', 'max:10'],
+            'payment_instructions' => ['nullable', 'string', 'max:500'],
+        ], [
+            'payment_timeout_minutes.gte' => 'Batas waktu pembayaran tidak boleh lebih singkat dari masa berlaku QRIS.',
+        ]);
+
+        $serverKeyConfigured = trim((string) config('services.midtrans.server_key', '')) !== '';
+        if ($validated['qris_enabled'] && ! $serverKeyConfigured) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Server Key Midtrans belum dikonfigurasi. QRIS belum dapat diaktifkan.',
+            ], 422);
+        }
+
+        $settings = PengaturanPembayaran::current();
+        $settings->update($validated);
+
+        ActivityLogger::log(
+            'Ubah',
+            'Pembayaran',
+            'Memperbarui pengaturan pembayaran QRIS Dinamis',
+            $request->user(),
+            ['module' => 'pembayaran', 'kategori' => 'pengaturan', 'qris_enabled' => $settings->qris_enabled]
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Pengaturan pembayaran berhasil disimpan.',
+            'data' => [
+                'settings' => $this->formatSettings($settings->fresh()),
+                'integration' => $this->integrationStatus($settings->fresh()),
+            ],
+        ]);
+    }
+
+    /**
+     * Monitoring daftar transaksi pembayaran.
+     */
+    public function transactions(Request $request): JsonResponse
+    {
+        $search = trim((string) $request->query('search', ''));
+        $status = trim((string) $request->query('status', ''));
+        $startDate = trim((string) $request->query('tanggal_mulai', ''));
+        $endDate = trim((string) $request->query('tanggal_selesai', ''));
+
+        $query = Transaksi::query()
+            ->with(['pembeli:id,name,email', 'pesanans.stan:id,nama_stan'])
+            ->latest();
+
+        if ($search !== '') {
+            $query->where(function (Builder $q) use ($search): void {
+                $q->where('kode_transaksi', 'like', "%{$search}%")
+                    ->orWhereHas('pembeli', function (Builder $pembeli) use ($search): void {
+                        $pembeli->where('name', 'like', "%{$search}%")
+                            ->orWhere('email', 'like', "%{$search}%");
+                    })
+                    ->orWhereHas('pesanans.stan', function (Builder $stan) use ($search): void {
+                        $stan->where('nama_stan', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        if ($status !== '' && $status !== 'Semua') {
+            $mappedStatus = match ($status) {
+                'settlement' => 'paid',
+                'expire' => 'expired',
+                'cancel' => 'cancelled',
+                default => $status,
+            };
+            $query->where('status_pembayaran', $mappedStatus);
+        }
+
+        if ($startDate !== '') {
+            $query->whereDate('created_at', '>=', $startDate);
+        }
+
+        if ($endDate !== '') {
+            $query->whereDate('created_at', '<=', $endDate);
+        }
+
+        $items = $query->take(100)->get()->map(function (Transaksi $transaksi): array {
+            $tenantNames = $transaksi->pesanans
+                ->pluck('stan.nama_stan')
+                ->filter()
+                ->unique()
+                ->implode(', ');
+
+            return [
+                'id' => $transaksi->id,
+                'kode_transaksi' => $transaksi->kode_transaksi,
+                'nama_pembeli' => $transaksi->pembeli?->name ?? '-',
+                'email_pembeli' => $transaksi->pembeli?->email ?? '-',
+                'nama_tenant' => $tenantNames !== '' ? $tenantNames : '-',
+                'total_bayar' => (int) $transaksi->total_bayar,
+                'created_at' => $transaksi->created_at?->toIso8601String(),
+                'status_pembayaran' => $transaksi->status_pembayaran,
+            ];
+        })->values();
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'items' => $items,
+            ],
+        ]);
+    }
+
+    /**
+     * Memeriksa dan menyinkronkan status transaksi ke Midtrans.
+     */
+    public function syncTransaction(Request $request, Transaksi $transaksi): JsonResponse
+    {
+        try {
+            $midtransPayload = $this->midtransQrisService->fetchTransactionStatus($transaksi->kode_transaksi);
+            $updated = $this->midtransQrisService->syncTransactionStatus($transaksi, $midtransPayload);
+        } catch (Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
+
+        $settings = PengaturanPembayaran::current();
+        $settings->update(['last_sync_at' => now()]);
+
+        ActivityLogger::log(
+            'Ubah',
+            'Pembayaran',
+            "Sinkronisasi status transaksi {$updated->kode_transaksi} ({$updated->status_pembayaran})",
+            $request->user(),
+            ['module' => 'pembayaran', 'kategori' => 'transaksi', 'kode_transaksi' => $updated->kode_transaksi]
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => "Status transaksi {$updated->kode_transaksi} berhasil disinkronkan ({$updated->status_pembayaran}).",
+            'data' => [
+                'id' => $updated->id,
+                'kode_transaksi' => $updated->kode_transaksi,
+                'status_pembayaran' => $updated->status_pembayaran,
+            ],
+        ]);
+    }
+
+    /**
+     * Daftar permintaan pengembalian dana (refund).
+     */
+    public function refunds(Request $request): JsonResponse
+    {
+        $search = trim((string) $request->query('search', ''));
+        $status = trim((string) $request->query('status', ''));
+        $startDate = trim((string) $request->query('tanggal_mulai', ''));
+        $endDate = trim((string) $request->query('tanggal_selesai', ''));
+
+        $query = Refund::query()
+            ->with(['pembeli:id,name', 'stan:id,nama_stan'])
+            ->latest();
+
+        if ($search !== '') {
+            $query->where(function (Builder $q) use ($search): void {
+                $q->where('kode_transaksi', 'like', "%{$search}%")
+                    ->orWhereHas('pembeli', function (Builder $pembeli) use ($search): void {
+                        $pembeli->where('name', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        if ($status !== '' && $status !== 'Semua') {
+            $query->where('status', $status);
+        }
+
+        if ($startDate !== '') {
+            $query->whereDate('created_at', '>=', $startDate);
+        }
+
+        if ($endDate !== '') {
+            $query->whereDate('created_at', '<=', $endDate);
+        }
+
+        $items = $query->take(100)->get()->map(fn (Refund $refund): array => [
+            'id' => $refund->id,
+            'kode_transaksi' => $refund->kode_transaksi,
+            'nama_pembeli' => $refund->pembeli?->name ?? '-',
+            'nama_tenant' => $refund->stan?->nama_stan ?? '-',
+            'alasan' => $refund->alasan,
+            'nominal' => (int) $refund->nominal,
+            'created_at' => $refund->created_at?->toIso8601String(),
+            'status' => $refund->status,
+        ])->values();
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'items' => $items,
+            ],
+        ]);
+    }
+
+    /**
+     * Menyetujui permintaan refund.
+     */
+    public function approveRefund(Request $request, Refund $refund): JsonResponse
+    {
+        if ($refund->status !== 'pending') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Permintaan refund ini sudah diproses sebelumnya.',
+            ], 422);
+        }
+
+        $refund->update([
+            'status' => 'approved',
+            'processed_by' => $request->user()->id,
+            'processed_at' => now(),
+        ]);
+
+        ActivityLogger::log(
+            'Ubah',
+            'Pembayaran',
+            "Menyetujui permintaan refund transaksi {$refund->kode_transaksi}",
+            $request->user(),
+            ['module' => 'pembayaran', 'kategori' => 'refund', 'refund_id' => $refund->id]
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => "Permintaan refund {$refund->kode_transaksi} berhasil disetujui.",
+            'data' => $refund->fresh(),
+        ]);
+    }
+
+    /**
+     * Menolak permintaan refund dengan alasan.
+     */
+    public function rejectRefund(Request $request, Refund $refund): JsonResponse
+    {
+        if ($refund->status !== 'pending') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Permintaan refund ini sudah diproses sebelumnya.',
+            ], 422);
+        }
+
+        $validated = $request->validate([
+            'alasan' => ['required', 'string', 'max:500'],
+        ]);
+
+        $refund->update([
+            'status' => 'rejected',
+            'alasan_penolakan' => $validated['alasan'],
+            'processed_by' => $request->user()->id,
+            'processed_at' => now(),
+        ]);
+
+        ActivityLogger::log(
+            'Ubah',
+            'Pembayaran',
+            "Menolak permintaan refund transaksi {$refund->kode_transaksi}",
+            $request->user(),
+            ['module' => 'pembayaran', 'kategori' => 'refund', 'refund_id' => $refund->id, 'alasan' => $validated['alasan']]
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => "Permintaan refund {$refund->kode_transaksi} berhasil ditolak.",
+            'data' => $refund->fresh(),
+        ]);
+    }
+
+    /**
+     * Status integrasi Midtrans dan riwayat notifikasi webhook.
+     */
+    public function integration(): JsonResponse
+    {
+        $settings = PengaturanPembayaran::current();
+        $webhookLogs = WebhookLog::query()
+            ->latest('received_at')
+            ->take(50)
+            ->get()
+            ->map(fn (WebhookLog $log): array => [
+                'id' => $log->id,
+                'received_at' => $log->received_at?->toIso8601String(),
+                'event' => $log->event,
+                'kode_transaksi' => $log->kode_transaksi,
+                'processing_status' => $log->processing_status,
+            ])
+            ->values();
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'integration' => $this->integrationStatus($settings),
+                'webhook_logs' => $webhookLogs,
+            ],
+        ]);
+    }
+
+    /**
+     * Log aktivitas khusus modul pembayaran.
+     */
+    public function activities(Request $request): JsonResponse
+    {
+        $search = trim((string) $request->query('search', ''));
+        $jenis = trim((string) $request->query('jenis', ''));
+        $startDate = trim((string) $request->query('tanggal_mulai', ''));
+        $endDate = trim((string) $request->query('tanggal_selesai', ''));
+
+        $query = ActivityLog::query()
+            ->where('objek', 'Pembayaran')
+            ->latest();
+
+        if ($search !== '') {
+            $query->where(function (Builder $q) use ($search): void {
+                $q->where('pengguna', 'like', "%{$search}%")
+                    ->orWhere('aktivitas', 'like', "%{$search}%")
+                    ->orWhere('objek', 'like', "%{$search}%");
+            });
+        }
+
+        if ($jenis !== '' && $jenis !== 'Semua') {
+            $query->where('metadata->kategori', strtolower($jenis));
+        }
+
+        if ($startDate !== '') {
+            $query->whereDate('created_at', '>=', $startDate);
+        }
+
+        if ($endDate !== '') {
+            $query->whereDate('created_at', '<=', $endDate);
+        }
+
+        $items = $query->take(100)->get()->map(fn (ActivityLog $log): array => [
+            'id' => $log->id,
+            'pengguna' => $log->pengguna,
+            'aktivitas' => $log->aktivitas,
+            'objek' => $log->objek,
+            'jenis' => ucfirst((string) ($log->metadata['kategori'] ?? $log->jenis)),
+            'waktu' => $log->created_at?->toIso8601String(),
+        ])->values();
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'items' => $items,
+            ],
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function formatSettings(PengaturanPembayaran $settings): array
+    {
+        return [
+            'qris_enabled' => $settings->qris_enabled,
+            'qris_expiry_minutes' => $settings->qris_expiry_minutes,
+            'payment_timeout_minutes' => $settings->payment_timeout_minutes,
+            'auto_cancel_expired' => $settings->auto_cancel_expired,
+            'allow_repayment' => $settings->allow_repayment,
+            'max_payment_attempts' => $settings->max_payment_attempts,
+            'payment_instructions' => $settings->payment_instructions ?? '',
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function integrationStatus(PengaturanPembayaran $settings): array
+    {
+        $isProduction = filter_var(config('services.midtrans.is_production', false), FILTER_VALIDATE_BOOLEAN);
+        $serverKeyConfigured = trim((string) config('services.midtrans.server_key', '')) !== '';
+        $clientKeyConfigured = trim((string) config('services.midtrans.client_key', '')) !== '';
+        $merchantId = trim((string) config('services.midtrans.merchant_id', ''));
+        $latestWebhook = WebhookLog::query()->latest('received_at')->first();
+
+        return [
+            'provider' => 'Midtrans',
+            'mode' => $isProduction ? 'Production' : 'Sandbox',
+            'merchant_id' => $merchantId,
+            'configured' => $serverKeyConfigured && $clientKeyConfigured,
+            'server_key_configured' => $serverKeyConfigured,
+            'client_key_configured' => $clientKeyConfigured,
+            'webhook_url' => route('webhooks.midtrans'),
+            'webhook_status' => $latestWebhook ? $latestWebhook->processing_status : 'Belum diketahui',
+            'last_webhook_at' => $latestWebhook?->received_at?->toIso8601String(),
+            'last_sync_at' => $settings->last_sync_at?->toIso8601String(),
+        ];
+    }
+}

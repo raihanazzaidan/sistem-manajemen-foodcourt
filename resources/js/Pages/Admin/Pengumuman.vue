@@ -1,35 +1,20 @@
-﻿
+
 <script setup>
-import { ref, computed } from 'vue'
-import { Head } from '@inertiajs/vue3'
+import { ref, computed, watch } from 'vue'
+import { Head, router } from '@inertiajs/vue3'
 import AdminLayout from '../../Layouts/AdminLayout.vue'
 
 defineOptions({ layout: AdminLayout })
 
-// DATA PENGUMUMAN
-const pengumumans = ref([
-    {
-        id: 1,
-        judul: 'Jam operasional baru',
-        isi: 'Mulai Senin foodcourt buka pukul 07.00 sampai 17.00 WIB.',
-        mulai: '2026-11-20',
-        selesai: '2027-01-31',
-    },
-    {
-        id: 2,
-        judul: 'Pemeliharaan area timur',
-        isi: 'Area timur ditutup sementara untuk perbaikan atap.',
-        mulai: '2026-12-05',
-        selesai: '2026-12-07',
-    },
-    {
-        id: 3,
-        judul: 'Pendaftaran QR meja baru',
-        isi: 'QR meja telah diperbarui, scan ulang jika perlu.',
-        mulai: '',
-        selesai: '',
-    },
-])
+const props = defineProps({
+    pengumumans: { type: Array, default: () => [] },
+})
+
+const pengumumans = ref(props.pengumumans)
+
+watch(() => props.pengumumans, value => {
+    pengumumans.value = value
+})
 
 // FILTER
 const search = ref('')
@@ -161,31 +146,33 @@ function saveAnnouncement() {
     const data = {
         judul,
         isi,
-        mulai: form.value.mulai,
-        selesai: form.value.selesai,
+        mulai: form.value.mulai || null,
+        selesai: form.value.selesai || null,
     }
 
     if (editId.value !== null) {
-        const index = pengumumans.value.findIndex(item => item.id === editId.value)
-
-        if (index !== -1) {
-            pengumumans.value[index] = {
-                ...pengumumans.value[index],
-                ...data,
-            }
-        }
-
-        toastMessage.value = 'Pengumuman berhasil diperbarui.'
-    } else {
-        pengumumans.value.unshift({
-            id: Date.now(),
-            ...data,
+        router.put(`/admin/pengumuman/${editId.value}`, data, {
+            preserveScroll: true,
+            onSuccess: () => {
+                toastMessage.value = 'Pengumuman berhasil diperbarui.'
+                closeModal()
+            },
+            onError: serverErrors => {
+                errors.value = serverErrors
+            },
         })
-
-        toastMessage.value = 'Pengumuman berhasil dibuat.'
+    } else {
+        router.post('/admin/pengumuman', data, {
+            preserveScroll: true,
+            onSuccess: () => {
+                toastMessage.value = 'Pengumuman berhasil dibuat.'
+                closeModal()
+            },
+            onError: serverErrors => {
+                errors.value = serverErrors
+            },
+        })
     }
-
-    closeModal()
 }
 
 function deleteAnnouncement(item) {
@@ -193,8 +180,12 @@ function deleteAnnouncement(item) {
 
     if (!confirmed) return
 
-    pengumumans.value = pengumumans.value.filter(data => data.id !== item.id)
-    toastMessage.value = 'Pengumuman berhasil dihapus.'
+    router.delete(`/admin/pengumuman/${item.id}`, {
+        preserveScroll: true,
+        onSuccess: () => {
+            toastMessage.value = 'Pengumuman berhasil dihapus.'
+        },
+    })
 }
 </script>
 

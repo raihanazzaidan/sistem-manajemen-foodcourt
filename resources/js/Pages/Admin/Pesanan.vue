@@ -1,169 +1,20 @@
-﻿
+
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { Head } from '@inertiajs/vue3'
 import AdminLayout from '../../Layouts/AdminLayout.vue'
 
 defineOptions({ layout: AdminLayout })
 
-// DATA DUMMY TRANSAKSI
-const transactions = ref([
-    {
-        id: 1,
-        kode_transaksi: 'TRX-20261210-001',
-        pembeli: { name: 'Aulia Putri', email: 'aulia.2301001@mhs.unesa.ac.id', nim: '2301001' },
-        total_bayar: 57000,
-        status_pembayaran: 'pending',
-        midtrans_transaction_id: null,
-        expires_at: '2026-12-10T09:30:00+07:00',
-        paid_at: null,
-        created_at: '2026-12-10T09:15:00+07:00',
-        pesanans: [
-            {
-                id: 1,
-                nomor_antrean: 'S1-001',
-                tipe_order: 'dine-in',
-                lokasi_pengantaran: 'Meja 12',
-                status: 'menunggu pembayaran',
-                total_harga: 35000,
-                stan: { nama_stan: 'Kedai Nusantara' },
-                menu_pesanans: [
-                    { nama_menu: 'Nasi Ayam Geprek', jumlah: 1, harga: 20000, catatan: 'Sambal dipisah' },
-                    { nama_menu: 'Es Teh', jumlah: 1, harga: 5000, catatan: '-' },
-                    { nama_menu: 'Nasi Goreng', jumlah: 1, harga: 10000, catatan: '-' },
-                ],
-            },
-            {
-                id: 2,
-                nomor_antrean: 'S2-001',
-                tipe_order: 'dine-in',
-                lokasi_pengantaran: 'Meja 12',
-                status: 'menunggu pembayaran',
-                total_harga: 22000,
-                stan: { nama_stan: 'Chicken Corner' },
-                menu_pesanans: [
-                    { nama_menu: 'Chicken Rice', jumlah: 1, harga: 18000, catatan: '-' },
-                    { nama_menu: 'Air Mineral', jumlah: 1, harga: 4000, catatan: '-' },
-                ],
-            },
-        ],
-    },
-    {
-        id: 2,
-        kode_transaksi: 'TRX-20261210-002',
-        pembeli: { name: 'Bima Pratama', email: 'bima.2301002@mhs.unesa.ac.id', nim: '2301002' },
-        total_bayar: 42000,
-        status_pembayaran: 'paid',
-        midtrans_transaction_id: 'MID-20261210-002',
-        expires_at: '2026-12-10T09:45:00+07:00',
-        paid_at: '2026-12-10T09:34:00+07:00',
-        created_at: '2026-12-10T09:30:00+07:00',
-        pesanans: [
-            {
-                id: 3,
-                nomor_antrean: 'S1-002',
-                tipe_order: 'take-away',
-                lokasi_pengantaran: 'Takeaway',
-                status: 'sedang diproses',
-                total_harga: 24000,
-                stan: { nama_stan: 'Kedai Nusantara' },
-                menu_pesanans: [
-                    { nama_menu: 'Nasi Goreng Spesial', jumlah: 1, harga: 24000, catatan: 'Tidak pedas' },
-                ],
-            },
-            {
-                id: 4,
-                nomor_antrean: 'S3-001',
-                tipe_order: 'take-away',
-                lokasi_pengantaran: 'Takeaway',
-                status: 'sedang diproses',
-                total_harga: 18000,
-                stan: { nama_stan: 'Fresh Drink' },
-                menu_pesanans: [
-                    { nama_menu: 'Jus Alpukat', jumlah: 1, harga: 15000, catatan: 'Sedikit gula' },
-                    { nama_menu: 'Air Mineral', jumlah: 1, harga: 3000, catatan: '-' },
-                ],
-            },
-        ],
-    },
-    {
-        id: 3,
-        kode_transaksi: 'TRX-20261210-003',
-        pembeli: { name: 'Citra Maharani', email: 'citra.2301003@mhs.unesa.ac.id', nim: '2301003' },
-        total_bayar: 35000,
-        status_pembayaran: 'paid',
-        midtrans_transaction_id: 'MID-20261210-003',
-        expires_at: '2026-12-10T10:15:00+07:00',
-        paid_at: '2026-12-10T10:04:00+07:00',
-        created_at: '2026-12-10T10:00:00+07:00',
-        pesanans: [
-            {
-                id: 5,
-                nomor_antrean: 'S2-002',
-                tipe_order: 'dine-in',
-                lokasi_pengantaran: 'Meja 05',
-                status: 'siap diambil',
-                total_harga: 35000,
-                stan: { nama_stan: 'Chicken Corner' },
-                menu_pesanans: [
-                    { nama_menu: 'Chicken Katsu', jumlah: 1, harga: 25000, catatan: '-' },
-                    { nama_menu: 'Es Teh Jumbo', jumlah: 2, harga: 5000, catatan: '-' },
-                ],
-            },
-        ],
-    },
-    {
-        id: 4,
-        kode_transaksi: 'TRX-20261209-004',
-        pembeli: { name: 'Dimas Saputra', email: 'dimas.2301004@mhs.unesa.ac.id', nim: '2301004' },
-        total_bayar: 18000,
-        status_pembayaran: 'expired',
-        midtrans_transaction_id: 'MID-20261209-004',
-        expires_at: '2026-12-09T11:45:00+07:00',
-        paid_at: null,
-        created_at: '2026-12-09T11:30:00+07:00',
-        pesanans: [
-            {
-                id: 6,
-                nomor_antrean: 'S3-002',
-                tipe_order: 'take-away',
-                lokasi_pengantaran: 'Takeaway',
-                status: 'dibatalkan',
-                total_harga: 18000,
-                stan: { nama_stan: 'Fresh Drink' },
-                menu_pesanans: [
-                    { nama_menu: 'Jus Mangga', jumlah: 1, harga: 18000, catatan: '-' },
-                ],
-            },
-        ],
-    },
-    {
-        id: 5,
-        kode_transaksi: 'TRX-20261209-005',
-        pembeli: { name: 'Nadia Putri', email: 'nadia.2301005@mhs.unesa.ac.id', nim: '2301005' },
-        total_bayar: 35000,
-        status_pembayaran: 'paid',
-        midtrans_transaction_id: 'MID-20261209-005',
-        expires_at: '2026-12-09T10:30:00+07:00',
-        paid_at: '2026-12-09T10:10:00+07:00',
-        created_at: '2026-12-09T10:15:00+07:00',
-        pesanans: [
-            {
-                id: 7,
-                nomor_antrean: 'S1-003',
-                tipe_order: 'dine-in',
-                lokasi_pengantaran: 'Meja 08',
-                status: 'selesai',
-                total_harga: 35000,
-                stan: { nama_stan: 'Kedai Nusantara' },
-                menu_pesanans: [
-                    { nama_menu: 'Nasi Ayam Bakar', jumlah: 1, harga: 25000, catatan: '-' },
-                    { nama_menu: 'Es Teh', jumlah: 2, harga: 5000, catatan: '-' },
-                ],
-            },
-        ],
-    },
-])
+const props = defineProps({
+    transactions: { type: Array, default: () => [] },
+})
+
+const transactions = ref(props.transactions)
+
+watch(() => props.transactions, value => {
+    transactions.value = value
+})
 
 // STATE FILTER DAN MODAL
 const search = ref('')

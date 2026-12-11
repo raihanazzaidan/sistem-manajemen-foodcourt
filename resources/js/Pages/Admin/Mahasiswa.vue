@@ -1,8 +1,12 @@
-﻿
+
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { Head } from '@inertiajs/vue3'
+import { Head, router } from '@inertiajs/vue3'
 import AdminLayout from '../../Layouts/AdminLayout.vue'
+
+const props = defineProps({
+    students: { type: Array, default: () => [] },
+})
 
 const search = ref('')
 const facultyFilter = ref('Semua')
@@ -18,167 +22,11 @@ const transactionStatusFilter = ref('Semua')
 const dateFrom = ref('')
 const dateTo = ref('')
 
-const students = ref([
-    {
-        id: 1,
-        name: 'Aulia Putri',
-        nim: '2301001',
-        email: 'aulia.2301001@mhs.unesa.ac.id',
-        faculty: 'Fakultas Teknik',
-        programStudy: 'S1 Teknik Informatika',
-        status: 'Aktif',
-        registeredAt: '01 Desember 2026',
-        activities: [
-            { title: 'Akun mahasiswa berhasil dibuat', date: '01 Desember 2026, 09.15 WIB' },
-            { title: 'Mahasiswa login ke sistem', date: '08 Desember 2026, 10.20 WIB' },
-            { title: 'Mahasiswa melakukan pemesanan', date: '09 Desember 2026, 12.30 WIB' }
-        ],
-        transactions: [
-            {
-                id: 1,
-                code: 'ORD-2026-001',
-                date: '09 Desember 2026',
-                dateISO: '2026-12-09',
-                time: '12.30 WIB',
-                tenant: 'Kedai Nusantara',
-                type: 'Dine-in',
-                table: '05',
-                total: 25000,
-                paymentMethod: 'QRIS',
-                paymentStatus: 'Lunas',
-                paymentReference: 'QRIS-2026-001',
-                orderStatus: 'Selesai',
-                items: [
-                    { name: 'Nasi Ayam Geprek', quantity: 1, price: 20000, addons: [{ name: 'Extra Sambal', price: 0 }] },
-                    { name: 'Es Teh', quantity: 1, price: 5000, addons: [] }
-                ],
-                history: [
-                    { status: 'Menunggu Pembayaran', time: '12.30 WIB' },
-                    { status: 'Menunggu Konfirmasi', time: '12.32 WIB' },
-                    { status: 'Dibayar', time: '12.33 WIB' },
-                    { status: 'Diproses', time: '12.35 WIB' },
-                    { status: 'Selesai', time: '12.50 WIB' }
-                ]
-            },
-            {
-                id: 2,
-                code: 'ORD-2026-002',
-                date: '08 Desember 2026',
-                dateISO: '2026-12-08',
-                time: '11.15 WIB',
-                tenant: 'Chicken Corner',
-                type: 'Takeaway',
-                table: '-',
-                total: 32000,
-                paymentMethod: 'QRIS',
-                paymentStatus: 'Lunas',
-                paymentReference: 'QRIS-2026-002',
-                orderStatus: 'Selesai',
-                items: [
-                    { name: 'Chicken Rice', quantity: 2, price: 16000, addons: [] }
-                ],
-                history: [
-                    { status: 'Menunggu Pembayaran', time: '11.15 WIB' },
-                    { status: 'Menunggu Konfirmasi', time: '11.17 WIB' },
-                    { status: 'Dibayar', time: '11.20 WIB' },
-                    { status: 'Diproses', time: '11.25 WIB' },
-                    { status: 'Siap Diambil', time: '11.40 WIB' },
-                    { status: 'Selesai', time: '11.50 WIB' }
-                ]
-            },
-            {
-                id: 3,
-                code: 'ORD-2026-003',
-                date: '07 Desember 2026',
-                dateISO: '2026-12-07',
-                time: '13.10 WIB',
-                tenant: 'Fresh Drink',
-                type: 'Dine-in',
-                table: '03',
-                total: 15000,
-                paymentMethod: 'QRIS',
-                paymentStatus: 'Menunggu',
-                paymentReference: '-',
-                orderStatus: 'Menunggu Pembayaran',
-                items: [
-                    { name: 'Jus Alpukat', quantity: 1, price: 15000, addons: [] }
-                ],
-                history: [
-                    { status: 'Menunggu Pembayaran', time: '13.10 WIB' }
-                ]
-            }
-        ]
-    },
-    {
-        id: 2,
-        name: 'Bima Pratama',
-        nim: '2301002',
-        email: 'bima.2301002@mhs.unesa.ac.id',
-        faculty: 'Fakultas Ekonomika dan Bisnis',
-        programStudy: 'S1 Manajemen',
-        status: 'Suspend',
-        registeredAt: '02 Desember 2026',
-        activities: [
-            { title: 'Akun mahasiswa berhasil dibuat', date: '02 Desember 2026, 08.30 WIB' },
-            { title: 'Akun ditangguhkan oleh Admin', date: '08 Desember 2026, 14.00 WIB' }
-        ],
-        transactions: [
-            {
-                id: 4,
-                code: 'ORD-2026-004',
-                date: '08 Desember 2026',
-                dateISO: '2026-12-08',
-                time: '10.15 WIB',
-                tenant: 'Kedai Nusantara',
-                type: 'Takeaway',
-                table: '-',
-                total: 20000,
-                paymentMethod: 'QRIS',
-                paymentStatus: 'Lunas',
-                paymentReference: 'QRIS-2026-004',
-                orderStatus: 'Selesai',
-                items: [
-                    { name: 'Nasi Goreng', quantity: 1, price: 20000, addons: [] }
-                ],
-                history: [
-                    { status: 'Menunggu Pembayaran', time: '10.15 WIB' },
-                    { status: 'Dibayar', time: '10.20 WIB' },
-                    { status: 'Diproses', time: '10.25 WIB' },
-                    { status: 'Siap Diambil', time: '10.35 WIB' },
-                    { status: 'Selesai', time: '10.45 WIB' }
-                ]
-            }
-        ]
-    },
-    {
-        id: 3,
-        name: 'Citra Maharani',
-        nim: '2301003',
-        email: 'citra.2301003@mhs.unesa.ac.id',
-        faculty: 'Fakultas Ilmu Pendidikan',
-        programStudy: 'S1 Pendidikan Matematika',
-        status: 'Aktif',
-        registeredAt: '03 Desember 2026',
-        activities: [
-            { title: 'Akun mahasiswa berhasil dibuat', date: '03 Desember 2026, 10.00 WIB' }
-        ],
-        transactions: []
-    },
-    {
-        id: 4,
-        name: 'Dimas Saputra',
-        nim: '2301004',
-        email: 'dimas.2301004@mhs.unesa.ac.id',
-        faculty: 'Fakultas Teknik',
-        programStudy: 'S1 Teknik Informatika',
-        status: 'Aktif',
-        registeredAt: '04 Desember 2026',
-        activities: [
-            { title: 'Akun mahasiswa berhasil dibuat', date: '04 Desember 2026, 09.30 WIB' }
-        ],
-        transactions: []
-    }
-])
+const students = ref(props.students)
+
+watch(() => props.students, value => {
+    students.value = value
+})
 
 const totalStudents = computed(() => students.value.length)
 const activeStudents = computed(() => students.value.filter(student => student.status === 'Aktif').length)
@@ -318,15 +166,14 @@ const openStatusConfirmation = student => {
 const confirmStatusChange = () => {
     if (!selectedStudent.value) return
 
-    selectedStudent.value.status = nextStatus.value
-    selectedStudent.value.activities.unshift({
-        title: nextStatus.value === 'Suspend' ? 'Akun mahasiswa disuspend oleh Admin' : 'Akun mahasiswa diaktifkan kembali oleh Admin',
-        date: new Date().toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' }) + ' WIB'
+    router.patch(`/admin/mahasiswa/${selectedStudent.value.id}/status`, {}, {
+        preserveScroll: true,
+        onSuccess: () => {
+            showStatusConfirmation.value = false
+            selectedStudent.value = null
+            nextStatus.value = ''
+        },
     })
-
-    showStatusConfirmation.value = false
-    selectedStudent.value = null
-    nextStatus.value = ''
 }
 </script>
 

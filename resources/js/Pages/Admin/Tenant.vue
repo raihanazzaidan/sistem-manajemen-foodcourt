@@ -1,4 +1,4 @@
-﻿
+
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
@@ -194,9 +194,14 @@ const openResetPassword = tenant => {
 }
 
 const resetPassword = () => {
-    alert(`Simulasi reset password untuk ${selectedTenant.value.name}.`)
-    selectedTenant.value.activities.unshift('Permintaan reset password dilakukan oleh Admin')
-    showReset.value = false
+    if (!selectedTenant.value) return
+
+    router.post(`/admin/tenant/${selectedTenant.value.id}/reset-password`, {}, {
+        preserveScroll: true,
+        onSuccess: () => {
+            showReset.value = false
+        },
+    })
 }
 
 const openApplicationDetail = application => {
@@ -244,34 +249,16 @@ const approveApplication = () => {
         return
     }
 
-    application.status = 'disetujui'
-    application.note = ''
-
-    tenants.value.push({
-        id: Date.now(),
-        name: application.businessName,
-        owner: application.owner,
-        email: application.email,
-        phone: application.phone,
-        stall: '-',
-        category: application.category,
-        status: 'Aktif',
-        bankName: application.bankName,
-        bankAccountName: application.bankAccountName,
-        bankAccountNumber: application.bankAccountNumber,
-        bankStatus: application.bankStatus || 'menunggu',
-        bankNote: application.bankNote || '',
-        bankVerifiedAt: application.bankVerifiedAt || null,
-        createdAt: new Date().toLocaleDateString('id-ID'),
-        activities: ['Pengajuan tenant disetujui oleh Admin', 'Profil tenant dibuat dari pengajuan']
+    router.post(`/admin/pengajuan-tenant/${application.id}/setujui`, {}, {
+        preserveScroll: true,
+        onSuccess: () => {
+            showApplicationDetail.value = false
+            selectedApplication.value = null
+            activeTab.value = 'tenant'
+            search.value = ''
+            statusFilter.value = 'Semua'
+        },
     })
-
-    showApplicationDetail.value = false
-    selectedApplication.value = null
-    activeTab.value = 'tenant'
-    search.value = ''
-    statusFilter.value = 'Semua'
-    alert('Pengajuan disetujui. Profil tenant ditambahkan ke daftar tenant.')
 }
 
 const saveDecision = () => {
@@ -280,11 +267,18 @@ const saveDecision = () => {
         return
     }
 
-    selectedApplication.value.status = decisionType.value
-    selectedApplication.value.note = decisionNote.value.trim()
-    showDecision.value = false
-    showApplicationDetail.value = false
-    selectedApplication.value = null
+    router.patch(`/admin/pengajuan-tenant/${selectedApplication.value.id}/keputusan`, {
+        status: decisionType.value,
+        catatan: decisionNote.value.trim(),
+    }, {
+        preserveScroll: true,
+        onSuccess: () => {
+            showDecision.value = false
+            showApplicationDetail.value = false
+            selectedApplication.value = null
+            decisionNote.value = ''
+        },
+    })
 }
 
 const closeApplicationDetail = () => {
