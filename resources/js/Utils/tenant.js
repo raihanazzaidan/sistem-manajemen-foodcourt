@@ -1,0 +1,117 @@
+export function csrfToken() {
+    return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? ''
+}
+
+export async function tenantRequest(url, options = {}) {
+    const method = String(options.method || 'GET').toUpperCase()
+    const headers = {
+        Accept: 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+        ...(options.headers || {}),
+    }
+
+    const requestOptions = {
+        method,
+        credentials: 'same-origin',
+        headers,
+    }
+
+    if (!['GET', 'HEAD'].includes(method)) {
+        headers['X-CSRF-TOKEN'] = csrfToken()
+    }
+
+    if (options.body !== undefined) {
+        if (options.body instanceof FormData) {
+            requestOptions.body = options.body
+        } else {
+            headers['Content-Type'] = 'application/json'
+            requestOptions.body = JSON.stringify(options.body)
+        }
+    }
+
+    const response = await fetch(url, requestOptions)
+    const payload = await response.json().catch(() => ({}))
+
+    if (!response.ok) {
+        const validationMessage = payload.errors
+            ? Object.values(payload.errors).flat().find(Boolean)
+            : null
+        throw new Error(validationMessage || payload.message || `Permintaan gagal (${response.status}).`)
+    }
+
+    return payload
+}
+
+export function formatCurrency(value) {
+    return new Intl.NumberFormat('id-ID', {
+        style: 'currency',
+        currency: 'IDR',
+        maximumFractionDigits: 0,
+    }).format(Number(value) || 0)
+}
+
+export function formatNumber(value) {
+    return new Intl.NumberFormat('id-ID').format(Number(value) || 0)
+}
+
+export function formatDate(value, options = {}) {
+    if (!value) return '-'
+    const date = new Date(`${String(value).slice(0, 10)}T00:00:00`)
+    if (Number.isNaN(date.getTime())) return '-'
+
+    return date.toLocaleDateString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        ...options,
+    })
+}
+
+export function formatDateTime(value) {
+    if (!value) return '-'
+    const date = new Date(value)
+    if (Number.isNaN(date.getTime())) return '-'
+
+    return date.toLocaleString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    })
+}
+
+export function localDate(value = new Date()) {
+    const year = value.getFullYear()
+    const month = String(value.getMonth() + 1).padStart(2, '0')
+    const day = String(value.getDate()).padStart(2, '0')
+    return `${year}-${month}-${day}`
+}
+
+export function imageUrl(path) {
+    if (!path) return ''
+    const value = String(path)
+    if (/^https?:\/\//i.test(value)) return value
+    if (value.startsWith('/')) return value
+    return `/storage/${value}`
+}
+
+export function orderStatusLabel(status) {
+    return {
+        'menunggu pembayaran': 'Menunggu pembayaran',
+        'sedang diproses': 'Sedang diproses',
+        'siap diambil': 'Siap diambil',
+        'selesai': 'Selesai',
+        'dibatalkan': 'Dibatalkan',
+    }[status] || status || 'Tidak diketahui'
+}
+
+export function orderStatusClass(status) {
+    return {
+        'menunggu pembayaran': 'bg-amber-50 text-amber-700 ring-amber-200',
+        'sedang diproses': 'bg-blue-50 text-blue-700 ring-blue-200',
+        'siap diambil': 'bg-violet-50 text-violet-700 ring-violet-200',
+        'selesai': 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+        'dibatalkan': 'bg-rose-50 text-rose-700 ring-rose-200',
+    }[status] || 'bg-gray-100 text-gray-600 ring-gray-200'
+}

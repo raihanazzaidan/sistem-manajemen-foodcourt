@@ -72,7 +72,7 @@ Route::prefix('admin')
 
     });
 
-// Frontend Tenant / Penjual (Inertia + Vue 3)
+// Frontend Tenant
 Route::prefix('tenant')
     ->name('tenant.')
     ->middleware(['auth', 'role:penjual,admin'])
@@ -142,7 +142,7 @@ Route::prefix('tenant')
         ]))->name('profil');
     });
 
-// Frontend Customer / Mahasiswa (Inertia + Vue 3)
+// Frontend Customer / Mahasiswa 
 Route::prefix('customer')
     ->name('customer.')
     ->middleware(['auth', 'role:mahasiswa,admin'])
@@ -246,6 +246,10 @@ Route::prefix('tenant')
         Route::get('/profil', fn (Request $request) => Inertia::render('Tenant/Profil', [
             'stan' => $request->user()->stan,
         ]))->name('profil');
+
+        Route::get('/pendapatan', fn (Request $request) => Inertia::render('Tenant/Pendapatan', [
+            'stan' => $request->user()->stan,
+        ]))->name('pendapatan');
     });
 
 // Frontend Customer / Mahasiswa (Inertia + Vue 3)
