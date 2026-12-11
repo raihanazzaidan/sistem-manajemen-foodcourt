@@ -5,6 +5,7 @@ import TenantLayout from '../../Layouts/TenantLayout.vue'
 import AdminIcon from '../../Components/AdminIcon.vue'
 import {
     formatCurrency,
+    formatDate,
     formatDateTime,
     formatNumber,
     localDate,
@@ -18,10 +19,12 @@ defineOptions({ layout: TenantLayout })
 const props = defineProps({
     stan: { type: Object, default: null },
     pesanans: { type: Array, default: () => [] },
+    pengumumans: { type: Array, default: () => [] },
 })
 
 const loading = ref(false)
 const errorMessage = ref('')
+const announcements = ref(Array.isArray(props.pengumumans) ? [...props.pengumumans] : [])
 const todayOrders = ref(Array.isArray(props.pesanans) ? [...props.pesanans] : [])
 const incomeSummary = ref({
     jumlah_pesanan_lunas: 0,
@@ -58,10 +61,15 @@ async function loadDashboard() {
     errorMessage.value = ''
     const date = localDate()
 
-    const [ordersResult, incomeResult] = await Promise.allSettled([
+    const [ordersResult, incomeResult, announcementResult] = await Promise.allSettled([
         tenantRequest(`/api/penjual/pesanan?tanggal=${date}`),
         tenantRequest(`/api/penjual/pendapatan?tanggal_mulai=${date}&tanggal_selesai=${date}`),
+        tenantRequest('/api/pengumuman'),
     ])
+
+    if (announcementResult.status === 'fulfilled' && Array.isArray(announcementResult.value?.data)) {
+        announcements.value = announcementResult.value.data
+    }
 
     if (ordersResult.status === 'fulfilled') {
         const orders = ordersResult.value?.data?.pesanans ?? []
@@ -89,6 +97,13 @@ function orderLocation(order) {
     return 'Bungkus / Takeaway'
 }
 
+function announcementPeriod(item) {
+    if (item.mulai && item.selesai) return `${formatDate(item.mulai)} – ${formatDate(item.selesai)}`
+    if (item.mulai) return `Mulai ${formatDate(item.mulai)}`
+    if (item.selesai) return `Sampai ${formatDate(item.selesai)}`
+    return 'Pengumuman aktif'
+}
+
 onMounted(loadDashboard)
 </script>
 
@@ -114,6 +129,32 @@ onMounted(loadDashboard)
         <div v-if="errorMessage" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
             <p>{{ errorMessage }}</p><button type="button" class="font-semibold underline" @click="loadDashboard">Coba lagi</button>
         </div>
+
+        <section v-if="announcements.length > 0" class="overflow-hidden rounded-xl border border-[#c9d9ec] bg-white shadow-sm">
+            <div class="flex items-center justify-between gap-3 border-b border-[#edf1f6] bg-[#edf3fa]/70 px-4 py-3.5 sm:px-6">
+                <div class="flex items-center gap-2.5">
+                    <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#0b3c6f] text-white">
+                        <AdminIcon name="announcement" :size="17" />
+                    </span>
+                    <div>
+                        <h3 class="text-sm font-bold text-[#0b3c6f] sm:text-base">Pengumuman Foodcourt</h3>
+                        <p class="text-[11px] text-[#475569]">Informasi resmi dari pengelola Foodcourt UNESA.</p>
+                    </div>
+                </div>
+                <span class="shrink-0 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-[#0b3c6f] ring-1 ring-[#dce4ee]">
+                    {{ announcements.length }} aktif
+                </span>
+            </div>
+            <div class="divide-y divide-[#edf1f6]">
+                <article v-for="item in announcements" :key="item.id" class="px-4 py-3.5 sm:px-6 sm:py-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h4 class="text-sm font-bold text-[#111827]">{{ item.judul }}</h4>
+                        <span class="text-[11px] font-medium text-[#66758a]">{{ announcementPeriod(item) }}</span>
+                    </div>
+                    <p class="mt-1.5 whitespace-pre-line text-xs leading-5 text-[#334155] sm:text-sm">{{ item.isi }}</p>
+                </article>
+            </div>
+        </section>
 
         <section class="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 2xl:grid-cols-4">
             <article v-for="item in statistics" :key="item.label" class="flex min-h-[118px] min-w-0 flex-col justify-between rounded-xl border border-[#dce4ee] bg-white p-3 shadow-sm sm:min-h-[140px] sm:p-5">

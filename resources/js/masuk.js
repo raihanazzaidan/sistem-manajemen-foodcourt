@@ -25,9 +25,24 @@ const ROLES = {
     },
 };
 
-Alpine.data('formMasuk', (config = {}) => ({
-    roles: ROLES,
-    role: config.role || 'mahasiswa',
+Alpine.data('formMasuk', (config = {}) => {
+    const dynamicDomains = Array.isArray(config.studentDomains) && config.studentDomains.length
+        ? config.studentDomains.map((d) => (String(d).startsWith('@') ? String(d).toLowerCase() : `@${String(d).toLowerCase()}`))
+        : ROLES.mahasiswa.domains;
+
+    const roles = {
+        ...ROLES,
+        mahasiswa: {
+            ...ROLES.mahasiswa,
+            placeholder: `nama${dynamicDomains[0] || '@mhs.unesa.ac.id'}`,
+            domains: dynamicDomains,
+            domainError: `Gunakan email dengan domain ${dynamicDomains.join(', ')}`,
+        },
+    };
+
+    return {
+        roles,
+        role: config.role || 'mahasiswa',
     email: config.email || '',
     password: '',
     remember: false,
@@ -94,4 +109,5 @@ Alpine.data('formMasuk', (config = {}) => ({
             if (--this.lockSeconds <= 0) { clearInterval(timer); this.attempts = 0; }
         }, 1000);
     },
-}));
+    };
+});

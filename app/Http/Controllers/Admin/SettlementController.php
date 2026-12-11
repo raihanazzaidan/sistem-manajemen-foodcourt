@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\PengajuanPencairan;
 use App\Models\Pesanan;
 use App\Models\Stan;
 use App\Services\ActivityLogger;
@@ -10,6 +11,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -190,6 +192,33 @@ class SettlementController extends Controller
                     'updated_at' => now(),
                 ]);
 
+            if (Schema::hasTable('pengajuan_pencairans')) {
+                $pendingRequests = PengajuanPencairan::query()
+                    ->where('id_stan', $stan->id)
+                    ->where('status', 'menunggu')
+                    ->lockForUpdate()
+                    ->get();
+
+                foreach ($pendingRequests as $pendingReq) {
+                    $reqIds = array_map('intval', $pendingReq->pesanan_ids ?? []);
+                    $stillUnsettled = $reqIds !== []
+                        ? Pesanan::query()
+                            ->whereIn('id', $reqIds)
+                            ->where('status_settlement', 'belum_dicairkan')
+                            ->exists()
+                        : false;
+
+                    if (! $stillUnsettled) {
+                        $pendingReq->update([
+                            'status' => 'disetujui',
+                            'catatan_admin' => 'Diselesaikan melalui pencatatan settlement manual.',
+                            'processed_by' => auth()->id(),
+                            'processed_at' => now(),
+                        ]);
+                    }
+                }
+            }
+
             return [
                 'id_stan' => $stan->id,
                 'nama_stan' => $stan->nama_stan,
@@ -216,6 +245,177 @@ class SettlementController extends Controller
             'success' => true,
             'message' => 'Status settlement berhasil diperbarui.',
             'data' => $hasilPencairan,
+        ]);
+    }
+
+    /**
+     * Daftar pengajuan pencairan dana yang dikirim oleh Tenant.
+     */
+    public function withdrawalRequests(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'status' => ['nullable', Rule::in(['menunggu', 'disetujui', 'ditolak'])],
+        ]);
+
+        $status = $validated['status'] ?? null;
+
+        $requests = PengajuanPencairan::query()
+            ->with([
+                'stan:id,id_user,nama_stan,phone,bank_name,bank_account_name,bank_account_number,bank_account_status',
+                'pemohon:id,name,email',
+                'processor:id,name',
+            ])
+            ->when($status !== null, fn (Builder $q): Builder => $q->where('status', $status))
+            ->latest()
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Daftar pengajuan pencairan tenant berhasil diambil.',
+            'data' => $requests,
+        ]);
+    }
+
+    /**
+     * Menyetujui pengajuan pencairan Tenant sekaligus menandai pesanan terkait sebagai 'sudah_dicairkan'.
+     */
+    public function approveWithdrawal(Request $request, PengajuanPencairan $pengajuanPencairan): JsonResponse
+    {
+        $validated = $request->validate([
+            'catatan_admin' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $admin = $request->user();
+
+        $updated = DB::transaction(function () use ($pengajuanPencairan, $admin, $validated): PengajuanPencairan {
+            /** @var PengajuanPencairan $locked */
+            $locked = PengajuanPencairan::query()
+                ->whereKey($pengajuanPencairan->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($locked->status !== 'menunggu') {
+                throw ValidationException::withMessages([
+                    'status' => ['Pengajuan pencairan ini sudah diproses sebelumnya.'],
+                ]);
+            }
+
+            $pesananIds = array_map('intval', $locked->pesanan_ids ?? []);
+
+            $ordersToSettle = $this->paidOrdersQuery()
+                ->where('id_stan', $locked->id_stan)
+                ->where('status_settlement', 'belum_dicairkan')
+                ->when($pesananIds !== [], fn (Builder $q): Builder => $q->whereIn('id', $pesananIds))
+                ->lockForUpdate()
+                ->get();
+
+            if ($ordersToSettle->isEmpty()) {
+                throw ValidationException::withMessages([
+                    'settlement' => ['Pesanan pada pengajuan ini sudah dicairkan sebelumnya.'],
+                ]);
+            }
+
+            $settledIds = $ordersToSettle->pluck('id')->all();
+            $settledAmount = (int) round((float) $ordersToSettle->sum('total_harga'));
+
+            Pesanan::query()
+                ->whereIn('id', $settledIds)
+                ->update([
+                    'status_settlement' => 'sudah_dicairkan',
+                    'updated_at' => now(),
+                ]);
+
+            $locked->update([
+                'jumlah_pesanan' => count($settledIds),
+                'total_nominal' => $settledAmount,
+                'status' => 'disetujui',
+                'catatan_admin' => trim((string) ($validated['catatan_admin'] ?? '')) ?: null,
+                'processed_by' => $admin?->id,
+                'processed_at' => now(),
+            ]);
+
+            return $locked->fresh([
+                'stan:id,id_user,nama_stan,phone,bank_name,bank_account_name,bank_account_number,bank_account_status',
+                'pemohon:id,name,email',
+                'processor:id,name',
+            ]);
+        });
+
+        ActivityLogger::log(
+            'Ubah',
+            'Settlement',
+            "Menyetujui pengajuan pencairan {$updated->kode_pengajuan} ({$updated->stan?->nama_stan}) sejumlah Rp".number_format($updated->total_nominal, 0, ',', '.'),
+            $admin,
+            [
+                'stan_id' => $updated->id_stan,
+                'pengajuan_pencairan_id' => $updated->id,
+                'total_nominal' => $updated->total_nominal,
+            ]
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => "Pengajuan pencairan {$updated->kode_pengajuan} berhasil disetujui dan dicatat cair.",
+            'data' => $updated,
+        ]);
+    }
+
+    /**
+     * Menolak pengajuan pencairan Tenant tanpa mengubah status settlement pesanan.
+     */
+    public function rejectWithdrawal(Request $request, PengajuanPencairan $pengajuanPencairan): JsonResponse
+    {
+        $validated = $request->validate([
+            'catatan_admin' => ['required', 'string', 'max:500'],
+        ], [
+            'catatan_admin.required' => 'Alasan penolakan wajib diisi agar dapat ditindaklanjuti tenant.',
+        ]);
+
+        $admin = $request->user();
+
+        $updated = DB::transaction(function () use ($pengajuanPencairan, $admin, $validated): PengajuanPencairan {
+            /** @var PengajuanPencairan $locked */
+            $locked = PengajuanPencairan::query()
+                ->whereKey($pengajuanPencairan->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($locked->status !== 'menunggu') {
+                throw ValidationException::withMessages([
+                    'status' => ['Pengajuan pencairan ini sudah diproses sebelumnya.'],
+                ]);
+            }
+
+            $locked->update([
+                'status' => 'ditolak',
+                'catatan_admin' => trim($validated['catatan_admin']),
+                'processed_by' => $admin?->id,
+                'processed_at' => now(),
+            ]);
+
+            return $locked->fresh([
+                'stan:id,id_user,nama_stan,phone,bank_name,bank_account_name,bank_account_number,bank_account_status',
+                'pemohon:id,name,email',
+                'processor:id,name',
+            ]);
+        });
+
+        ActivityLogger::log(
+            'Ubah',
+            'Settlement',
+            "Menolak pengajuan pencairan {$updated->kode_pengajuan} ({$updated->stan?->nama_stan})",
+            $admin,
+            [
+                'stan_id' => $updated->id_stan,
+                'pengajuan_pencairan_id' => $updated->id,
+                'alasan' => $updated->catatan_admin,
+            ]
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => "Pengajuan pencairan {$updated->kode_pengajuan} telah ditolak.",
+            'data' => $updated,
         ]);
     }
 

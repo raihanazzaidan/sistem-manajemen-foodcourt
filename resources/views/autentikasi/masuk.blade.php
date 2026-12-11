@@ -3,6 +3,8 @@
 $forgotUrl = Route::has('password.request') ? route('password.request') : '#';
 $registerUrl = Route::has('daftar.penjual') ? route('daftar.penjual') : '#';
 $adminUrl = Route::has('admin.dashboard') ? route('admin.dashboard') : '';
+$studentDomains = \App\Models\EmailDomain::allowedStudentDomains();
+$studentDomainLabel = \App\Models\EmailDomain::formattedDomainList();
 @endphp
 <x-layouts.tamu title="Masuk">
     <div x-data="formMasuk({
@@ -11,6 +13,7 @@ $adminUrl = Route::has('admin.dashboard') ? route('admin.dashboard') : '';
             email: @js(old('email', '')),
             role: @js(old('role', 'mahasiswa')),
             serverError: @js($errors->first('email')),
+            studentDomains: @js($studentDomains),
         })">
 
         <p class="mb-5 rounded-full bg-pill py-2 text-center text-[11px] font-extrabold tracking-wide text-pill-text">
@@ -87,7 +90,7 @@ $adminUrl = Route::has('admin.dashboard') ? route('admin.dashboard') : '';
                     <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z" />
                     <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z" />
                 </svg>
-                <span>Masuk dengan Google UNESA (@mhs.unesa.ac.id)</span>
+                <span>Masuk dengan Google UNESA ({{ $studentDomainLabel }})</span>
             </a>
         </div>
 

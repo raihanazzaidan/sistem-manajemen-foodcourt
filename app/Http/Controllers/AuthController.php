@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\EmailDomain;
 use App\Models\User;
+use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -15,14 +17,20 @@ class AuthController extends Controller
         $role = $request->input('role', 'mahasiswa');
 
         $rules = [
-            'name'     => ['required', 'string', 'max:255'],
-            'email'    => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:6'],
-            'role'     => ['nullable', Rule::in(['mahasiswa', 'penjual'])],
+            'role' => ['nullable', Rule::in(['mahasiswa', 'penjual'])],
         ];
 
         if ($role === 'mahasiswa') {
-            $rules['nim']   = ['required', 'string', 'max:50', 'unique:mahasiswas,nim'];
+            $allowedDomainsLabel = EmailDomain::formattedDomainList();
+            $rules['email'][] = function (string $attribute, mixed $value, Closure $fail) use ($allowedDomainsLabel): void {
+                if (! EmailDomain::isAllowedStudentEmail((string) $value)) {
+                    $fail("Registrasi mahasiswa wajib menggunakan email domain {$allowedDomainsLabel}.");
+                }
+            };
+            $rules['nim'] = ['required', 'string', 'max:50', 'unique:mahasiswas,nim'];
             $rules['prodi'] = ['required', 'string', 'max:255'];
         }
 
@@ -30,15 +38,15 @@ class AuthController extends Controller
 
         $user = DB::transaction(function () use ($validated, $role) {
             $user = User::create([
-                'name'     => $validated['name'],
-                'email'    => $validated['email'],
+                'name' => $validated['name'],
+                'email' => $validated['email'],
                 'password' => Hash::make($validated['password']),
-                'role'     => $role,
+                'role' => $role,
             ]);
 
             if ($role === 'mahasiswa') {
                 $user->mahasiswa()->create([
-                    'nim'   => $validated['nim'],
+                    'nim' => $validated['nim'],
                     'prodi' => $validated['prodi'],
                 ]);
             }
@@ -53,18 +61,18 @@ class AuthController extends Controller
         $token = $user->createToken('auth_token')->plainTextToken;
 
         return response()->json([
-            'success'      => true,
-            'message'      => 'Registrasi berhasil.',
+            'success' => true,
+            'message' => 'Registrasi berhasil.',
             'access_token' => $token,
-            'token_type'   => 'Bearer',
-            'data'         => $user,
+            'token_type' => 'Bearer',
+            'data' => $user,
         ], 201);
     }
 
     public function login(Request $request)
     {
         $credentials = $request->validate([
-            'email'    => ['required', 'email'],
+            'email' => ['required', 'email'],
             'password' => ['required', 'string'],
         ]);
 
@@ -86,11 +94,11 @@ class AuthController extends Controller
         $token = $user->createToken('auth_token')->plainTextToken;
 
         return response()->json([
-            'success'      => true,
-            'message'      => 'Login berhasil.',
+            'success' => true,
+            'message' => 'Login berhasil.',
             'access_token' => $token,
-            'token_type'   => 'Bearer',
-            'data'         => $user,
+            'token_type' => 'Bearer',
+            'data' => $user,
         ]);
     }
 
@@ -107,7 +115,7 @@ class AuthController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Data profil berhasil diambil.',
-            'data'    => $user,
+            'data' => $user,
         ]);
     }
 

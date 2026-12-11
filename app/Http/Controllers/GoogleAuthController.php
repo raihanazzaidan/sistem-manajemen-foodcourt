@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\EmailDomain;
 use App\Models\Mahasiswa;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -15,9 +16,14 @@ class GoogleAuthController extends Controller
 {
     public function redirect(): RedirectResponse
     {
-        return Socialite::driver('google')
-            ->with(['hd' => 'mhs.unesa.ac.id'])
-            ->redirect();
+        $domains = EmailDomain::allowedStudentDomains();
+        $driver = Socialite::driver('google');
+
+        if (count($domains) === 1) {
+            $driver->with(['hd' => $domains[0]]);
+        }
+
+        return $driver->redirect();
     }
 
     public function callback(): RedirectResponse
@@ -31,16 +37,18 @@ class GoogleAuthController extends Controller
 
         $email = strtolower(trim((string) $googleUser->getEmail()));
 
-        if (! str_ends_with($email, '@mhs.unesa.ac.id')) {
+        if (! EmailDomain::isAllowedStudentEmail($email)) {
+            $allowedLabel = EmailDomain::formattedDomainList();
+
             return redirect()->route('login')
-                ->withErrors(['email' => 'Login mahasiswa wajib menggunakan email @mhs.unesa.ac.id.']);
+                ->withErrors(['email' => "Login mahasiswa wajib menggunakan email {$allowedLabel}."]);
         }
 
         $existingUser = User::where('email', $email)->first();
 
         if ($existingUser && $existingUser->role !== 'mahasiswa') {
             return redirect()->route('login')
-                ->withErrors(['email' => 'Email ini sudah terdaftar sebagai ' . $existingUser->role . '. Silakan masuk menggunakan form manual.']);
+                ->withErrors(['email' => 'Email ini sudah terdaftar sebagai '.$existingUser->role.'. Silakan masuk menggunakan form manual.']);
         }
 
         $localPart = Str::before($email, '@');
@@ -48,7 +56,7 @@ class GoogleAuthController extends Controller
         $nim = $matches[0] ?? $localPart;
 
         $user = DB::transaction(function () use ($existingUser, $googleUser, $email, $nim) {
-            $user = $existingUser ?? new User();
+            $user = $existingUser ?? new User;
 
             $user->fill([
                 'name' => $googleUser->getName() ?: $nim,

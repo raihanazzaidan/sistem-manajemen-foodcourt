@@ -1,4 +1,4 @@
-﻿<script setup>
+<script setup>
 import { ref, computed, onMounted } from 'vue'
 import { Head } from '@inertiajs/vue3'
 import AdminLayout from '../../Layouts/AdminLayout.vue'
@@ -16,6 +16,13 @@ const summary = ref({
 const stans = ref([])
 const payoutStans = ref([])
 const payoutSummary = ref({ total_belum_dicairkan: 0 })
+const withdrawalRequests = ref([])
+const withdrawalFilter = ref('menunggu')
+const processingWithdrawalId = ref(null)
+const showRejectModal = ref(false)
+const rejectingRequest = ref(null)
+const rejectReason = ref('')
+const rejectError = ref('')
 
 const selectedPeriod = ref('hari')
 const tanggalMulai = ref('')
@@ -44,14 +51,20 @@ const detailStatus = ref('belum_dicairkan')
 const selectedOrderIds = ref([])
 
 async function apiRequest(url, options = {}) {
+    const method = String(options.method || 'GET').toUpperCase()
     const headers = {
         Accept: 'application/json',
         'X-Requested-With': 'XMLHttpRequest',
         ...(options.headers || {}),
     }
 
+    if (!['GET', 'HEAD'].includes(method)) {
+        const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content')
+        if (token) headers['X-CSRF-TOKEN'] = token
+    }
+
     const requestOptions = {
-        method: options.method || 'GET',
+        method,
         credentials: 'same-origin',
         headers,
     }
@@ -128,9 +141,10 @@ async function loadReport() {
 
         // Laporan mengikuti periode yang dipilih.
         // Saldo pencairan diambil tanpa filter tanggal agar menunjukkan saldo tertunggak seluruh periode.
-        const [reportPayload, payoutPayload] = await Promise.all([
+        const [reportPayload, payoutPayload, withdrawalPayload] = await Promise.all([
             apiRequest(`/api/admin/settlement?${params.toString()}`),
             apiRequest('/api/admin/settlement?hanya_belum_cair=1'),
+            apiRequest('/api/admin/settlement/pengajuan'),
         ])
 
         if (currentRequest !== requestSequence) return
@@ -145,6 +159,7 @@ async function loadReport() {
         stans.value = Array.isArray(reportData.stans) ? reportData.stans : []
         payoutStans.value = Array.isArray(payoutData.stans) ? payoutData.stans : []
         payoutSummary.value = payoutData.ringkasan_foodcourt ?? { total_belum_dicairkan: 0 }
+        withdrawalRequests.value = Array.isArray(withdrawalPayload.data) ? withdrawalPayload.data : []
     } catch (error) {
         if (currentRequest === requestSequence) {
             errorMessage.value = error.message || 'Terjadi kesalahan saat memuat laporan.'
@@ -185,6 +200,93 @@ const filteredPayoutStans = computed(() => {
         })
         .sort((a, b) => Number(b.saldo_belum_dicairkan || 0) - Number(a.saldo_belum_dicairkan || 0))
 })
+
+const pendingWithdrawalsCount = computed(() => {
+    return withdrawalRequests.value.filter(item => item.status === 'menunggu').length
+})
+
+const filteredWithdrawals = computed(() => {
+    if (withdrawalFilter.value === 'semua') return withdrawalRequests.value
+    return withdrawalRequests.value.filter(item => item.status === withdrawalFilter.value)
+})
+
+function withdrawalStatusClass(status) {
+    return {
+        menunggu: 'bg-amber-50 text-amber-700 ring-amber-200',
+        disetujui: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+        ditolak: 'bg-rose-50 text-rose-700 ring-rose-200',
+    }[status] || 'bg-gray-100 text-gray-600 ring-gray-200'
+}
+
+function withdrawalStatusLabel(status) {
+    return {
+        menunggu: 'Menunggu',
+        disetujui: 'Disetujui',
+        ditolak: 'Ditolak',
+    }[status] || status
+}
+
+async function approveWithdrawal(req) {
+    if (!window.confirm(`Setujui dan catat pencairan ${req.kode_pengajuan} sebesar ${formatCurrency(req.total_nominal)} ke rekening ${req.bank_name} ${req.bank_account_number}?`)) {
+        return
+    }
+
+    processingWithdrawalId.value = req.id
+    errorMessage.value = ''
+    successMessage.value = ''
+
+    try {
+        const payload = await apiRequest(`/api/admin/settlement/pengajuan/${req.id}/setujui`, {
+            method: 'POST',
+            body: {},
+        })
+        await loadReport()
+        successMessage.value = payload.message || `Pengajuan ${req.kode_pengajuan} berhasil disetujui.`
+    } catch (error) {
+        errorMessage.value = error.message || 'Gagal menyetujui pengajuan pencairan.'
+    } finally {
+        processingWithdrawalId.value = null
+    }
+}
+
+function openRejectWithdrawal(req) {
+    rejectingRequest.value = req
+    rejectReason.value = ''
+    rejectError.value = ''
+    showRejectModal.value = true
+}
+
+function closeRejectModal() {
+    if (processingWithdrawalId.value !== null) return
+    showRejectModal.value = false
+    rejectingRequest.value = null
+}
+
+async function submitRejectWithdrawal() {
+    if (!rejectingRequest.value) return
+    if (!rejectReason.value.trim()) {
+        rejectError.value = 'Alasan penolakan wajib diisi.'
+        return
+    }
+
+    processingWithdrawalId.value = rejectingRequest.value.id
+    rejectError.value = ''
+
+    try {
+        const payload = await apiRequest(`/api/admin/settlement/pengajuan/${rejectingRequest.value.id}/tolak`, {
+            method: 'POST',
+            body: { catatan_admin: rejectReason.value.trim() },
+        })
+        showRejectModal.value = false
+        rejectingRequest.value = null
+        await loadReport()
+        successMessage.value = payload.message || 'Pengajuan pencairan telah ditolak.'
+    } catch (error) {
+        rejectError.value = error.message || 'Gagal menolak pengajuan pencairan.'
+    } finally {
+        processingWithdrawalId.value = null
+    }
+}
 
 const detailOrders = computed(() => {
     return Array.isArray(detailData.value.pesanans) ? detailData.value.pesanans : []
@@ -454,7 +556,7 @@ onMounted(async () => {
             <button type="button" @click="activeTab = 'pencairan'" class="inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition" :class="activeTab === 'pencairan' ? 'bg-[#0b3c6f] text-white shadow-sm' : 'text-gray-600 hover:bg-gray-50'">
                 <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7h18M5 7l1 13h12l1-13M9 7V5a3 3 0 0 1 6 0v2M9 12h6" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 Pemrosesan Pencairan
-                <span v-if="payoutStans.length" class="rounded-full bg-white/20 px-2 py-0.5 text-[11px]">{{ payoutStans.length }}</span>
+                <span v-if="pendingWithdrawalsCount || payoutStans.length" class="rounded-full bg-white/20 px-2 py-0.5 text-[11px]">{{ pendingWithdrawalsCount || payoutStans.length }}</span>
             </button>
         </nav>
 
@@ -550,9 +652,101 @@ onMounted(async () => {
         </template>
 
         <template v-else>
-            <section class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <article class="rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm"><p class="text-sm font-medium text-gray-500">Total Saldo Belum Dicairkan</p><p class="mt-3 text-2xl font-bold tracking-tight text-amber-700">{{ formatCurrency(payoutSummary.total_belum_dicairkan) }}</p><p class="mt-1 text-xs text-gray-400">Akumulasi seluruh periode, bukan hanya periode laporan.</p></article>
-                <article class="rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm"><p class="text-sm font-medium text-gray-500">Tenant Memiliki Saldo</p><p class="mt-3 text-2xl font-bold tracking-tight text-[#0b3c6f]">{{ formatNumber(payoutStans.length) }} Tenant</p><p class="mt-1 text-xs text-gray-400">Tenant dengan pesanan lunas yang belum dicairkan.</p></article>
+            <section class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <article class="rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm"><p class="text-sm font-medium text-gray-500">Total Saldo Belum Dicairkan</p><p class="mt-3 text-2xl font-bold tracking-tight text-amber-700">{{ formatCurrency(payoutSummary.total_belum_dicairkan) }}</p><p class="mt-1 text-xs text-gray-400">Akumulasi seluruh periode.</p></article>
+                <article class="rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm"><p class="text-sm font-medium text-gray-500">Tenant Memiliki Saldo</p><p class="mt-3 text-2xl font-bold tracking-tight text-[#0b3c6f]">{{ formatNumber(payoutStans.length) }} Tenant</p><p class="mt-1 text-xs text-gray-400">Tenant dengan pesanan lunas belum cair.</p></article>
+                <article class="rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm"><p class="text-sm font-medium text-gray-500">Pengajuan Pencairan Menunggu</p><p class="mt-3 text-2xl font-bold tracking-tight text-emerald-700">{{ formatNumber(pendingWithdrawalsCount) }} Pengajuan</p><p class="mt-1 text-xs text-gray-400">Permintaan penarikan langsung dari tenant.</p></article>
+            </section>
+
+            <!-- DAFTAR PENGAJUAN PENCAIRAN DARI TENANT -->
+            <section class="overflow-hidden rounded-xl border border-[#dce4ee] bg-white shadow-sm">
+                <div class="flex flex-col justify-between gap-4 border-b border-[#edf1f6] p-5 sm:flex-row sm:items-center">
+                    <div>
+                        <h2 class="text-lg font-bold text-gray-900">Pengajuan Pencairan dari Tenant</h2>
+                        <p class="mt-1 text-xs leading-5 text-gray-500">Tinjau permintaan penarikan saldo, transfer ke rekening tujuan, lalu setujui untuk mencatat settlement otomatis.</p>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button
+                            v-for="tab in [{ label: 'Menunggu', value: 'menunggu' }, { label: 'Disetujui', value: 'disetujui' }, { label: 'Ditolak', value: 'ditolak' }, { label: 'Semua', value: 'semua' }]"
+                            :key="tab.value"
+                            type="button"
+                            class="rounded-lg px-3 py-1.5 text-xs font-semibold transition"
+                            :class="withdrawalFilter === tab.value ? 'bg-[#0b3c6f] text-white' : 'border border-[#dce4ee] bg-white text-gray-600 hover:bg-gray-50'"
+                            @click="withdrawalFilter = tab.value"
+                        >
+                            {{ tab.label }}
+                        </button>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full min-w-[900px] text-left text-sm">
+                        <thead class="border-b border-[#edf1f6] bg-[#f7f9fc]">
+                            <tr>
+                                <th class="px-5 py-3.5 font-semibold text-gray-600">Kode & Waktu</th>
+                                <th class="px-5 py-3.5 font-semibold text-gray-600">Tenant</th>
+                                <th class="px-5 py-3.5 font-semibold text-gray-600">Rekening Tujuan</th>
+                                <th class="px-5 py-3.5 text-right font-semibold text-gray-600">Nominal</th>
+                                <th class="px-5 py-3.5 font-semibold text-gray-600">Status</th>
+                                <th class="px-5 py-3.5 text-center font-semibold text-gray-600">Tindakan</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-[#edf1f6]">
+                            <tr v-if="filteredWithdrawals.length === 0">
+                                <td colspan="6" class="px-5 py-10 text-center text-xs text-gray-500">
+                                    Tidak ada pengajuan pencairan pada filter ini.
+                                </td>
+                            </tr>
+                            <tr v-for="req in filteredWithdrawals" :key="req.id" class="transition hover:bg-[#f8fafc]">
+                                <td class="whitespace-nowrap px-5 py-4">
+                                    <p class="font-bold text-gray-900">{{ req.kode_pengajuan }}</p>
+                                    <p class="mt-0.5 text-xs text-gray-500">{{ formatDateTime(req.created_at) }}</p>
+                                </td>
+                                <td class="px-5 py-4">
+                                    <p class="font-semibold text-gray-900">{{ req.stan?.nama_stan || '-' }}</p>
+                                    <p class="mt-0.5 text-xs text-gray-500">{{ req.pemohon?.name || '-' }}</p>
+                                    <p v-if="req.catatan_tenant" class="mt-1 text-xs italic text-gray-600">"{{ req.catatan_tenant }}"</p>
+                                </td>
+                                <td class="px-5 py-4 text-xs">
+                                    <p class="font-semibold text-gray-900">{{ req.bank_name }} · {{ req.bank_account_number }}</p>
+                                    <p class="mt-0.5 text-gray-500">a.n. {{ req.bank_account_name }}</p>
+                                </td>
+                                <td class="whitespace-nowrap px-5 py-4 text-right">
+                                    <p class="font-bold text-[#0b3c6f]">{{ formatCurrency(req.total_nominal) }}</p>
+                                    <p class="mt-0.5 text-xs text-gray-500">{{ formatNumber(req.jumlah_pesanan) }} pesanan</p>
+                                </td>
+                                <td class="px-5 py-4">
+                                    <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset" :class="withdrawalStatusClass(req.status)">
+                                        {{ withdrawalStatusLabel(req.status) }}
+                                    </span>
+                                    <p v-if="req.catatan_admin" class="mt-1 max-w-[180px] truncate text-[11px] text-gray-500" :title="req.catatan_admin">
+                                        {{ req.catatan_admin }}
+                                    </p>
+                                </td>
+                                <td class="whitespace-nowrap px-5 py-4 text-center">
+                                    <div v-if="req.status === 'menunggu'" class="inline-flex items-center gap-2">
+                                        <button
+                                            type="button"
+                                            :disabled="processingWithdrawalId === req.id"
+                                            class="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50"
+                                            @click="approveWithdrawal(req)"
+                                        >
+                                            {{ processingWithdrawalId === req.id ? 'Memproses...' : 'Setujui & Cairkan' }}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            :disabled="processingWithdrawalId === req.id"
+                                            class="rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                                            @click="openRejectWithdrawal(req)"
+                                        >
+                                            Tolak
+                                        </button>
+                                    </div>
+                                    <span v-else class="text-xs text-gray-400">Selesai diproses</span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
             </section>
 
             <section class="overflow-hidden rounded-xl border border-[#dce4ee] bg-white shadow-sm">
@@ -653,6 +847,34 @@ onMounted(async () => {
                 <button type="button" @click="showConfirmModal = false" :disabled="processingPayout" class="rounded-lg border border-[#dce4ee] px-4 py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50">Kembali</button>
                 <button type="button" @click="confirmPayout" :disabled="processingPayout" class="rounded-lg bg-[#0b3c6f] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#164d80] disabled:opacity-50">{{ processingPayout ? 'Memproses...' : 'Ya, Catat Pencairan' }}</button>
             </div>
+        </section>
+    </div>
+
+    <div v-if="showRejectModal && rejectingRequest" class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4" @click.self="closeRejectModal">
+        <section class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+            <h2 class="text-lg font-bold text-gray-900">Tolak Pengajuan {{ rejectingRequest.kode_pengajuan }}</h2>
+            <p class="mt-1 text-xs leading-5 text-gray-500">
+                Saldo pesanan tetap berstatus belum dicairkan agar tenant dapat memperbaiki data dan mengajukan kembali.
+            </p>
+            <form class="mt-4 space-y-4" @submit.prevent="submitRejectWithdrawal">
+                <div>
+                    <label class="mb-1.5 block text-xs font-semibold text-gray-700">Alasan Penolakan</label>
+                    <textarea
+                        v-model="rejectReason"
+                        rows="3"
+                        maxlength="500"
+                        placeholder="Contoh: Nomor rekening tidak valid atau nama pemilik tidak sesuai..."
+                        class="w-full resize-y rounded-lg border border-[#dce4ee] px-3.5 py-2.5 text-sm outline-none focus:border-[#0b3c6f]"
+                    ></textarea>
+                    <p v-if="rejectError" class="mt-1 text-xs text-rose-600">{{ rejectError }}</p>
+                </div>
+                <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                    <button type="button" :disabled="processingWithdrawalId !== null" class="rounded-lg border border-[#dce4ee] px-4 py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-50" @click="closeRejectModal">Batal</button>
+                    <button type="submit" :disabled="processingWithdrawalId !== null" class="rounded-lg bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50">
+                        {{ processingWithdrawalId !== null ? 'Menyimpan...' : 'Tolak Pengajuan' }}
+                    </button>
+                </div>
+            </form>
         </section>
     </div>
 </template>

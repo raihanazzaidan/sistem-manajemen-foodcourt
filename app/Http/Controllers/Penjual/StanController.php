@@ -43,8 +43,12 @@ class StanController extends Controller
             'nama_stan' => ['required', 'string', 'max:255'],
             'deskripsi' => ['nullable', 'string', 'max:255'],
             'kategori' => ['nullable', Rule::in(['makanan berat', 'makanan ringan', 'minuman'])],
+            'phone' => ['nullable', 'string', 'max:30'],
             'status' => ['nullable', Rule::in(['aktif', 'nonaktif'])],
             'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'bank_name' => ['nullable', 'string', 'max:100'],
+            'bank_account_name' => ['nullable', 'string', 'max:255'],
+            'bank_account_number' => ['nullable', 'string', 'max:50'],
         ]);
 
         if ($user->role === 'admin') {
@@ -111,12 +115,63 @@ class StanController extends Controller
             'nama_stan' => ['sometimes', 'required', 'string', 'max:255'],
             'deskripsi' => ['nullable', 'string', 'max:255'],
             'kategori' => ['sometimes', 'required', Rule::in(['makanan berat', 'makanan ringan', 'minuman'])],
+            'phone' => ['nullable', 'string', 'max:30'],
             'status' => ['sometimes', 'required', Rule::in(['aktif', 'nonaktif'])],
             'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'bank_name' => ['nullable', 'string', 'max:100'],
+            'bank_account_name' => ['nullable', 'string', 'max:255'],
+            'bank_account_number' => ['nullable', 'string', 'max:50'],
         ]);
 
         if ($user->role !== 'admin') {
             unset($validated['id_user'], $validated['status']);
+        }
+
+        if ($request->has('phone')) {
+            $validated['phone'] = trim((string) ($validated['phone'] ?? '')) ?: null;
+        }
+
+        if ($request->hasAny(['bank_name', 'bank_account_name', 'bank_account_number'])) {
+            $bankName = trim((string) ($request->input('bank_name', $stan->bank_name) ?? ''));
+            $bankAccountName = trim((string) ($request->input('bank_account_name', $stan->bank_account_name) ?? ''));
+            $bankAccountNumber = trim((string) ($request->input('bank_account_number', $stan->bank_account_number) ?? ''));
+
+            if ($request->has('bank_name') && $request->has('bank_account_name') && $request->has('bank_account_number')) {
+                $bankName = trim((string) ($validated['bank_name'] ?? ''));
+                $bankAccountName = trim((string) ($validated['bank_account_name'] ?? ''));
+                $bankAccountNumber = trim((string) ($validated['bank_account_number'] ?? ''));
+            }
+
+            $hasAnyBankField = $bankName !== '' || $bankAccountName !== '' || $bankAccountNumber !== '';
+            $hasCompleteBank = $bankName !== '' && $bankAccountName !== '' && $bankAccountNumber !== '';
+
+            if ($hasAnyBankField && ! $hasCompleteBank) {
+                throw ValidationException::withMessages([
+                    'bank_name' => ['Lengkapi nama bank, nama pemilik rekening, dan nomor rekening pencairan.'],
+                ]);
+            }
+
+            $bankChanged = $bankName !== (string) ($stan->bank_name ?? '')
+                || $bankAccountName !== (string) ($stan->bank_account_name ?? '')
+                || $bankAccountNumber !== (string) ($stan->bank_account_number ?? '');
+
+            unset($validated['bank_name'], $validated['bank_account_name'], $validated['bank_account_number']);
+
+            if ($hasCompleteBank && ($bankChanged || $stan->bank_account_status === 'revisi' || $stan->bank_account_status === 'belum_diisi')) {
+                $validated['bank_name'] = $bankName;
+                $validated['bank_account_name'] = $bankAccountName;
+                $validated['bank_account_number'] = $bankAccountNumber;
+                $validated['bank_account_status'] = 'menunggu';
+                $validated['bank_account_note'] = null;
+                $validated['bank_account_verified_at'] = null;
+            } elseif (! $hasAnyBankField && $bankChanged) {
+                $validated['bank_name'] = null;
+                $validated['bank_account_name'] = null;
+                $validated['bank_account_number'] = null;
+                $validated['bank_account_status'] = 'belum_diisi';
+                $validated['bank_account_note'] = null;
+                $validated['bank_account_verified_at'] = null;
+            }
         }
 
         if ($request->hasFile('logo')) {

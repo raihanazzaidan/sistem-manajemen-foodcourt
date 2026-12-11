@@ -68,6 +68,9 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Rekap Pendapatan & Pencairan Dana (Settlement) per Stan
         Route::get('admin/settlement', [SettlementController::class, 'index']);
+        Route::get('admin/settlement/pengajuan', [SettlementController::class, 'withdrawalRequests']);
+        Route::post('admin/settlement/pengajuan/{pengajuanPencairan}/setujui', [SettlementController::class, 'approveWithdrawal']);
+        Route::post('admin/settlement/pengajuan/{pengajuanPencairan}/tolak', [SettlementController::class, 'rejectWithdrawal']);
         Route::get('admin/settlement/stan/{stan}', [SettlementController::class, 'show']);
         Route::post('admin/settlement/stan/{stan}/cairkan', [SettlementController::class, 'settle']);
 
@@ -106,5 +109,6 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Rekap Pendapatan & Status Settlement Stan milik Penjual
         Route::get('penjual/pendapatan', [PendapatanController::class, 'index']);
+        Route::post('penjual/pendapatan/ajukan-pencairan', [PendapatanController::class, 'storeWithdrawalRequest']);
     });
 });

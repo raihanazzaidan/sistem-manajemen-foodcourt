@@ -3,27 +3,26 @@
 namespace App\Http\Controllers\Penjual;
 
 use App\Http\Controllers\Controller;
+use App\Models\PengajuanPencairan;
 use App\Models\Pesanan;
 use App\Models\Stan;
+use App\Services\ActivityLogger;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class PendapatanController extends Controller
 {
     /**
-     * Rekap pendapatan & riwayat status settlement khusus Stan milik Penjual yang sedang login.
+     * Rekap pendapatan, status settlement, dan riwayat pengajuan pencairan Stan milik Penjual.
      */
     public function index(Request $request): JsonResponse
     {
-        $user = $request->user();
-
-        if ($user->role === 'admin' && $request->filled('id_stan')) {
-            $stan = Stan::find($request->integer('id_stan'));
-        } else {
-            $stan = $user->stan;
-        }
+        $stan = $this->resolveOwnedStan($request);
 
         if ($stan === null) {
             return response()->json([
@@ -42,14 +41,7 @@ class PendapatanController extends Controller
         $tanggalSelesai = $validated['tanggal_selesai'] ?? null;
         $statusSettlement = $validated['status_settlement'] ?? null;
 
-        $baseQuery = Pesanan::query()
-            ->where('id_stan', $stan->id)
-            ->whereNotIn('status', ['menunggu pembayaran', 'dibatalkan'])
-            ->whereHas('transaksi', function (Builder $query) use ($tanggalMulai, $tanggalSelesai): void {
-                $query->where('status_pembayaran', 'paid')
-                    ->when($tanggalMulai !== null, fn (Builder $q): Builder => $q->whereDate('paid_at', '>=', $tanggalMulai))
-                    ->when($tanggalSelesai !== null, fn (Builder $q): Builder => $q->whereDate('paid_at', '<=', $tanggalSelesai));
-            });
+        $baseQuery = $this->paidOrdersQuery($stan->id, $tanggalMulai, $tanggalSelesai);
 
         $allPaidOrders = (clone $baseQuery)->get(['id', 'total_harga', 'status_settlement']);
 
@@ -72,6 +64,19 @@ class PendapatanController extends Controller
             ->latest()
             ->get();
 
+        $pengajuanPencairans = collect();
+        $pengajuanAktif = null;
+
+        if (Schema::hasTable('pengajuan_pencairans')) {
+            $pengajuanPencairans = PengajuanPencairan::query()
+                ->with('processor:id,name')
+                ->where('id_stan', $stan->id)
+                ->latest()
+                ->get();
+
+            $pengajuanAktif = $pengajuanPencairans->firstWhere('status', 'menunggu');
+        }
+
         return response()->json([
             'success' => true,
             'message' => 'Rekap pendapatan stan berhasil diambil.',
@@ -86,7 +91,126 @@ class PendapatanController extends Controller
                     'saldo_sudah_dicairkan' => $saldoSudahDicairkan,
                 ],
                 'pesanans' => $pesanans,
+                'pengajuan_aktif' => $pengajuanAktif,
+                'pengajuan_pencairans' => $pengajuanPencairans,
             ],
         ]);
+    }
+
+    /**
+     * Mengajukan permintaan pencairan seluruh saldo pesanan online lunas yang belum dicairkan.
+     */
+    public function storeWithdrawalRequest(Request $request): JsonResponse
+    {
+        $stan = $this->resolveOwnedStan($request);
+
+        if ($stan === null) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Anda belum memiliki stan terdaftar.',
+            ], 404);
+        }
+
+        $validated = $request->validate([
+            'catatan_tenant' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        if (blank($stan->bank_name) || blank($stan->bank_account_name) || blank($stan->bank_account_number)) {
+            throw ValidationException::withMessages([
+                'rekening' => ['Lengkapi data rekening pencairan pada menu Pengaturan Toko terlebih dahulu.'],
+            ]);
+        }
+
+        $user = $request->user();
+
+        $pengajuan = DB::transaction(function () use ($stan, $user, $validated): PengajuanPencairan {
+            $existingPending = PengajuanPencairan::query()
+                ->where('id_stan', $stan->id)
+                ->where('status', 'menunggu')
+                ->lockForUpdate()
+                ->exists();
+
+            if ($existingPending) {
+                throw ValidationException::withMessages([
+                    'pengajuan' => ['Masih ada pengajuan pencairan yang sedang menunggu proses administrator.'],
+                ]);
+            }
+
+            $unsettledOrders = $this->paidOrdersQuery($stan->id)
+                ->where('status_settlement', 'belum_dicairkan')
+                ->lockForUpdate()
+                ->get(['id', 'total_harga']);
+
+            if ($unsettledOrders->isEmpty()) {
+                throw ValidationException::withMessages([
+                    'saldo' => ['Tidak ada saldo pesanan online lunas yang dapat diajukan pencairannya.'],
+                ]);
+            }
+
+            $totalNominal = (int) round((float) $unsettledOrders->sum('total_harga'));
+            $pesananIds = $unsettledOrders->pluck('id')->map(fn ($id): int => (int) $id)->values()->all();
+
+            $sequence = PengajuanPencairan::query()
+                ->whereDate('created_at', today())
+                ->lockForUpdate()
+                ->count() + 1;
+
+            $kodePengajuan = sprintf('WD-%s-%04d', now()->format('Ymd'), $sequence);
+
+            return PengajuanPencairan::query()->create([
+                'kode_pengajuan' => $kodePengajuan,
+                'id_stan' => $stan->id,
+                'id_user' => $user?->id,
+                'jumlah_pesanan' => count($pesananIds),
+                'total_nominal' => $totalNominal,
+                'pesanan_ids' => $pesananIds,
+                'bank_name' => (string) $stan->bank_name,
+                'bank_account_name' => (string) $stan->bank_account_name,
+                'bank_account_number' => (string) $stan->bank_account_number,
+                'catatan_tenant' => trim((string) ($validated['catatan_tenant'] ?? '')) ?: null,
+                'status' => 'menunggu',
+            ]);
+        });
+
+        ActivityLogger::log(
+            'Tambah',
+            'Settlement',
+            "Mengajukan pencairan dana stan {$stan->nama_stan} ({$pengajuan->kode_pengajuan}) sejumlah Rp".number_format($pengajuan->total_nominal, 0, ',', '.'),
+            $user,
+            [
+                'stan_id' => $stan->id,
+                'pengajuan_pencairan_id' => $pengajuan->id,
+                'total_nominal' => $pengajuan->total_nominal,
+            ]
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Pengajuan pencairan dana berhasil dikirim ke administrator.',
+            'data' => $pengajuan,
+        ], 201);
+    }
+
+    protected function resolveOwnedStan(Request $request): ?Stan
+    {
+        $user = $request->user();
+
+        if ($user->role === 'admin' && $request->filled('id_stan')) {
+            return Stan::find($request->integer('id_stan'));
+        }
+
+        return $user->stan()->first();
+    }
+
+    protected function paidOrdersQuery(int $stanId, ?string $tanggalMulai = null, ?string $tanggalSelesai = null): Builder
+    {
+        return Pesanan::query()
+            ->where('id_stan', $stanId)
+            ->whereNotIn('status', ['menunggu pembayaran', 'dibatalkan'])
+            ->whereHas('transaksi', function (Builder $query) use ($tanggalMulai, $tanggalSelesai): void {
+                $query->where('status_pembayaran', 'paid')
+                    ->when($tanggalMulai !== null, fn (Builder $q): Builder => $q->whereDate('paid_at', '>=', $tanggalMulai))
+                    ->when($tanggalSelesai !== null, fn (Builder $q): Builder => $q->whereDate('paid_at', '<=', $tanggalSelesai));
+            });
     }
 }

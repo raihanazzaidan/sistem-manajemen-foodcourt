@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Head } from '@inertiajs/vue3'
 import TenantLayout from '../../Layouts/TenantLayout.vue'
 import { formatCurrency, formatDateTime, formatNumber, orderStatusClass, orderStatusLabel, tenantRequest } from '../../Utils/tenant'
@@ -26,6 +26,11 @@ const dateFilter = ref('')
 const showWalkInModal = ref(false)
 const showDetailModal = ref(false)
 const selectedOrder = ref(null)
+const autoRefresh = ref(true)
+const pollingSyncing = ref(false)
+const lastSyncedAt = ref('')
+const POLL_INTERVAL_MS = 15000
+let pollTimer = null
 
 const walkInForm = ref({
     tipe_order: 'take-away',
@@ -61,19 +66,80 @@ const walkInTotal = computed(() => walkInForm.value.items.reduce((total, item) =
 }, 0))
 const detailItems = computed(() => selectedOrder.value?.menu_pesanans || selectedOrder.value?.menuPesanans || [])
 
-async function loadOrders() {
-    loading.value = true
-    errorMessage.value = ''
+function updateLastSyncedTime() {
+    lastSyncedAt.value = new Date().toLocaleTimeString('id-ID', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+    })
+}
+
+async function loadOrders({ silent = false } = {}) {
+    if (!props.stan?.id) return
+    if (silent && (loading.value || pollingSyncing.value || updatingId.value !== null || savingWalkIn.value)) return
+
+    if (silent) {
+        pollingSyncing.value = true
+    } else {
+        loading.value = true
+        errorMessage.value = ''
+    }
+
     const params = new URLSearchParams()
     if (statusFilter.value !== 'semua') params.set('status', statusFilter.value)
     if (dateFilter.value) params.set('tanggal', dateFilter.value)
     try {
         const payload = await tenantRequest(`/api/penjual/pesanan${params.toString() ? `?${params.toString()}` : ''}`)
-        orders.value = Array.isArray(payload.data?.pesanans) ? payload.data.pesanans : []
+        const fetched = Array.isArray(payload.data?.pesanans) ? payload.data.pesanans : []
+        orders.value = fetched
+        if (selectedOrder.value) {
+            const refreshed = fetched.find(item => Number(item.id) === Number(selectedOrder.value.id))
+            if (refreshed) selectedOrder.value = refreshed
+        }
+        updateLastSyncedTime()
     } catch (error) {
-        errorMessage.value = error.message || 'Daftar pesanan gagal dimuat.'
+        if (!silent) {
+            errorMessage.value = error.message || 'Daftar pesanan gagal dimuat.'
+        }
     } finally {
-        loading.value = false
+        if (silent) {
+            pollingSyncing.value = false
+        } else {
+            loading.value = false
+        }
+    }
+}
+
+function startPolling() {
+    stopPolling()
+    if (!autoRefresh.value || !props.stan?.id) return
+    pollTimer = window.setInterval(() => {
+        if (!document.hidden && autoRefresh.value) {
+            loadOrders({ silent: true })
+        }
+    }, POLL_INTERVAL_MS)
+}
+
+function stopPolling() {
+    if (pollTimer !== null) {
+        window.clearInterval(pollTimer)
+        pollTimer = null
+    }
+}
+
+function toggleAutoRefresh() {
+    autoRefresh.value = !autoRefresh.value
+    if (autoRefresh.value) {
+        loadOrders({ silent: true })
+        startPolling()
+    } else {
+        stopPolling()
+    }
+}
+
+function handleVisibilityChange() {
+    if (!document.hidden && autoRefresh.value && props.stan?.id) {
+        loadOrders({ silent: true })
     }
 }
 
@@ -198,7 +264,14 @@ function closeDetails() {
 }
 
 onMounted(async () => {
+    document.addEventListener('visibilitychange', handleVisibilityChange)
     await Promise.all([loadOrders(), loadMenus()])
+    startPolling()
+})
+
+onBeforeUnmount(() => {
+    stopPolling()
+    document.removeEventListener('visibilitychange', handleVisibilityChange)
 })
 </script>
 
@@ -213,7 +286,8 @@ onMounted(async () => {
             </button>
         </section>
 
-        <div v-if="errorMessage && !showWalkInModal" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"><p>{{ errorMessage }}</p><button type="button" @click="loadOrders" class="font-semibold underline">Coba lagi</button></div>
+        <div v-if="!stan" class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Akun ini belum terhubung dengan stan. Hubungi administrator untuk mengaktifkan pengelolaan pesanan.</div>
+        <div v-if="errorMessage && !showWalkInModal" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"><p>{{ errorMessage }}</p><button type="button" @click="loadOrders()" class="font-semibold underline">Coba lagi</button></div>
         <div v-if="successMessage" class="flex items-start justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"><p>{{ successMessage }}</p><button type="button" @click="successMessage = ''" class="font-bold">×</button></div>
 
         <section class="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
@@ -224,7 +298,28 @@ onMounted(async () => {
 
         <section class="overflow-hidden rounded-xl border border-[#dce4ee] bg-white shadow-sm">
             <div class="border-b border-[#edf1f6] p-4 sm:p-6">
-                <div class="mb-4"><h3 class="text-base font-bold text-[#111827] sm:text-lg">Daftar Antrean Pesanan</h3><p class="mt-1 text-xs text-[#66758a]">Pesanan menunggu pembayaran tidak ditampilkan oleh endpoint antrean ini.</p></div>
+                <div class="mb-4 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <h3 class="text-base font-bold text-[#111827] sm:text-lg">Daftar Antrean Pesanan</h3>
+                        <p class="mt-1 text-xs text-[#66758a]">
+                            Pesanan menunggu pembayaran tidak ditampilkan oleh endpoint antrean ini.
+                            <span v-if="lastSyncedAt" class="font-medium text-[#0b3c6f]">· Diperbarui {{ lastSyncedAt }}</span>
+                        </p>
+                    </div>
+                    <button
+                        v-if="stan"
+                        type="button"
+                        class="inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition"
+                        :class="autoRefresh ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-[#dce4ee] bg-[#f5f7fa] text-[#66758a]'"
+                        @click="toggleAutoRefresh"
+                    >
+                        <span
+                            class="h-2 w-2 rounded-full"
+                            :class="autoRefresh ? (pollingSyncing ? 'animate-ping bg-emerald-600' : 'bg-emerald-600') : 'bg-gray-400'"
+                        ></span>
+                        {{ autoRefresh ? 'Auto-refresh aktif (15 dtk)' : 'Auto-refresh dijeda' }}
+                    </button>
+                </div>
                 <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-3 xl:grid-cols-4">
                     <input v-model="search" type="search" placeholder="Cari antrean / pembeli..." class="col-span-2 min-w-0 rounded-lg border border-[#dce4ee] px-3 py-2.5 text-sm outline-none focus:border-[#0b3c6f] sm:col-span-1">
                     <select v-model="statusFilter" @change="applyFilters" class="min-w-0 rounded-lg border border-[#dce4ee] px-3 py-2.5 text-xs text-[#111827] outline-none focus:border-[#0b3c6f] sm:text-sm"><option v-for="option in statusOptions" :key="option.value" :value="option.value">{{ option.label }}</option></select>
@@ -233,7 +328,7 @@ onMounted(async () => {
                 </div>
                 <div class="mt-3 flex gap-2">
                     <button type="button" @click="resetFilters" class="min-h-10 flex-1 rounded-lg border border-[#dce4ee] px-3 py-2 text-xs font-semibold text-[#334155] hover:bg-[#f5f7fa]">Reset filter</button>
-                    <button type="button" @click="loadOrders" :disabled="loading" class="min-h-10 flex-1 rounded-lg bg-[#0b3c6f] px-3 py-2 text-xs font-semibold text-white hover:bg-[#164d80] disabled:opacity-50">{{ loading ? 'Memuat...' : 'Muat ulang' }}</button>
+                    <button type="button" @click="loadOrders()" :disabled="loading" class="min-h-10 flex-1 rounded-lg bg-[#0b3c6f] px-3 py-2 text-xs font-semibold text-white hover:bg-[#164d80] disabled:opacity-50">{{ loading ? 'Memuat...' : 'Muat ulang' }}</button>
                 </div>
             </div>
 

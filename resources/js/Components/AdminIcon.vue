@@ -95,6 +95,10 @@ defineProps({
         <template v-else-if="name === 'logout'">
             <path d="M10 17l5-5-5-5M15 12H3M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7" />
         </template>
+        <template v-else-if="name === 'domain'">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" />
+        </template>
         <template v-else>
             <circle cx="12" cy="12" r="9" />
         </template>
