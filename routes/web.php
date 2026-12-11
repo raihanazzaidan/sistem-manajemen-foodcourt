@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\InertiaPengumumanController;
 use App\Http\Controllers\Admin\InertiaPesananController;
 use App\Http\Controllers\Admin\InertiaTenantController;
 use App\Http\Controllers\GoogleAuthController;
+use App\Http\Controllers\PendaftaranTenantController;
 use App\Http\Controllers\WebAuthController;
 use App\Models\Meja;
 use App\Models\Menu;
@@ -31,10 +32,11 @@ Route::redirect('/', '/masuk');
 Route::view('/masuk', 'autentikasi.masuk')->name('login');
 Route::post('/masuk', [WebAuthController::class, 'login'])->name('login.attempt');
 Route::post('/keluar', [WebAuthController::class, 'logout'])->name('logout');
-Route::view('/daftar-stand', 'autentikasi.daftar-penjual')->name('daftar.penjual');
+Route::get('/daftar-stand', [PendaftaranTenantController::class, 'create'])->name('daftar.penjual');
+Route::post('/daftar-stand', [PendaftaranTenantController::class, 'store'])->name('daftar.penjual.store');
+Route::post('/daftar-stand/{kodePendaftaran}/perbarui', [PendaftaranTenantController::class, 'updateRevision'])->name('daftar.penjual.update');
 
-Route::get('/status-pendaftaran/{status?}', fn (string $status = 'terkirim') => view('penjual.status-pendaftaran', compact('status')))
-    ->whereIn('status', ['terkirim', 'menunggu', 'revisi', 'ditolak', 'disetujui'])
+Route::get('/status-pendaftaran/{kode?}', [PendaftaranTenantController::class, 'status'])
     ->name('penjual.status-pendaftaran');
 
 // Frontend dashboard admin

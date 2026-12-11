@@ -10,13 +10,18 @@ class PengajuanTenant extends Model
     protected $table = 'pengajuan_tenants';
 
     protected $fillable = [
+        'kode_pendaftaran',
         'id_user',
         'id_stan',
         'owner_name',
         'business_name',
         'email',
+        'password',
         'phone',
+        'ktp_number',
         'category',
+        'description',
+        'logo_path',
         'status',
         'note',
         'bank_name',
@@ -28,9 +33,14 @@ class PengajuanTenant extends Model
         'documents',
     ];
 
+    protected $hidden = [
+        'password',
+    ];
+
     protected function casts(): array
     {
         return [
+            'password' => 'hashed',
             'bank_account_verified_at' => 'datetime',
             'documents' => 'array',
         ];

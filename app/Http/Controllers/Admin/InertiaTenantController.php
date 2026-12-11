@@ -246,7 +246,7 @@ class InertiaTenantController extends Controller
                 ['email' => strtolower(trim($application->email))],
                 [
                     'name' => $application->owner_name,
-                    'password' => Str::random(16),
+                    'password' => $application->password ?: Str::random(16),
                     'role' => 'penjual',
                     'email_verified_at' => now(),
                 ]
@@ -259,8 +259,10 @@ class InertiaTenantController extends Controller
             $stan = Stan::query()->create([
                 'id_user' => $user->id,
                 'nama_stan' => $application->business_name,
+                'deskripsi' => $application->description,
                 'kategori' => $kategori,
                 'phone' => $application->phone,
+                'logo' => $application->logo_path,
                 'status' => 'aktif',
                 'bank_name' => $application->bank_name,
                 'bank_account_name' => $application->bank_account_name,
