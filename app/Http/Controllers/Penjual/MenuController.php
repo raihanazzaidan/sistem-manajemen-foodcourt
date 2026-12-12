@@ -14,7 +14,19 @@ class MenuController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        $user = $request->user('sanctum') ?? $request->user();
+        $isOwnerQuery = $user !== null
+            && $user->role === 'penjual'
+            && $request->filled('id_stan')
+            && $user->stan !== null
+            && $request->integer('id_stan') === (int) $user->stan->id;
+        $isAdmin = $user !== null && $user->role === 'admin';
+
         $menus = Menu::with('stan')
+            ->when(
+                ! $isAdmin && ! $isOwnerQuery,
+                fn ($q) => $q->whereHas('stan', fn ($stanQuery) => $stanQuery->where('status', 'aktif'))
+            )
             ->when($request->id_stan, fn ($q, $idStan) => $q->where('id_stan', $idStan))
             ->when($request->kategori, fn ($q, $kategori) => $q->where('kategori', strtolower((string) $kategori)))
             ->latest()

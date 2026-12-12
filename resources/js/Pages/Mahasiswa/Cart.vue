@@ -132,41 +132,46 @@ onMounted(() => {
                     </header>
 
                     <div class="divide-y divide-[#edf1f6]">
-                        <article v-for="item in group.items" :key="item.id" class="flex items-start gap-3 p-3.5 sm:items-center sm:p-4">
-                            <img :src="item.image" :alt="item.name" class="h-20 w-24 shrink-0 rounded-lg object-cover">
-                            <div class="min-w-0 flex-1">
-                                <p class="truncate text-sm font-semibold text-[#172033]">{{ item.name }}</p>
-                                <p class="mt-1 text-xs font-bold text-[#0b3c6f]">{{ formatRupiah(item.price) }}</p>
-                                <p class="mt-0.5 text-[10px] text-[#66758a]">Stok tersedia: {{ item.stok }}</p>
+                        <article v-for="item in group.items" :key="item.id" class="flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center sm:p-4">
+                            <div class="flex min-w-0 flex-1 items-start gap-3">
+                                <img :src="item.image" :alt="item.name" class="h-16 w-16 shrink-0 rounded-lg object-cover sm:h-20 sm:w-24">
+                                <div class="min-w-0 flex-1">
+                                    <p class="line-clamp-2 text-sm font-semibold text-[#172033] sm:truncate">{{ item.name }}</p>
+                                    <p class="mt-1 text-xs font-bold text-[#0b3c6f]">{{ formatRupiah(item.price) }}</p>
+                                    <p class="mt-0.5 text-[10px] text-[#66758a]">Stok tersedia: {{ item.stok }}</p>
 
-                                <div v-if="editingNoteId === item.id" class="mt-2 flex flex-wrap items-center gap-1.5">
-                                    <input v-model="noteDraft" type="text" maxlength="500" placeholder="Tambahkan catatan (maks. 500 karakter)..." class="h-8 min-w-[160px] flex-1 rounded-md border border-[#dce4ee] px-2.5 text-xs outline-none focus:border-[#0b3c6f]" @keyup.enter="saveNote(item)">
-                                    <button type="button" class="h-8 rounded-md bg-[#0b3c6f] px-2.5 text-[11px] font-semibold text-white disabled:opacity-50" :disabled="busyItemId === item.id" @click="saveNote(item)">
-                                        Simpan
-                                    </button>
-                                    <button type="button" class="h-8 rounded-md border border-[#dce4ee] px-2.5 text-[11px] font-semibold text-[#475569]" @click="cancelEditNote">
-                                        Batal
-                                    </button>
-                                </div>
-                                <p v-else-if="item.note" class="mt-1 line-clamp-2 text-[11px] text-[#66758a]">Catatan: {{ item.note }}</p>
+                                    <div v-if="editingNoteId === item.id" class="mt-2 flex flex-wrap items-center gap-1.5">
+                                        <input v-model="noteDraft" type="text" maxlength="500" placeholder="Tambahkan catatan (maks. 500 karakter)..." class="h-8 w-full min-w-0 rounded-md border border-[#dce4ee] px-2.5 text-xs outline-none focus:border-[#0b3c6f] sm:w-auto sm:flex-1" @keyup.enter="saveNote(item)">
+                                        <button type="button" class="h-8 rounded-md bg-[#0b3c6f] px-2.5 text-[11px] font-semibold text-white disabled:opacity-50" :disabled="busyItemId === item.id" @click="saveNote(item)">
+                                            Simpan
+                                        </button>
+                                        <button type="button" class="h-8 rounded-md border border-[#dce4ee] px-2.5 text-[11px] font-semibold text-[#475569]" @click="cancelEditNote">
+                                            Batal
+                                        </button>
+                                    </div>
+                                    <p v-else-if="item.note" class="mt-1 line-clamp-2 text-[11px] text-[#66758a]">Catatan: {{ item.note }}</p>
 
-                                <div class="mt-1.5 flex flex-wrap items-center gap-3">
-                                    <button type="button" class="text-[11px] font-medium text-[#0b3c6f] hover:underline disabled:opacity-50" :disabled="busyItemId === item.id" @click="startEditNote(item)">
-                                        {{ item.note ? 'Ubah catatan' : '+ Tambah catatan' }}
-                                    </button>
-                                    <button type="button" class="text-[11px] font-medium text-rose-600 hover:underline disabled:opacity-50" :disabled="busyItemId === item.id" @click="removeItem(item)">
-                                        Hapus
-                                    </button>
+                                    <div class="mt-1.5 flex flex-wrap items-center gap-3">
+                                        <button type="button" class="text-[11px] font-medium text-[#0b3c6f] hover:underline disabled:opacity-50" :disabled="busyItemId === item.id" @click="startEditNote(item)">
+                                            {{ item.note ? 'Ubah catatan' : '+ Tambah catatan' }}
+                                        </button>
+                                        <button type="button" class="text-[11px] font-medium text-rose-600 hover:underline disabled:opacity-50" :disabled="busyItemId === item.id" @click="removeItem(item)">
+                                            Hapus
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
-                            <div class="flex h-9 shrink-0 items-center rounded-lg border border-[#dce4ee]">
-                                <button type="button" class="h-9 w-8 text-[#0b3c6f] disabled:opacity-50" :disabled="busyItemId === item.id" @click="updateQuantity(item, item.quantity - 1)">
-                                    <MahasiswaIcon name="minus" class="mx-auto" :size="14" />
-                                </button>
-                                <span class="w-6 text-center text-xs font-bold">{{ item.quantity }}</span>
-                                <button type="button" class="h-9 w-8 text-[#0b3c6f] disabled:opacity-40" :disabled="busyItemId === item.id || item.quantity >= item.stok" @click="updateQuantity(item, item.quantity + 1)">
-                                    <MahasiswaIcon name="plus" class="mx-auto" :size="14" />
-                                </button>
+                            <div class="flex items-center justify-between gap-3 border-t border-[#f1f5f9] pt-2.5 sm:border-t-0 sm:pt-0">
+                                <span class="text-xs font-bold text-[#172033] sm:hidden">{{ formatRupiah(item.price * item.quantity) }}</span>
+                                <div class="flex h-9 shrink-0 items-center rounded-lg border border-[#dce4ee]">
+                                    <button type="button" class="h-9 w-8 text-[#0b3c6f] disabled:opacity-50" :disabled="busyItemId === item.id" @click="updateQuantity(item, item.quantity - 1)">
+                                        <MahasiswaIcon name="minus" class="mx-auto" :size="14" />
+                                    </button>
+                                    <span class="w-6 text-center text-xs font-bold">{{ item.quantity }}</span>
+                                    <button type="button" class="h-9 w-8 text-[#0b3c6f] disabled:opacity-40" :disabled="busyItemId === item.id || item.quantity >= item.stok" @click="updateQuantity(item, item.quantity + 1)">
+                                        <MahasiswaIcon name="plus" class="mx-auto" :size="14" />
+                                    </button>
+                                </div>
                             </div>
                         </article>
                     </div>

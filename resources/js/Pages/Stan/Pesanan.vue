@@ -451,7 +451,7 @@ onBeforeUnmount(() => {
                 </button>
                 <button
                     type="button"
-                    :disabled="!props.stan"
+                    :disabled="!props.stan || props.stan.status !== 'aktif'"
                     class="inline-flex h-10 items-center justify-center rounded-lg bg-[#0b3c6f] px-4 text-xs font-semibold text-white transition hover:bg-[#164d80] disabled:cursor-not-allowed disabled:opacity-50 sm:h-11 sm:text-sm"
                     @click="openWalkInModal"
                 >
@@ -462,6 +462,9 @@ onBeforeUnmount(() => {
 
         <div v-if="!props.stan" class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800 sm:text-sm">
             Akun ini belum terhubung dengan stan. Hubungi administrator untuk mengaktifkan pesanan.
+        </div>
+        <div v-else-if="props.stan.status !== 'aktif'" class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800 sm:text-sm">
+            Outlet sedang menunggu aktivasi administrator. Pencatatan pesanan Walk-In akan tersedia setelah stan diaktifkan.
         </div>
         <div v-if="errorMessage" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700 sm:text-sm" role="alert">
             {{ errorMessage }}
@@ -540,6 +543,9 @@ onBeforeUnmount(() => {
                                 <span class="rounded-full bg-[#f1f5f9] px-2 py-0.5 text-[10px] font-semibold text-[#334155] sm:text-[11px]">
                                     {{ order.tipe_pesanan === 'walk-in' ? 'Walk-In' : 'Online' }}
                                 </span>
+                                <span class="rounded-full bg-[#edf3fa] px-2 py-0.5 text-[10px] font-semibold text-[#0b3c6f] sm:text-[11px]">
+                                    {{ orderLocation(order) }}
+                                </span>
                                 <span class="rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset sm:text-[11px]" :class="orderStatusClass(order.status)">
                                     {{ orderStatusLabel(order.status) }}
                                 </span>
@@ -554,9 +560,14 @@ onBeforeUnmount(() => {
                     </div>
 
                     <div class="mt-3 space-y-2">
-                        <div v-for="item in itemList(order).slice(0, 3)" :key="item.id" class="flex min-w-0 items-start justify-between gap-3 text-xs sm:text-sm">
-                            <span class="min-w-0 truncate text-[#1e293b]"><strong class="text-[#0b3c6f]">{{ item.jumlah }}×</strong> {{ item.nama_menu || item.menu?.nama_menu || 'Menu' }}</span>
-                            <span class="shrink-0 text-[#64748b]">{{ formatCurrency(itemSubtotal(item)) }}</span>
+                        <div v-for="item in itemList(order).slice(0, 3)" :key="item.id" class="space-y-1 text-xs sm:text-sm">
+                            <div class="flex min-w-0 items-start justify-between gap-3">
+                                <span class="min-w-0 truncate text-[#1e293b]"><strong class="text-[#0b3c6f]">{{ item.jumlah }}×</strong> {{ item.nama_menu || item.menu?.nama_menu || 'Menu' }}</span>
+                                <span class="shrink-0 text-[#64748b]">{{ formatCurrency(itemSubtotal(item)) }}</span>
+                            </div>
+                            <p v-if="item.catatan" class="line-clamp-2 rounded bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-800">
+                                Catatan: {{ item.catatan }}
+                            </p>
                         </div>
                         <p v-if="itemList(order).length > 3" class="text-[11px] font-medium text-[#0b3c6f]">+{{ itemList(order).length - 3 }} item lainnya</p>
                     </div>

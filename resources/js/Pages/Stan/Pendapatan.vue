@@ -334,16 +334,16 @@ onBeforeUnmount(() => revealObserver?.disconnect())
 
         <section data-reveal class="grid min-w-0 gap-3 sm:gap-4 xl:grid-cols-12">
             <article class="flex min-h-[180px] min-w-0 flex-col justify-between rounded-xl bg-[#0b3c6f] p-4 text-white shadow-sm sm:min-h-[200px] sm:p-6 xl:col-span-8 xl:min-h-[224px] xl:p-8">
-                <div class="flex items-center justify-between gap-4 sm:gap-6">
+                <div class="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center sm:gap-6">
                     <div class="min-w-0">
-                        <p class="text-base font-semibold text-[#d7e2ef] sm:text-lg">Saldo tersedia</p>
-                        <p class="mt-2 break-words text-4xl font-extrabold tracking-tight sm:text-5xl">{{ formatCurrency(saldoBisaDitarik) }}</p>
+                        <p class="text-sm font-semibold text-[#d7e2ef] sm:text-lg">Saldo tersedia</p>
+                        <p class="mt-2 break-words text-3xl font-extrabold tracking-tight sm:text-4xl xl:text-5xl">{{ formatCurrency(saldoBisaDitarik) }}</p>
                     </div>
                     <button
                         type="button"
                         @click="openWithdrawModal"
                         :disabled="!stan || loadingWithdraw || saldoBisaDitarik <= 0 || hasPendingWithdrawal"
-                        class="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-white px-3 text-xs font-bold text-[#0b3c6f] shadow-sm transition hover:bg-[#edf3fa] disabled:cursor-not-allowed disabled:opacity-60 sm:h-11 sm:px-5 sm:text-sm"
+                        class="inline-flex h-10 w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-white px-4 text-xs font-bold text-[#0b3c6f] shadow-sm transition hover:bg-[#edf3fa] disabled:cursor-not-allowed disabled:opacity-60 sm:h-11 sm:w-auto sm:px-5 sm:text-sm"
                     >
                         Tarik dana
                         <svg class="h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3.5 10h12m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg>

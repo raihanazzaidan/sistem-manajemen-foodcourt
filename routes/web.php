@@ -136,15 +136,89 @@ Route::prefix('stan')
         Route::get('/riwayat', function (Request $request) {
             $stan = $request->user()->stan;
 
+            $search = trim((string) $request->query('search', ''));
+            $statusFilter = (string) $request->query('status', 'semua');
+            if (! in_array($statusFilter, ['semua', 'selesai', 'dibatalkan'], true)) {
+                $statusFilter = 'semua';
+            }
+            $typeFilter = (string) $request->query('type', 'semua');
+            if (! in_array($typeFilter, ['semua', 'online', 'walk-in'], true)) {
+                $typeFilter = 'semua';
+            }
+            $periodFilter = (string) $request->query('period', 'semua');
+            if (! in_array($periodFilter, ['semua', 'hari_ini', '7_hari', 'bulan_ini', 'custom'], true)) {
+                $periodFilter = 'semua';
+            }
+            $startDate = trim((string) $request->query('start_date', ''));
+            $endDate = trim((string) $request->query('end_date', ''));
+
+            if (! $stan) {
+                return Inertia::render('Stan/Riwayat', [
+                    'stan' => null,
+                    'pesanans' => [],
+                    'summary' => ['total' => 0, 'selesai' => 0, 'dibatalkan' => 0, 'total_omzet' => 0],
+                    'filters' => [
+                        'search' => $search,
+                        'status' => $statusFilter,
+                        'type' => $typeFilter,
+                        'period' => $periodFilter,
+                        'start_date' => $startDate,
+                        'end_date' => $endDate,
+                    ],
+                    'pagination' => null,
+                ]);
+            }
+
+            $baseQuery = Pesanan::query()
+                ->where('id_stan', $stan->id)
+                ->whereIn('status', ['selesai', 'dibatalkan']);
+
+            $summary = [
+                'total' => (clone $baseQuery)->count(),
+                'selesai' => (clone $baseQuery)->where('status', 'selesai')->count(),
+                'dibatalkan' => (clone $baseQuery)->where('status', 'dibatalkan')->count(),
+                'total_omzet' => (int) round((float) (clone $baseQuery)->where('status', 'selesai')->sum('total_harga')),
+            ];
+
+            $filteredQuery = (clone $baseQuery)
+                ->with(['meja:id,nomor', 'pembeli:id,name', 'transaksi:id,kode_transaksi,status_pembayaran,paid_at', 'menuPesanans.menu'])
+                ->when($statusFilter !== 'semua', fn ($q) => $q->where('status', $statusFilter))
+                ->when($typeFilter !== 'semua', fn ($q) => $q->where('tipe_pesanan', $typeFilter))
+                ->when($periodFilter === 'hari_ini', fn ($q) => $q->whereDate('created_at', today()))
+                ->when($periodFilter === '7_hari', fn ($q) => $q->whereDate('created_at', '>=', now()->subDays(6)->toDateString()))
+                ->when($periodFilter === 'bulan_ini', fn ($q) => $q->whereYear('created_at', now()->year)->whereMonth('created_at', now()->month))
+                ->when($periodFilter === 'custom' && $startDate !== '', fn ($q) => $q->whereDate('created_at', '>=', $startDate))
+                ->when($periodFilter === 'custom' && $endDate !== '', fn ($q) => $q->whereDate('created_at', '<=', $endDate))
+                ->when($search !== '', function ($q) use ($search): void {
+                    $q->where(function ($sub) use ($search): void {
+                        $sub->where('nomor_antrean', 'like', "%{$search}%")
+                            ->orWhereHas('pembeli', fn ($pq) => $pq->where('name', 'like', "%{$search}%"))
+                            ->orWhereHas('transaksi', fn ($tq) => $tq->where('kode_transaksi', 'like', "%{$search}%"))
+                            ->orWhereHas('menuPesanans', fn ($mq) => $mq->where('nama_menu', 'like', "%{$search}%"));
+                    });
+                });
+
+            $paginator = $filteredQuery->latest()->paginate(15)->withQueryString();
+
             return Inertia::render('Stan/Riwayat', [
                 'stan' => $stan,
-                'pesanans' => $stan
-                    ? Pesanan::with(['meja:id,nomor', 'transaksi:id,kode_transaksi,status_pembayaran,paid_at', 'menuPesanans'])
-                        ->where('id_stan', $stan->id)
-                        ->whereIn('status', ['selesai', 'dibatalkan'])
-                        ->latest()
-                        ->get()
-                    : collect(),
+                'pesanans' => $paginator->items(),
+                'summary' => $summary,
+                'filters' => [
+                    'search' => $search,
+                    'status' => $statusFilter,
+                    'type' => $typeFilter,
+                    'period' => $periodFilter,
+                    'start_date' => $startDate,
+                    'end_date' => $endDate,
+                ],
+                'pagination' => [
+                    'current_page' => $paginator->currentPage(),
+                    'last_page' => $paginator->lastPage(),
+                    'total' => $paginator->total(),
+                    'prev_page_url' => $paginator->previousPageUrl(),
+                    'next_page_url' => $paginator->nextPageUrl(),
+                ],
             ]);
         })->name('riwayat');
 

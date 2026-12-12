@@ -1,60 +1,59 @@
 <script setup>
-import { computed, ref } from 'vue'
-import { Head } from '@inertiajs/vue3'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { Head, Link, router } from '@inertiajs/vue3'
 import StanLayout from '../../Layouts/StanLayout.vue'
 import SelectMenu from '../../Components/Stan/SelectMenu.vue'
-import { formatCurrency, formatDateTime, formatNumber, imageUrl, localDate, orderStatusClass, orderStatusLabel } from '../../Utils/stan'
+import { formatCurrency, formatDateTime, formatNumber, imageUrl, orderStatusClass, orderStatusLabel } from '../../Utils/stan'
 
 defineOptions({ layout: StanLayout })
 
 const props = defineProps({
     stan: { type: Object, default: null },
     pesanans: { type: Array, default: () => [] },
+    summary: { type: Object, default: null },
+    filters: { type: Object, default: null },
+    pagination: { type: Object, default: null },
 })
 
-const search = ref('')
-const statusFilter = ref('semua')
-const typeFilter = ref('semua')
-const periodFilter = ref('semua')
-const startDate = ref('')
-const endDate = ref('')
+const search = ref(props.filters?.search || '')
+const statusFilter = ref(props.filters?.status || 'semua')
+const typeFilter = ref(props.filters?.type || 'semua')
+const periodFilter = ref(props.filters?.period || 'semua')
+const startDate = ref(props.filters?.start_date || '')
+const endDate = ref(props.filters?.end_date || '')
 const selectedOrder = ref(null)
-const showDateRange = ref(false)
+const showDateRange = ref(periodFilter.value === 'custom')
+let searchTimer = null
 
-const completedOrders = computed(() => props.pesanans.filter(order => order.status === 'selesai'))
-const cancelledOrders = computed(() => props.pesanans.filter(order => order.status === 'dibatalkan'))
-const totalRevenue = computed(() => completedOrders.value.reduce((total, order) => total + Number(order.total_harga || 0), 0))
+const totalHistoryCount = computed(() => props.summary ? Number(props.summary.total || 0) : props.pesanans.length)
+const completedCount = computed(() => props.summary ? Number(props.summary.selesai || 0) : props.pesanans.filter(order => order.status === 'selesai').length)
+const totalRevenue = computed(() => props.summary ? Number(props.summary.total_omzet || 0) : props.pesanans.filter(order => order.status === 'selesai').reduce((total, order) => total + Number(order.total_harga || 0), 0))
+const filteredOrders = computed(() => props.pesanans || [])
 
-function inPeriod(order) {
-    const date = localDate(order.created_at)
-    if (!date) return false
-    const now = new Date()
-    const today = localDate(now)
-    if (periodFilter.value === 'hari_ini') return date === today
-    if (periodFilter.value === '7_hari') {
-        const earliest = new Date(now)
-        earliest.setDate(now.getDate() - 6)
-        return date >= localDate(earliest) && date <= today
-    }
-    if (periodFilter.value === 'bulan_ini') return date.slice(0, 7) === today.slice(0, 7)
-    if (periodFilter.value === 'custom') return (!startDate.value || date >= startDate.value) && (!endDate.value || date <= endDate.value)
-    return true
+function applyServerFilters() {
+    const query = {}
+    if (search.value.trim()) query.search = search.value.trim()
+    if (statusFilter.value !== 'semua') query.status = statusFilter.value
+    if (typeFilter.value !== 'semua') query.type = typeFilter.value
+    if (periodFilter.value !== 'semua') query.period = periodFilter.value
+    if (periodFilter.value === 'custom' && startDate.value) query.start_date = startDate.value
+    if (periodFilter.value === 'custom' && endDate.value) query.end_date = endDate.value
+
+    router.get('/stan/riwayat', query, {
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+    })
 }
 
-const filteredOrders = computed(() => {
-    const keyword = search.value.trim().toLowerCase()
-    return [...props.pesanans]
-        .filter(order => statusFilter.value === 'semua' || order.status === statusFilter.value)
-        .filter(order => typeFilter.value === 'semua' || order.tipe_pesanan === typeFilter.value)
-        .filter(inPeriod)
-        .filter(order => {
-            if (!keyword) return true
-            const items = order.menu_pesanans || order.menuPesanans || []
-            const values = [order.nomor_antrean, order.pembeli?.name, order.transaksi?.kode_transaksi, ...items.map(item => item.nama_menu)]
-            return values.some(value => String(value || '').toLowerCase().includes(keyword))
-        })
-        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+watch(search, () => {
+    window.clearTimeout(searchTimer)
+    searchTimer = window.setTimeout(() => {
+        applyServerFilters()
+    }, 350)
 })
+
+onBeforeUnmount(() => window.clearTimeout(searchTimer))
 
 const statusOptions = [
     { label: 'Semua status', value: 'semua' },
@@ -87,6 +86,7 @@ function buyerName(order) {
     return order.pembeli?.name || (order.tipe_pesanan === 'walk-in' ? 'Pelanggan Walk-In' : 'Pembeli')
 }
 function clearFilters() {
+    window.clearTimeout(searchTimer)
     search.value = ''
     statusFilter.value = 'semua'
     typeFilter.value = 'semua'
@@ -94,6 +94,7 @@ function clearFilters() {
     startDate.value = ''
     endDate.value = ''
     showDateRange.value = false
+    router.get('/stan/riwayat', {}, { preserveState: true, preserveScroll: true, replace: true })
 }
 </script>
 
@@ -104,24 +105,24 @@ function clearFilters() {
         <header class="flex flex-col gap-1"><h2 class="text-xl font-bold tracking-tight text-[#111827] sm:text-2xl">Riwayat Pesanan</h2><p class="text-xs leading-5 text-[#64748b] sm:text-sm">Telusuri pesanan selesai dan dibatalkan pada stan.</p></header>
 
         <section class="grid min-w-0 grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4">
-            <article class="min-w-0 rounded-xl border border-[#dce4ee] bg-white p-3.5 shadow-sm sm:p-5"><p class="text-[11px] font-medium text-[#64748b] sm:text-sm">Total Riwayat</p><p class="mt-1 text-2xl font-bold text-[#111827] sm:text-3xl">{{ formatNumber(props.pesanans.length) }}</p><p class="mt-1 text-[10px] text-[#94a3b8] sm:text-xs">Semua status akhir</p></article>
-            <article class="min-w-0 rounded-xl border border-[#dce4ee] bg-white p-3.5 shadow-sm sm:p-5"><p class="text-[11px] font-medium text-[#64748b] sm:text-sm">Selesai</p><p class="mt-1 text-2xl font-bold text-emerald-700 sm:text-3xl">{{ formatNumber(completedOrders.length) }}</p><p class="mt-1 text-[10px] text-[#94a3b8] sm:text-xs">Pesanan tuntas</p></article>
+            <article class="min-w-0 rounded-xl border border-[#dce4ee] bg-white p-3.5 shadow-sm sm:p-5"><p class="text-[11px] font-medium text-[#64748b] sm:text-sm">Total Riwayat</p><p class="mt-1 text-2xl font-bold text-[#111827] sm:text-3xl">{{ formatNumber(totalHistoryCount) }}</p><p class="mt-1 text-[10px] text-[#94a3b8] sm:text-xs">Semua status akhir</p></article>
+            <article class="min-w-0 rounded-xl border border-[#dce4ee] bg-white p-3.5 shadow-sm sm:p-5"><p class="text-[11px] font-medium text-[#64748b] sm:text-sm">Selesai</p><p class="mt-1 text-2xl font-bold text-emerald-700 sm:text-3xl">{{ formatNumber(completedCount) }}</p><p class="mt-1 text-[10px] text-[#94a3b8] sm:text-xs">Pesanan tuntas</p></article>
             <article class="col-span-2 flex min-w-0 items-center justify-between gap-3 rounded-xl border border-[#dce4ee] bg-white p-3.5 shadow-sm sm:col-span-1 sm:p-5"><div><p class="text-[11px] font-medium text-[#64748b] sm:text-sm">Omzet Selesai</p><p class="mt-1 text-xl font-bold text-[#0b3c6f] sm:text-2xl">{{ formatCurrency(totalRevenue) }}</p></div><span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#edf3fa] text-[#0b3c6f]">Rp</span></article>
         </section>
 
         <section class="w-full min-w-0 space-y-3 rounded-xl border border-[#dce4ee] bg-white p-3.5 shadow-sm sm:p-4">
             <label class="block"><span class="mb-1.5 block text-xs font-semibold text-[#64748b]">Cari riwayat</span><input v-model="search" type="search" placeholder="Nomor antrean, nama pembeli, kode transaksi..." class="h-10 w-full min-w-0 rounded-lg border border-[#dce4ee] bg-[#f8fafc] px-3 text-xs outline-none placeholder:text-[#94a3b8] focus:border-[#0b3c6f] focus:bg-white sm:text-sm"></label>
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div><label class="mb-1.5 block text-xs font-semibold text-[#64748b]">Status</label><SelectMenu v-model="statusFilter" :options="statusOptions" placeholder="Pilih status" /></div>
-                <div><label class="mb-1.5 block text-xs font-semibold text-[#64748b]">Tipe pesanan</label><SelectMenu v-model="typeFilter" :options="typeOptions" placeholder="Pilih tipe" /></div>
-                <div><label class="mb-1.5 block text-xs font-semibold text-[#64748b]">Periode</label><SelectMenu v-model="periodFilter" :options="periodOptions" placeholder="Pilih periode" @change="showDateRange = $event === 'custom'" /></div>
+                <div><label class="mb-1.5 block text-xs font-semibold text-[#64748b]">Status</label><SelectMenu v-model="statusFilter" :options="statusOptions" placeholder="Pilih status" @change="applyServerFilters" /></div>
+                <div><label class="mb-1.5 block text-xs font-semibold text-[#64748b]">Tipe pesanan</label><SelectMenu v-model="typeFilter" :options="typeOptions" placeholder="Pilih tipe" @change="applyServerFilters" /></div>
+                <div><label class="mb-1.5 block text-xs font-semibold text-[#64748b]">Periode</label><SelectMenu v-model="periodFilter" :options="periodOptions" placeholder="Pilih periode" @change="showDateRange = $event === 'custom'; if ($event !== 'custom') applyServerFilters()" /></div>
             </div>
             <div v-if="periodFilter === 'custom' || showDateRange" class="grid grid-cols-1 gap-2 border-t border-[#eef2f6] pt-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-                <label class="block text-xs font-semibold text-[#64748b]">Dari tanggal<input v-model="startDate" type="date" class="mt-1.5 h-10 w-full min-w-0 rounded-lg border border-[#dce4ee] px-3 text-xs font-normal text-[#334155] outline-none focus:border-[#0b3c6f]"></label>
-                <label class="block text-xs font-semibold text-[#64748b]">Sampai tanggal<input v-model="endDate" type="date" class="mt-1.5 h-10 w-full min-w-0 rounded-lg border border-[#dce4ee] px-3 text-xs font-normal text-[#334155] outline-none focus:border-[#0b3c6f]"></label>
+                <label class="block text-xs font-semibold text-[#64748b]">Dari tanggal<input v-model="startDate" type="date" class="mt-1.5 h-10 w-full min-w-0 rounded-lg border border-[#dce4ee] px-3 text-xs font-normal text-[#334155] outline-none focus:border-[#0b3c6f]" @change="applyServerFilters"></label>
+                <label class="block text-xs font-semibold text-[#64748b]">Sampai tanggal<input v-model="endDate" type="date" class="mt-1.5 h-10 w-full min-w-0 rounded-lg border border-[#dce4ee] px-3 text-xs font-normal text-[#334155] outline-none focus:border-[#0b3c6f]" @change="applyServerFilters"></label>
                 <button type="button" class="h-10 rounded-lg border border-[#dce4ee] px-4 text-xs font-semibold text-[#0b3c6f] hover:bg-[#f8fafc]" @click="clearFilters">Reset</button>
             </div>
-            <div class="flex items-center justify-between gap-3 border-t border-[#eef2f6] pt-3"><p class="text-[11px] text-[#64748b] sm:text-xs">{{ filteredOrders.length }} pesanan ditemukan</p><button type="button" class="text-xs font-semibold text-[#0b3c6f] hover:underline" @click="clearFilters">Bersihkan filter</button></div>
+            <div class="flex items-center justify-between gap-3 border-t border-[#eef2f6] pt-3"><p class="text-[11px] text-[#64748b] sm:text-xs">{{ pagination ? pagination.total : filteredOrders.length }} pesanan ditemukan</p><button type="button" class="text-xs font-semibold text-[#0b3c6f] hover:underline" @click="clearFilters">Bersihkan filter</button></div>
         </section>
 
         <!-- MOBILE: CARD -->
@@ -135,10 +136,31 @@ function clearFilters() {
 
         <!-- DESKTOP: TABLE -->
         <section class="hidden overflow-hidden rounded-xl border border-[#dce4ee] bg-white shadow-sm xl:block">
-            <div class="flex items-center justify-between border-b border-[#eef2f6] px-5 py-4"><div><h3 class="text-sm font-bold text-[#111827]">Daftar Riwayat</h3><p class="mt-0.5 text-xs text-[#64748b]">Pilih baris untuk melihat rincian pesanan.</p></div><span class="rounded-full bg-[#f1f5f9] px-3 py-1.5 text-xs font-semibold text-[#475569]">{{ filteredOrders.length }} hasil</span></div>
+            <div class="flex items-center justify-between border-b border-[#eef2f6] px-5 py-4"><div><h3 class="text-sm font-bold text-[#111827]">Daftar Riwayat</h3><p class="mt-0.5 text-xs text-[#64748b]">Pilih baris untuk melihat rincian pesanan.</p></div><span class="rounded-full bg-[#f1f5f9] px-3 py-1.5 text-xs font-semibold text-[#475569]">{{ pagination ? pagination.total : filteredOrders.length }} hasil</span></div>
             <div class="w-full overflow-x-auto"><table class="w-full min-w-[820px] text-left text-sm"><thead class="bg-[#f8fafc] text-xs font-semibold uppercase tracking-wide text-[#64748b]"><tr><th class="px-5 py-3.5">Nomor Pesanan</th><th class="px-5 py-3.5">Pelanggan</th><th class="px-5 py-3.5">Tanggal</th><th class="px-5 py-3.5">Tipe</th><th class="px-5 py-3.5">Status</th><th class="px-5 py-3.5 text-right">Total</th><th class="px-5 py-3.5 text-right">Aksi</th></tr></thead><tbody class="divide-y divide-[#eef2f6]"><tr v-for="order in filteredOrders" :key="order.id" class="transition hover:bg-[#f8fafc]"><td class="px-5 py-4 font-semibold text-[#111827]">{{ order.nomor_antrean || `#${order.id}` }}</td><td class="px-5 py-4 text-[#475569]">{{ buyerName(order) }}</td><td class="px-5 py-4 text-xs text-[#64748b]">{{ formatDateTime(order.created_at) }}</td><td class="px-5 py-4 text-[#475569]">{{ order.tipe_pesanan === 'walk-in' ? 'Walk-In' : 'Online' }}</td><td class="px-5 py-4"><span class="rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset" :class="orderStatusClass(order.status)">{{ orderStatusLabel(order.status) }}</span></td><td class="px-5 py-4 text-right font-bold text-[#0b3c6f]">{{ formatCurrency(order.total_harga) }}</td><td class="px-5 py-4 text-right"><button type="button" class="rounded-lg border border-[#dce4ee] px-3 py-2 text-xs font-semibold text-[#0b3c6f] hover:bg-[#edf3fa]" @click="selectedOrder = order">Detail</button></td></tr></tbody></table></div>
             <div v-if="!filteredOrders.length" class="px-5 py-14 text-center text-sm text-[#64748b]">Tidak ada riwayat yang sesuai filter.</div>
         </section>
+
+        <!-- PAGINATION -->
+        <div v-if="pagination && pagination.last_page > 1" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#dce4ee] bg-white px-4 py-3 text-xs shadow-sm">
+            <span class="text-[#64748b]">
+                Halaman {{ pagination.current_page }} dari {{ pagination.last_page }} · {{ formatNumber(pagination.total) }} pesanan
+            </span>
+            <div class="flex items-center gap-2">
+                <Link v-if="pagination.prev_page_url" :href="pagination.prev_page_url" class="inline-flex h-8 items-center rounded-lg border border-[#dce4ee] px-3 font-semibold text-[#0b3c6f] hover:bg-[#f8fafc]">
+                    Sebelumnya
+                </Link>
+                <span v-else class="inline-flex h-8 items-center rounded-lg border border-[#eef2f6] px-3 font-semibold text-[#94a3b8]">
+                    Sebelumnya
+                </span>
+                <Link v-if="pagination.next_page_url" :href="pagination.next_page_url" class="inline-flex h-8 items-center rounded-lg border border-[#dce4ee] px-3 font-semibold text-[#0b3c6f] hover:bg-[#f8fafc]">
+                    Berikutnya
+                </Link>
+                <span v-else class="inline-flex h-8 items-center rounded-lg border border-[#eef2f6] px-3 font-semibold text-[#94a3b8]">
+                    Berikutnya
+                </span>
+            </div>
+        </div>
 
         <!-- DETAIL MODAL -->
         <div v-if="selectedOrder" class="fixed inset-0 z-[90] flex items-end justify-center bg-[#0f172a]/55 sm:items-center sm:p-5" @click.self="selectedOrder = null">

@@ -115,8 +115,8 @@ function openMenu(menu) {
         </section>
     </div>
 
-    <div v-if="toast" class="fixed bottom-5 left-1/2 z-[80] flex -translate-x-1/2 items-center gap-3 rounded-lg bg-[#172033] px-4 py-3 text-xs font-medium text-white shadow-xl">
-        <span>{{ toast }}</span>
+    <div v-if="toast" class="fixed inset-x-3 z-[80] flex items-center justify-between gap-3 rounded-xl bg-[#172033] px-4 py-3 text-xs font-medium text-white shadow-xl sm:inset-x-auto sm:left-1/2 sm:w-auto sm:max-w-md sm:-translate-x-1/2" :class="mahasiswaStore.itemCount > 0 ? 'bottom-24' : 'bottom-5'">
+        <span class="min-w-0 flex-1">{{ toast }}</span>
         <Link href="/mahasiswa/cart" class="shrink-0 font-bold text-[#f6c453] hover:underline">Lihat keranjang →</Link>
     </div>
 </template>
