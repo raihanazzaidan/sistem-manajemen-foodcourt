@@ -48,7 +48,7 @@ class GoogleAuthController extends Controller
 
         if ($existingUser && $existingUser->role !== 'mahasiswa') {
             return redirect()->route('login')
-                ->withErrors(['email' => 'Email ini sudah terdaftar sebagai '.$existingUser->role.'. Silakan masuk menggunakan form manual.']);
+                ->withErrors(['email' => 'Email ini sudah terdaftar sebagai ' . $existingUser->role . '. Silakan masuk menggunakan form manual.']);
         }
 
         $localPart = Str::before($email, '@');
@@ -81,6 +81,6 @@ class GoogleAuthController extends Controller
         Auth::login($user, true);
         request()->session()->regenerate();
 
-        return redirect()->intended(route('customer.home'));
+        return redirect()->intended(route('mahasiswa.home'));
     }
 }
