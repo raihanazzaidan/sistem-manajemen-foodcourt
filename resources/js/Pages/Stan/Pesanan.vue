@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Head } from '@inertiajs/vue3'
 import TenantLayout from '../../Layouts/TenantLayout.vue'
 import SelectMenu from '../../Components/Tenant/SelectMenu.vue'
@@ -163,11 +163,13 @@ function yesterdayDate() {
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
-async function loadOrders() {
+async function loadOrders({ silent = false } = {}) {
     if (!props.stan?.id) return
 
-    loading.value = true
-    errorMessage.value = ''
+    if (!silent) {
+        loading.value = true
+        errorMessage.value = ''
+    }
 
     const params = new URLSearchParams()
     params.set('status', statusFilter.value)
@@ -178,9 +180,9 @@ async function loadOrders() {
         const payload = await tenantRequest(`/api/penjual/pesanan?${params.toString()}`)
         orders.value = Array.isArray(payload.data?.pesanans) ? payload.data.pesanans : []
     } catch (error) {
-        errorMessage.value = error.message || 'Daftar pesanan gagal dimuat.'
+        if (!silent) errorMessage.value = error.message || 'Daftar pesanan gagal dimuat.'
     } finally {
-        loading.value = false
+        if (!silent) loading.value = false
     }
 }
 
@@ -320,9 +322,24 @@ function openDetail(order) {
     selectedOrder.value = order
 }
 
+let autoRefreshTimer = null
+
+function handleOrdersUpdated() {
+    loadOrders({ silent: true })
+}
+
 onMounted(() => {
     loadOrders()
     loadMenus()
+    window.addEventListener('tenant:orders-updated', handleOrdersUpdated)
+    autoRefreshTimer = window.setInterval(() => {
+        if (document.visibilityState === 'visible') loadOrders({ silent: true })
+    }, 15000)
+})
+
+onBeforeUnmount(() => {
+    window.removeEventListener('tenant:orders-updated', handleOrdersUpdated)
+    window.clearInterval(autoRefreshTimer)
 })
 </script>
 

@@ -57,6 +57,7 @@ class MenuController extends Controller
         $validated = $request->validate([
             'id_stan' => ['required', 'exists:stans,id'],
             'nama_menu' => ['required', 'string', 'max:255'],
+            'deskripsi' => ['nullable', 'string', 'max:1000'],
             'harga' => ['required', 'integer', 'min:0'],
             'stok' => ['required', 'integer', 'min:0'],
             'kategori' => ['required', Rule::in(['makanan', 'minuman', 'add on'])],
@@ -118,6 +119,7 @@ class MenuController extends Controller
         $validated = $request->validate([
             'id_stan' => ['sometimes', 'required', 'exists:stans,id'],
             'nama_menu' => ['sometimes', 'required', 'string', 'max:255'],
+            'deskripsi' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'harga' => ['sometimes', 'required', 'integer', 'min:0'],
             'stok' => ['sometimes', 'required', 'integer', 'min:0'],
             'kategori' => ['sometimes', 'required', Rule::in(['makanan', 'minuman', 'add on'])],

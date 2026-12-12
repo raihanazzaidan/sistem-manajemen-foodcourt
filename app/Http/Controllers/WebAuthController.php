@@ -76,8 +76,8 @@ class WebAuthController extends Controller
 
         return match ($user->role) {
             'admin' => redirect()->intended(route('admin.dashboard')),
-            'penjual' => redirect()->intended(route('tenant.dashboard')),
-            default => redirect()->intended(route('customer.home')),
+            'penjual' => redirect()->intended(route('stan.dashboard')),
+            default => redirect()->intended(route('mahasiswa.home')),
         };
     }
 

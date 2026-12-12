@@ -8,6 +8,7 @@ use App\Models\Menu;
 use App\Models\Pesanan;
 use App\Models\Stan;
 use App\Models\Transaksi;
+use App\Services\StanAvailabilityService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -186,6 +187,8 @@ class PesananController extends Controller
             'items.*.jumlah' => ['required', 'integer', 'min:1'],
             'items.*.catatan' => ['nullable', 'string', 'max:500'],
         ]);
+
+        app(StanAvailabilityService::class)->assertCanAcceptOrder($stan, $validated['tipe_order']);
 
         $idMeja = $validated['tipe_order'] === 'dine-in'
             ? (int) $validated['id_meja']
