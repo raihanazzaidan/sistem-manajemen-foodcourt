@@ -1,4 +1,4 @@
-﻿
+
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Link, router, usePage } from '@inertiajs/vue3'
@@ -75,6 +75,7 @@ const navigation = [
 const notifications = ref([])
 const unreadCount = ref(0)
 const toastOrder = ref(null)
+const notificationSoundEnabled = ref(true)
 
 const notificationPermission = ref(
     typeof Notification !== 'undefined'
@@ -121,6 +122,8 @@ async function requestBrowserNotification() {
 }
 
 function playOrderChime() {
+    if (!notificationSoundEnabled.value) return
+
     try {
         const AudioContextClass =
             window.AudioContext || window.webkitAudioContext
@@ -262,9 +265,16 @@ function handleKeydown(event) {
     }
 }
 
-onMounted(() => {
+onMounted(async () => {
     document.addEventListener('mousedown', handleDocumentClick)
     document.addEventListener('keydown', handleKeydown)
+
+    try {
+        const settings = await tenantRequest('/api/penjual/operasional')
+        notificationSoundEnabled.value = settings.data?.pengaturan?.suara_notif !== false
+    } catch {
+        notificationSoundEnabled.value = true
+    }
 
     pollIncomingOrders()
     pollTimer = window.setInterval(pollIncomingOrders, 15000)
@@ -495,9 +505,9 @@ onBeforeUnmount(() => {
 
 <!-- KONTEN HALAMAN -->
             <main
-                class="min-w-0 h-full w-full flex-1 overflow-x-hidden overflow-y-auto px-4 py-5 pb-24 transition-[margin] duration-200 ease-in-out sm:px-6 sm:py-7 lg:ml-[76px] lg:px-9 lg:py-8 lg:pb-8 lg:peer-hover:ml-[270px]"
+                class="min-w-0 h-full w-full flex-1 overflow-x-clip overflow-y-auto px-3 py-4 pb-[calc(76px+env(safe-area-inset-bottom))] transition-[margin] duration-200 ease-in-out sm:px-6 sm:py-7 sm:pb-8 lg:ml-[76px] lg:px-8 xl:px-9 lg:py-8 lg:pb-8 lg:peer-hover:ml-[270px]"
             >
-                <div class="tenant-content mx-auto min-w-0 w-full max-w-[1440px]">
+                <div class="tenant-content min-w-0 w-full max-w-full">
                     <slot />
                 </div>
             </main>
@@ -622,6 +632,8 @@ onBeforeUnmount(() => {
 <style>
 .tenant-content {
     min-width: 0;
+    width: 100%;
+    max-width: 100%;
     color: #111827;
     font-family: Inter, Arial, sans-serif;
 }
@@ -668,5 +680,26 @@ onBeforeUnmount(() => {
 
 .tenant-content img {
     max-width: 100%;
+}
+
+.tenant-content * {
+    min-width: 0;
+}
+
+.tenant-content input,
+.tenant-content textarea,
+.tenant-content button {
+    max-width: 100%;
+}
+
+@media (max-width: 639px) {
+    .tenant-content {
+        overflow-wrap: anywhere;
+    }
+
+    .tenant-content pre,
+    .tenant-content table {
+        max-width: 100%;
+    }
 }
 </style>

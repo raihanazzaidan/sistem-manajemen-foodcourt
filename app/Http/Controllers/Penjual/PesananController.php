@@ -18,11 +18,12 @@ use Illuminate\Validation\ValidationException;
 class PesananController extends Controller
 {
     /**
-     * Daftar antrean pesanan masuk khusus Stan milik Penjual yang sedang login.
+     * Daftar antrean pesanan khusus stan milik penjual yang sedang login.
      */
     public function index(Request $request): JsonResponse
     {
         $stan = $this->resolveOwnedStan($request);
+
         if ($stan === null) {
             return response()->json([
                 'success' => false,
@@ -31,7 +32,14 @@ class PesananController extends Controller
         }
 
         $validated = $request->validate([
-            'status' => ['nullable', Rule::in(['menunggu pembayaran', 'sedang diproses', 'siap diambil', 'selesai', 'dibatalkan'])],
+            'status' => ['nullable', Rule::in([
+                'semua',
+                'menunggu pembayaran',
+                'sedang diproses',
+                'siap diambil',
+                'selesai',
+                'dibatalkan',
+            ])],
             'tipe_order' => ['nullable', Rule::in(['dine-in', 'take-away'])],
             'tipe_pesanan' => ['nullable', Rule::in(['online', 'walk-in'])],
             'tanggal' => ['nullable', 'date'],
@@ -42,17 +50,20 @@ class PesananController extends Controller
                 'meja:id,nomor,keterangan',
                 'pembeli:id,name',
                 'transaksi:id,kode_transaksi,status_pembayaran,status,paid_at',
-                'menuPesanans',
+                'menuPesanans.menu',
             ])
             ->where('id_stan', $stan->id)
             ->when(
-                isset($validated['status']),
-                fn (Builder $q): Builder => $q->where('status', $validated['status']),
-                fn (Builder $q): Builder => $q->whereNotIn('status', ['menunggu pembayaran', 'dibatalkan'])
+                ! isset($validated['status']),
+                fn (Builder $query): Builder => $query->whereNotIn('status', ['menunggu pembayaran', 'dibatalkan'])
             )
-            ->when(isset($validated['tipe_order']), fn (Builder $q): Builder => $q->where('tipe_order', $validated['tipe_order']))
-            ->when(isset($validated['tipe_pesanan']), fn (Builder $q): Builder => $q->where('tipe_pesanan', $validated['tipe_pesanan']))
-            ->when(isset($validated['tanggal']), fn (Builder $q): Builder => $q->whereDate('created_at', $validated['tanggal']))
+            ->when(
+                isset($validated['status']) && $validated['status'] !== 'semua',
+                fn (Builder $query): Builder => $query->where('status', $validated['status'])
+            )
+            ->when(isset($validated['tipe_order']), fn (Builder $query): Builder => $query->where('tipe_order', $validated['tipe_order']))
+            ->when(isset($validated['tipe_pesanan']), fn (Builder $query): Builder => $query->where('tipe_pesanan', $validated['tipe_pesanan']))
+            ->when(isset($validated['tanggal']), fn (Builder $query): Builder => $query->whereDate('created_at', $validated['tanggal']))
             ->oldest()
             ->get();
 
@@ -67,8 +78,7 @@ class PesananController extends Controller
     }
 
     /**
-     * Memperbarui status pesanan per stan (sedang diproses -> siap diambil -> selesai).
-     * Jika seluruh stan pada transaksi yang sama sudah selesai, status global transaksi ikut menjadi selesai.
+     * Memperbarui status pesanan per stan.
      */
     public function updateStatus(Request $request, Pesanan $pesanan): JsonResponse
     {
@@ -101,15 +111,14 @@ class PesananController extends Controller
             ];
 
             $allowedNext = $allowedTransitions[$lockedPesanan->status] ?? [];
+
             if (! in_array($newStatus, $allowedNext, true)) {
                 throw ValidationException::withMessages([
                     'status' => ["Status pesanan tidak dapat diubah dari '{$lockedPesanan->status}' menjadi '{$newStatus}'."],
                 ]);
             }
 
-            $lockedPesanan->update([
-                'status' => $newStatus,
-            ]);
+            $lockedPesanan->update(['status' => $newStatus]);
 
             if ($newStatus === 'selesai' && $lockedPesanan->id_transaksi !== null) {
                 $lockedTransaksi = Transaksi::query()
@@ -124,9 +133,7 @@ class PesananController extends Controller
                         ->exists();
 
                     if (! $hasIncompleteOrders) {
-                        $lockedTransaksi->update([
-                            'status' => 'selesai',
-                        ]);
+                        $lockedTransaksi->update(['status' => 'selesai']);
                     }
                 }
             }
@@ -135,7 +142,7 @@ class PesananController extends Controller
                 'meja:id,nomor,keterangan',
                 'pembeli:id,name',
                 'transaksi:id,kode_transaksi,status_pembayaran,status,paid_at',
-                'menuPesanans',
+                'menuPesanans.menu',
             ]);
         });
 
@@ -147,11 +154,12 @@ class PesananController extends Controller
     }
 
     /**
-     * Mencatat pesanan walk-in (pembayaran langsung di stan) dengan pemotongan stok aman.
+     * Mencatat pesanan walk-in dengan pemotongan stok aman.
      */
     public function storeWalkIn(Request $request): JsonResponse
     {
         $stan = $this->resolveOwnedStan($request);
+
         if ($stan === null) {
             return response()->json([
                 'success' => false,
@@ -179,10 +187,13 @@ class PesananController extends Controller
             'items.*.catatan' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $idMeja = $validated['tipe_order'] === 'dine-in' ? (int) $validated['id_meja'] : null;
+        $idMeja = $validated['tipe_order'] === 'dine-in'
+            ? (int) $validated['id_meja']
+            : null;
 
         if ($idMeja !== null) {
             $meja = Meja::findOrFail($idMeja);
+
             if (! $meja->is_active) {
                 throw ValidationException::withMessages([
                     'id_meja' => ["Meja nomor {$meja->nomor} sedang tidak aktif."],
@@ -196,8 +207,12 @@ class PesananController extends Controller
                 ->values();
 
             $preparedItems = [];
+
             foreach ($sortedItems as $reqItem) {
-                $menu = Menu::kurangiStokAman((int) $reqItem['id_menu'], (int) $reqItem['jumlah']);
+                $menu = Menu::kurangiStokAman(
+                    (int) $reqItem['id_menu'],
+                    (int) $reqItem['jumlah']
+                );
 
                 if ((int) $menu->id_stan !== (int) $stan->id) {
                     throw ValidationException::withMessages([
@@ -245,7 +260,7 @@ class PesananController extends Controller
             return $pesanan->fresh([
                 'stan',
                 'meja:id,nomor,keterangan',
-                'menuPesanans',
+                'menuPesanans.menu',
             ]);
         });
 
@@ -261,7 +276,9 @@ class PesananController extends Controller
         $user = $request->user();
 
         if ($user->role === 'admin') {
-            $idStan = $request->filled('id_stan') ? $request->integer('id_stan') : $fallbackStanId;
+            $idStan = $request->filled('id_stan')
+                ? $request->integer('id_stan')
+                : $fallbackStanId;
 
             return $idStan !== null ? Stan::find($idStan) : $user->stan;
         }
