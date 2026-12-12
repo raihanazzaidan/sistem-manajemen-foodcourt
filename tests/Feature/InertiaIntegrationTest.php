@@ -54,15 +54,16 @@ class InertiaIntegrationTest extends TestCase
         $this->actingAs($admin)
             ->get('/admin/dashboard')
             ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('Admin/Dashboard')
-                ->where('auth.user.name', 'Admin Kampus')
-                ->where('statistics.0.value', '1')
-                ->where('statistics.1.value', '1')
-                ->where('statistics.2.value', 'Rp25.000')
-                ->where('statistics.3.value', 'Rp25.000')
-                ->where('totalDailyOrders', 1)
-                ->where('incomingPayments.0.order', 'TRX-INERTIA-001')
+            ->assertInertia(
+                fn(Assert $page) => $page
+                    ->component('Admin/Dashboard')
+                    ->where('auth.user.name', 'Admin Kampus')
+                    ->where('statistics.0.value', '1')
+                    ->where('statistics.1.value', '1')
+                    ->where('statistics.2.value', 'Rp25.000')
+                    ->where('statistics.3.value', 'Rp25.000')
+                    ->where('totalDailyOrders', 1)
+                    ->where('incomingPayments.0.order', 'TRX-INERTIA-001')
             );
     }
 
@@ -83,11 +84,12 @@ class InertiaIntegrationTest extends TestCase
         $this->actingAs($admin)
             ->get('/admin/tenant')
             ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('Admin/Tenant')
-                ->has('tenants', 1)
-                ->where('tenants.0.name', 'Stan Lama')
-                ->where('tenants.0.status', 'Nonaktif')
+            ->assertInertia(
+                fn(Assert $page) => $page
+                    ->component('Admin/Tenant')
+                    ->has('tenants', 1)
+                    ->where('tenants.0.name', 'Stan Lama')
+                    ->where('tenants.0.status', 'Nonaktif')
             );
 
         $this->actingAs($admin)
@@ -136,20 +138,22 @@ class InertiaIntegrationTest extends TestCase
         $this->actingAs($penjual)
             ->get('/tenant/pesanan')
             ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('Tenant/Pesanan')
-                ->where('auth.user.stan.id', $stan->id)
-                ->has('mejas', 1)
+            ->assertInertia(
+                fn(Assert $page) => $page
+                    ->component('Tenant/Pesanan')
+                    ->where('auth.user.stan.id', $stan->id)
+                    ->has('mejas', 1)
             );
 
         // Mahasiswa dapat mengakses halaman customer dengan relasi mahasiswa di shared auth.user
         $this->actingAs($mahasiswa)
-            ->get('/customer/home')
+            ->get('/mahasiswa/home')
             ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('Customer/Home')
-                ->where('auth.user.mahasiswa.nim', '25051204171')
-                ->has('stans', 1)
+            ->assertInertia(
+                fn(Assert $page) => $page
+                    ->component('Mahasiswa/Home')
+                    ->where('auth.user.mahasiswa.nim', '25051204171')
+                    ->has('stans', 1)
             );
     }
 

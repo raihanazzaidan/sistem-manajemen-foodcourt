@@ -1,0 +1,127 @@
+<?php
+
+namespace App\Http\Controllers\Mahasiswa;
+
+use App\Http\Controllers\Controller;
+use App\Models\Keranjang;
+use App\Models\Pengumuman;
+use App\Models\Pesanan;
+use App\Models\Stan;
+use App\Models\Transaksi;
+use App\Services\StanAvailabilityService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class DashboardController extends Controller
+{
+    public function __invoke(Request $request, StanAvailabilityService $availabilityService): Response
+    {
+        $user = $request->user();
+        $user->loadMissing('mahasiswa');
+
+        $keranjang = Keranjang::query()
+            ->withSum('items as total_items', 'jumlah')
+            ->where('id_pembeli', $user->id)
+            ->first();
+
+        $activeOrdersCount = Pesanan::query()
+            ->where('id_pembeli', $user->id)
+            ->whereIn('status', ['menunggu pembayaran', 'sedang diproses', 'siap diambil'])
+            ->count();
+
+        $completedOrdersCount = Pesanan::query()
+            ->where('id_pembeli', $user->id)
+            ->where('status', 'selesai')
+            ->count();
+
+        $totalSpent = (int) Transaksi::query()
+            ->where('id_pembeli', $user->id)
+            ->where('status_pembayaran', 'paid')
+            ->sum('total_bayar');
+
+        $recentOrders = Pesanan::query()
+            ->with([
+                'stan:id,nama_stan',
+                'meja:id,nomor',
+                'transaksi:id,kode_transaksi,status_pembayaran',
+            ])
+            ->where('id_pembeli', $user->id)
+            ->latest()
+            ->take(5)
+            ->get()
+            ->map(fn(Pesanan $pesanan): array => [
+                'id' => $pesanan->id,
+                'nomor_antrean' => $pesanan->nomor_antrean,
+                'kode_transaksi' => $pesanan->transaksi?->kode_transaksi ?? '-',
+                'nama_stan' => $pesanan->stan?->nama_stan ?? '-',
+                'tipe_order' => $pesanan->tipe_order,
+                'lokasi' => $pesanan->lokasi_pengantaran,
+                'status' => $pesanan->status,
+                'total_harga' => (int) round((float) $pesanan->total_harga),
+                'created_at' => $pesanan->created_at?->timezone('Asia/Jakarta')->translatedFormat('d M Y, H.i') ?? '-',
+            ])
+            ->values();
+
+        $hasPengaturanStan = Schema::hasTable('pengaturan_stans');
+
+        $stans = Stan::query()
+            ->when($hasPengaturanStan, fn($query) => $query->with('pengaturanOperasional'))
+            ->with([
+                'menus' => fn($query) => $query
+                    ->where('stok', '>', 0)
+                    ->orderBy('nama_menu')
+                    ->take(4),
+            ])
+            ->where('status', 'aktif')
+            ->orderBy('nama_stan')
+            ->get()
+            ->map(fn(Stan $stan): array => [
+                'id' => $stan->id,
+                'nama_stan' => $stan->nama_stan,
+                'deskripsi' => $stan->deskripsi ?? 'Tersedia berbagai pilihan menu foodcourt.',
+                'kategori' => ucfirst((string) ($stan->kategori ?? 'Makanan')),
+                'is_open' => $hasPengaturanStan
+                    ? $availabilityService->isCurrentlyOpen($stan)
+                    : ($stan->status === 'aktif'),
+                'estimasi_siap' => $hasPengaturanStan
+                    ? ($stan->pengaturanOperasional?->estimasi_siap ?? '10-15 mnt')
+                    : '10-15 mnt',
+                'menus' => $stan->menus->map(fn($menu): array => [
+                    'id' => $menu->id,
+                    'nama_menu' => $menu->nama_menu,
+                    'harga' => (int) $menu->harga,
+                    'stok' => (int) $menu->stok,
+                ])->values()->all(),
+            ])
+            ->values();
+
+        $announcements = Pengumuman::query()
+            ->aktif()
+            ->latest()
+            ->take(3)
+            ->get(['id', 'judul', 'isi', 'mulai', 'selesai'])
+            ->map(fn(Pengumuman $item): array => [
+                'id' => $item->id,
+                'judul' => $item->judul,
+                'isi' => $item->isi,
+                'periode' => $item->selesai
+                    ? 'Berlaku s/d ' . $item->selesai->translatedFormat('d M Y')
+                    : 'Informasi Foodcourt',
+            ])
+            ->values();
+
+        return Inertia::render('Mahasiswa/Home', [
+            'stats' => [
+                'cartCount' => (int) ($keranjang?->total_items ?? 0),
+                'activeOrders' => $activeOrdersCount,
+                'completedOrders' => $completedOrdersCount,
+                'totalSpent' => $totalSpent,
+            ],
+            'recentOrders' => $recentOrders,
+            'stans' => $stans,
+            'announcements' => $announcements,
+        ]);
+    }
+}
