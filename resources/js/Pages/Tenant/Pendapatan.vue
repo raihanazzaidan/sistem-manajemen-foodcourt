@@ -1,63 +1,92 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { Head, Link } from '@inertiajs/vue3'
+import { Head } from '@inertiajs/vue3'
 import TenantLayout from '../../Layouts/TenantLayout.vue'
 import { formatCurrency, formatDateTime, formatNumber, localDate, tenantRequest } from '../../Utils/tenant'
 
 defineOptions({ layout: TenantLayout })
 
 const props = defineProps({ stan: { type: Object, default: null } })
-const stan = ref(props.stan ? { ...props.stan } : null)
+const stan = ref(props.stan)
+const activeTab = ref('pesanan')
 const summary = ref({
     jumlah_pesanan_lunas: 0,
     jumlah_belum_dicairkan: 0,
     jumlah_sudah_dicairkan: 0,
     total_pendapatan: 0,
-    saldo_belum_dicairkan: 0,
-    saldo_sudah_dicairkan: 0,
+    total_belum_dicairkan: 0,
+    total_sudah_dicairkan: 0,
 })
-const orders = ref([])
-const withdrawalRequests = ref([])
-const activeWithdrawal = ref(null)
+const allOrders = ref([])
+const filteredOrders = ref([])
+const withdrawals = ref([])
+const saldoBisaDitarik = ref(0)
 const loading = ref(false)
-const submittingWithdrawal = ref(false)
+const loadingWithdraw = ref(false)
+const submittingWithdraw = ref(false)
 const errorMessage = ref('')
-const successMessage = ref('')
+const withdrawError = ref('')
+const withdrawSuccess = ref('')
 const statusFilter = ref('semua')
+const periodPreset = ref('semua')
+const showCustomRange = ref(false)
 const tanggalMulai = ref('')
 const tanggalSelesai = ref('')
 const selectedOrder = ref(null)
-const showDetailModal = ref(false)
 const showWithdrawModal = ref(false)
-const withdrawNote = ref('')
-const withdrawError = ref('')
 
-const totalShown = computed(() => orders.value.reduce((total, order) => total + Number(order.total_harga || 0), 0))
+const withdrawForm = ref({ catatan_tenant: '' })
 
-const hasBankAccount = computed(() => {
-    return Boolean(
-        stan.value?.bank_name
-        && stan.value?.bank_account_name
-        && stan.value?.bank_account_number
-    )
-})
+const hasPendingWithdrawal = computed(() => withdrawals.value.some(w => w.status === 'menunggu'))
 
-const canRequestWithdrawal = computed(() => {
-    return Boolean(
-        stan.value?.id
-        && hasBankAccount.value
-        && !activeWithdrawal.value
-        && Number(summary.value.saldo_belum_dicairkan || 0) > 0
-    )
-})
-
-async function loadIncome() {
-    if (!stan.value?.id) return
-    if (tanggalMulai.value && tanggalSelesai.value && tanggalMulai.value > tanggalSelesai.value) {
-        errorMessage.value = 'Tanggal mulai tidak boleh melewati tanggal selesai.'
-        return
+const todayStats = computed(() => {
+    const todayStr = localDate()
+    const list = allOrders.value.filter(order => {
+        const raw = order.transaksi?.paid_at || order.transaksi?.waktu_pembayaran || order.created_at
+        if (!raw) return false
+        const d = new Date(raw)
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+        return key === todayStr
+    })
+    return {
+        count: list.length,
+        total: list.reduce((sum, item) => sum + Number(item.total_harga || 0), 0),
     }
+})
 
+const filteredTotal = computed(() => filteredOrders.value.reduce((sum, item) => sum + Number(item.total_harga || 0), 0))
+
+function formatDateInput(date) {
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+async function applyPeriodPreset(preset) {
+    periodPreset.value = preset
+    const now = new Date()
+    if (preset === 'semua') {
+        tanggalMulai.value = ''
+        tanggalSelesai.value = ''
+    } else if (preset === 'hari_ini') {
+        tanggalMulai.value = formatDateInput(now)
+        tanggalSelesai.value = formatDateInput(now)
+    } else if (preset === '7_hari') {
+        const start = new Date(now)
+        start.setDate(now.getDate() - 6)
+        tanggalMulai.value = formatDateInput(start)
+        tanggalSelesai.value = formatDateInput(now)
+    } else if (preset === 'bulan_ini') {
+        tanggalMulai.value = formatDateInput(new Date(now.getFullYear(), now.getMonth(), 1))
+        tanggalSelesai.value = formatDateInput(now)
+    }
+    await loadPendapatan()
+}
+
+async function selectSettlement(val) {
+    statusFilter.value = val
+    await loadPendapatan()
+}
+
+async function loadPendapatan() {
     loading.value = true
     errorMessage.value = ''
     const params = new URLSearchParams()
@@ -69,10 +98,18 @@ async function loadIncome() {
         const payload = await tenantRequest(`/api/penjual/pendapatan${params.toString() ? `?${params.toString()}` : ''}`)
         const data = payload.data || {}
         stan.value = data.stan || stan.value
-        summary.value = { ...summary.value, ...(data.ringkasan || {}) }
-        orders.value = Array.isArray(data.pesanans) ? data.pesanans : []
-        withdrawalRequests.value = Array.isArray(data.pengajuan_pencairans) ? data.pengajuan_pencairans : []
-        activeWithdrawal.value = data.pengajuan_aktif || null
+        summary.value = {
+            jumlah_pesanan_lunas: Number(data.ringkasan?.jumlah_pesanan_lunas || 0),
+            jumlah_belum_dicairkan: Number(data.ringkasan?.jumlah_belum_dicairkan || 0),
+            jumlah_sudah_dicairkan: Number(data.ringkasan?.jumlah_sudah_dicairkan || 0),
+            total_pendapatan: Number(data.ringkasan?.total_pendapatan || 0),
+            total_belum_dicairkan: Number(data.ringkasan?.saldo_belum_dicairkan || 0),
+            total_sudah_dicairkan: Number(data.ringkasan?.saldo_sudah_dicairkan || 0),
+        }
+        filteredOrders.value = Array.isArray(data.pesanans) ? data.pesanans : []
+        if (!statusFilter.value || (statusFilter.value === 'semua' && !tanggalMulai.value && !tanggalSelesai.value)) {
+            allOrders.value = filteredOrders.value
+        }
     } catch (error) {
         errorMessage.value = error.message || 'Data pendapatan gagal dimuat.'
     } finally {
@@ -80,484 +117,283 @@ async function loadIncome() {
     }
 }
 
-function setCurrentMonth() {
-    const now = new Date()
-    tanggalMulai.value = localDate(new Date(now.getFullYear(), now.getMonth(), 1))
-    tanggalSelesai.value = localDate(now)
-    loadIncome()
-}
+async function loadWithdrawals() {
+    if (!stan.value) return
 
-function resetFilters() {
-    statusFilter.value = 'semua'
-    tanggalMulai.value = ''
-    tanggalSelesai.value = ''
-    loadIncome()
-}
-
-function openWithdrawModal() {
+    loadingWithdraw.value = true
     withdrawError.value = ''
-    withdrawNote.value = ''
-    showWithdrawModal.value = true
+
+    try {
+        // Endpoint ini mengembalikan semua pengajuan dan saldo belum dicairkan.
+        const payload = await tenantRequest('/api/penjual/pendapatan')
+        const data = payload.data || {}
+        withdrawals.value = Array.isArray(data.pengajuan_pencairans) ? data.pengajuan_pencairans : []
+        saldoBisaDitarik.value = Number(data.ringkasan?.saldo_belum_dicairkan || 0)
+        stan.value = data.stan || stan.value
+    } catch (error) {
+        withdrawError.value = error.message || 'Riwayat pengajuan belum dapat dimuat.'
+    } finally {
+        loadingWithdraw.value = false
+    }
 }
 
-function closeWithdrawModal() {
-    if (submittingWithdrawal.value) return
-    showWithdrawModal.value = false
-}
+async function submitWithdraw() {
+    if (!stan.value?.bank_name || !stan.value?.bank_account_name || !stan.value?.bank_account_number) {
+        withdrawError.value = 'Lengkapi rekening pencairan melalui Pengaturan Toko terlebih dahulu.'
+        return
+    }
 
-async function submitWithdrawal() {
-    if (!canRequestWithdrawal.value) return
-
-    submittingWithdrawal.value = true
+    submittingWithdraw.value = true
     withdrawError.value = ''
-    successMessage.value = ''
+    withdrawSuccess.value = ''
 
     try {
         const payload = await tenantRequest('/api/penjual/pendapatan/ajukan-pencairan', {
             method: 'POST',
-            body: {
-                catatan_tenant: withdrawNote.value.trim() || null,
-            },
+            body: { catatan_tenant: withdrawForm.value.catatan_tenant.trim() || null },
         })
+
+        withdrawSuccess.value = payload.message || 'Pengajuan pencairan berhasil dikirim.'
         showWithdrawModal.value = false
-        withdrawNote.value = ''
-        successMessage.value = payload.message || 'Pengajuan pencairan dana berhasil dikirim.'
-        await loadIncome()
+        withdrawForm.value.catatan_tenant = ''
+        await Promise.all([loadPendapatan(), loadWithdrawals()])
     } catch (error) {
-        withdrawError.value = error.message || 'Pengajuan pencairan gagal dikirim.'
+        withdrawError.value = error.message || 'Pengajuan pencairan gagal.'
     } finally {
-        submittingWithdrawal.value = false
+        submittingWithdraw.value = false
     }
 }
 
-function openDetails(order) {
-    selectedOrder.value = order
-    showDetailModal.value = true
+function withdrawalBadge(status) {
+    if (status === 'disetujui') return 'bg-[#ecfdf5] text-[#15803d]'
+    if (status === 'ditolak') return 'bg-[#fef2f2] text-[#b91c1c]'
+    return 'bg-[#fffbeb] text-[#b45309]'
 }
 
-function closeDetails() {
-    showDetailModal.value = false
-    selectedOrder.value = null
+function withdrawalLabel(status) {
+    if (status === 'disetujui') return 'Disetujui'
+    if (status === 'ditolak') return 'Ditolak'
+    return 'Menunggu Admin'
 }
 
-function settlementLabel(status) {
-    return status === 'sudah_dicairkan' ? 'Sudah dicairkan' : 'Belum dicairkan'
-}
-
-function settlementClass(status) {
-    return status === 'sudah_dicairkan' ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-amber-50 text-amber-700 ring-amber-200'
-}
-
-function withdrawalStatusLabel(status) {
-    return {
-        menunggu: 'Menunggu proses',
-        disetujui: 'Disetujui & cair',
-        ditolak: 'Ditolak',
-    }[status] || status
-}
-
-function withdrawalStatusClass(status) {
-    return {
-        menunggu: 'bg-amber-50 text-amber-700 ring-amber-200',
-        disetujui: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
-        ditolak: 'bg-rose-50 text-rose-700 ring-rose-200',
-    }[status] || 'bg-gray-100 text-gray-600 ring-gray-200'
-}
-
-onMounted(loadIncome)
+onMounted(async () => {
+    await Promise.all([loadPendapatan(), loadWithdrawals()])
+})
 </script>
 
 <template>
-    <Head title="Pendapatan Tenant" />
+    <Head title="Pendapatan" />
 
-    <div class="w-full space-y-5 sm:space-y-7">
-        <section class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-                <h2 class="text-2xl font-bold tracking-tight text-[#111827] sm:text-3xl">PENDAPATAN</h2>
-                <p class="mt-1 text-sm text-[#111827]">Pantau pendapatan online, ajukan pencairan saldo, dan lacak status settlement stan.</p>
+                <h1 class="text-xl font-bold tracking-tight text-[#0b3c6f] sm:text-2xl">Pendapatan</h1>
+                <p class="text-[11px] text-[#64748b] sm:text-xs">Ringkasan penjualan dan pencairan dana</p>
             </div>
             <button
-                v-if="stan"
                 type="button"
-                :disabled="!canRequestWithdrawal || loading"
-                class="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0b3c6f] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#164d80] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
-                @click="openWithdrawModal"
+                @click="loadPendapatan(); loadWithdrawals()"
+                :disabled="!stan || loading || loadingWithdraw"
+                class="h-8 rounded-lg border border-[#dce4ee] bg-white px-3 text-[11px] font-semibold text-[#1e3a5f] disabled:opacity-50"
             >
-                Ajukan Pencairan Dana
+                {{ loading ? 'Memuat...' : 'Muat ulang' }}
             </button>
-        </section>
+        </div>
 
-        <div v-if="!stan" class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+        <div v-if="!stan" class="rounded-lg border border-[#fde68a] bg-[#fffbeb] px-3 py-2 text-[11px] text-[#b45309]">
             Akun ini belum terhubung dengan stan. Hubungi administrator untuk mengaktifkan ringkasan pendapatan.
         </div>
 
-        <div v-if="successMessage" class="flex items-start justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-            <p>{{ successMessage }}</p>
-            <button type="button" class="font-bold" @click="successMessage = ''">×</button>
-        </div>
+        <div v-if="errorMessage" class="rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[11px] text-[#b91c1c]">{{ errorMessage }}</div>
+        <div v-if="withdrawSuccess" class="rounded-lg border border-[#bbf7d0] bg-[#f0fdf4] px-3 py-2 text-[11px] text-[#15803d]">{{ withdrawSuccess }}</div>
 
-        <div v-if="errorMessage" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-            <p>{{ errorMessage }}</p>
-            <button type="button" class="font-semibold underline" @click="loadIncome">Coba lagi</button>
-        </div>
-
-        <div class="rounded-lg border border-[#dce4ee] bg-white px-4 py-3 text-xs leading-5 text-[#334155]">
-            <strong class="text-[#111827]">Informasi perhitungan:</strong> API menghitung pesanan online yang memiliki transaksi berstatus <code class="rounded bg-[#f5f7fa] px-1">paid</code>. Pesanan Walk-In dibayar tunai di stan sehingga tidak termasuk dalam saldo pencairan online.
-        </div>
-
-        <!-- KARTU STATUS REKENING & PENGAJUAN PENCAIRAN -->
-        <section v-if="stan" class="rounded-xl border border-[#dce4ee] bg-white p-4 shadow-sm sm:p-5">
-            <div class="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-                <div class="min-w-0 space-y-1">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <h3 class="text-sm font-bold text-[#111827] sm:text-base">Rekening Tujuan Pencairan</h3>
-                        <span
-                            v-if="hasBankAccount"
-                            class="rounded-full px-2.5 py-0.5 text-[10px] font-semibold ring-1 ring-inset"
-                            :class="stan?.bank_account_status === 'terverifikasi' ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-amber-50 text-amber-700 ring-amber-200'"
-                        >
-                            {{ stan?.bank_account_status === 'terverifikasi' ? 'Terverifikasi' : 'Menunggu Verifikasi Admin' }}
-                        </span>
-                    </div>
-                    <p v-if="hasBankAccount" class="text-xs text-[#334155] sm:text-sm">
-                        <span class="font-semibold text-[#0b3c6f]">{{ stan.bank_name }}</span> · {{ stan.bank_account_number }} a.n. <span class="font-semibold">{{ stan.bank_account_name }}</span>
-                    </p>
-                    <p v-else class="text-xs text-amber-800">
-                        Data rekening bank belum dilengkapi. Anda perlu mengisi rekening sebelum dapat mengajukan pencairan saldo.
-                    </p>
+        <section class="rounded-2xl bg-[#0b3c6f] p-3.5 text-white shadow-sm sm:p-4">
+            <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <p class="text-[11px] font-medium text-[#cbd5e1]">Saldo bisa ditarik</p>
+                    <p class="mt-0.5 text-2xl font-extrabold">{{ formatCurrency(saldoBisaDitarik) }}</p>
                 </div>
+                <button
+                    type="button"
+                    @click="showWithdrawModal = true"
+                    :disabled="!stan || saldoBisaDitarik <= 0 || hasPendingWithdrawal"
+                    class="h-9 rounded-lg bg-white px-4 text-xs font-bold text-[#0b3c6f] transition hover:bg-[#edf3fa] disabled:opacity-50"
+                >
+                    {{ hasPendingWithdrawal ? 'Menunggu Persetujuan Admin' : 'Tarik dana' }}
+                </button>
+            </div>
+            <div class="mt-3 flex items-center justify-between border-t border-white/15 pt-2.5 text-xs">
+                <span class="text-[#d7e2ef]">Saldo diperoleh hari ini</span>
+                <span class="font-bold">{{ formatCurrency(todayStats.total) }} ({{ formatNumber(todayStats.count) }} pesanan)</span>
+            </div>
+        </section>
 
-                <div class="flex flex-wrap items-center gap-2">
-                    <Link
-                        href="/tenant/profil"
-                        class="inline-flex min-h-10 items-center justify-center rounded-lg border border-[#dce4ee] px-3.5 py-2 text-xs font-semibold text-[#0b3c6f] transition hover:bg-[#f5f7fa]"
+        <div class="grid grid-cols-3 gap-2">
+            <div class="rounded-xl border border-[#dce4ee] bg-white p-2.5 shadow-sm">
+                <p class="text-[10px] font-semibold text-[#64748b]">Total Online</p>
+                <p class="mt-0.5 truncate text-xs font-bold text-[#0b3c6f] sm:text-sm">{{ formatCurrency(summary.total_pendapatan) }}</p>
+            </div>
+            <div class="rounded-xl border border-[#dce4ee] bg-white p-2.5 shadow-sm">
+                <p class="text-[10px] font-semibold text-[#64748b]">Belum Cair</p>
+                <p class="mt-0.5 truncate text-xs font-bold text-[#b45309] sm:text-sm">{{ formatCurrency(summary.total_belum_dicairkan) }}</p>
+            </div>
+            <div class="rounded-xl border border-[#dce4ee] bg-white p-2.5 shadow-sm">
+                <p class="text-[10px] font-semibold text-[#64748b]">Sudah Cair</p>
+                <p class="mt-0.5 truncate text-xs font-bold text-[#15803d] sm:text-sm">{{ formatCurrency(summary.total_sudah_dicairkan) }}</p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5 rounded-xl bg-[#e2e8f0]/70 p-1">
+            <button type="button" @click="activeTab = 'pesanan'" class="h-8 rounded-lg text-xs font-semibold transition" :class="activeTab === 'pesanan' ? 'bg-white text-[#0b3c6f] shadow-sm' : 'text-[#475569]'">
+                Rincian Pesanan ({{ filteredOrders.length }})
+            </button>
+            <button type="button" @click="activeTab = 'penarikan'" class="h-8 rounded-lg text-xs font-semibold transition" :class="activeTab === 'penarikan' ? 'bg-white text-[#0b3c6f] shadow-sm' : 'text-[#475569]'">
+                Riwayat Penarikan ({{ withdrawals.length }})
+            </button>
+        </div>
+
+        <div v-if="activeTab === 'pesanan'" class="space-y-2.5">
+            <div class="space-y-2 rounded-xl border border-[#dce4ee] bg-white p-2.5 shadow-sm">
+                <div class="flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    <button
+                        v-for="p in [{ l: 'Semua', v: 'semua' }, { l: 'Hari Ini', v: 'hari_ini' }, { l: '7 Hari', v: '7_hari' }, { l: 'Bulan Ini', v: 'bulan_ini' }]"
+                        :key="p.v"
+                        type="button"
+                        @click="applyPeriodPreset(p.v)"
+                        class="h-7 shrink-0 rounded-full px-3 text-[11px] font-semibold transition"
+                        :class="periodPreset === p.v ? 'bg-[#0b3c6f] text-white' : 'border border-[#dce4ee] bg-white text-[#475569]'"
                     >
-                        {{ hasBankAccount ? 'Ubah rekening' : 'Atur rekening sekarang' }}
-                    </Link>
+                        {{ p.l }}
+                    </button>
+                    <button
+                        type="button"
+                        @click="showCustomRange = !showCustomRange"
+                        class="h-7 shrink-0 rounded-full border border-[#dce4ee] bg-[#f8fafc] px-3 text-[11px] font-semibold text-[#475569]"
+                    >
+                        {{ showCustomRange ? 'Tutup Tgl' : 'Atur Tgl' }}
+                    </button>
+                </div>
+
+                <div v-if="showCustomRange" class="grid grid-cols-2 gap-2 pt-0.5">
+                    <div>
+                        <label class="mb-0.5 block text-[10px] font-semibold text-[#64748b]">Mulai</label>
+                        <input v-model="tanggalMulai" type="date" @change="periodPreset = 'custom'; loadPendapatan()" class="h-8 w-full rounded-lg border border-[#dce4ee] px-2 text-xs">
+                    </div>
+                    <div>
+                        <label class="mb-0.5 block text-[10px] font-semibold text-[#64748b]">Selesai</label>
+                        <input v-model="tanggalSelesai" type="date" @change="periodPreset = 'custom'; loadPendapatan()" class="h-8 w-full rounded-lg border border-[#dce4ee] px-2 text-xs">
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap gap-1.5">
+                    <button
+                        v-for="s in [{ l: 'Semua Status', v: 'semua' }, { l: 'Belum Cair', v: 'belum_dicairkan' }, { l: 'Sudah Cair', v: 'sudah_dicairkan' }]"
+                        :key="s.v"
+                        type="button"
+                        @click="selectSettlement(s.v)"
+                        class="h-7 rounded-full px-3 text-[11px] font-semibold transition"
+                        :class="statusFilter === s.v ? 'bg-[#edf3fa] text-[#0b3c6f] ring-1 ring-[#0b3c6f]' : 'border border-[#dce4ee] bg-white text-[#475569]'"
+                    >
+                        {{ s.l }}
+                    </button>
                 </div>
             </div>
 
-            <div
-                v-if="activeWithdrawal"
-                class="mt-4 flex flex-col justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-900 sm:flex-row sm:items-center"
-            >
-                <div>
-                    <strong>Pengajuan aktif ({{ activeWithdrawal.kode_pengajuan }}):</strong>
-                    Permintaan pencairan sebesar <strong>{{ formatCurrency(activeWithdrawal.total_nominal) }}</strong> ({{ formatNumber(activeWithdrawal.jumlah_pesanan) }} pesanan) sedang menunggu persetujuan administrator.
-                </div>
-                <span class="shrink-0 text-[11px] font-semibold">Diajukan {{ formatDateTime(activeWithdrawal.created_at) }}</span>
-            </div>
-        </section>
-
-        <!-- RINGKASAN SALDO -->
-        <section class="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
-            <article class="col-span-2 rounded-xl border border-[#dce4ee] bg-white p-4 shadow-sm sm:col-span-1 sm:p-5">
-                <p class="text-xs font-medium text-[#111827]">Total pendapatan online</p>
-                <p class="mt-2 break-words text-xl font-bold text-[#0b3c6f] sm:text-2xl">{{ formatCurrency(summary.total_pendapatan) }}</p>
-                <p class="mt-1 text-[10px] text-[#66758a] sm:text-xs">{{ formatNumber(summary.jumlah_pesanan_lunas) }} pesanan lunas</p>
-            </article>
-            <article class="rounded-xl border border-[#dce4ee] bg-white p-3 shadow-sm sm:p-5">
-                <p class="text-xs font-medium text-[#111827]">Belum dicairkan</p>
-                <p class="mt-2 break-words text-base font-bold text-amber-700 sm:text-xl">{{ formatCurrency(summary.saldo_belum_dicairkan) }}</p>
-                <p class="mt-1 text-[10px] text-[#66758a] sm:text-xs">{{ formatNumber(summary.jumlah_belum_dicairkan) }} pesanan</p>
-            </article>
-            <article class="rounded-xl border border-[#dce4ee] bg-white p-3 shadow-sm sm:p-5">
-                <p class="text-xs font-medium text-[#111827]">Sudah dicairkan</p>
-                <p class="mt-2 break-words text-base font-bold text-emerald-700 sm:text-xl">{{ formatCurrency(summary.saldo_sudah_dicairkan) }}</p>
-                <p class="mt-1 text-[10px] text-[#66758a] sm:text-xs">{{ formatNumber(summary.jumlah_sudah_dicairkan) }} pesanan</p>
-            </article>
-        </section>
-
-        <!-- RIWAYAT PENGAJUAN PENCAIRAN -->
-        <section v-if="stan" class="overflow-hidden rounded-xl border border-[#dce4ee] bg-white shadow-sm">
-            <div class="flex items-center justify-between border-b border-[#edf1f6] px-4 py-4 sm:px-6">
-                <div>
-                    <h3 class="text-base font-bold text-[#111827] sm:text-lg">Riwayat Pengajuan Pencairan</h3>
-                    <p class="mt-1 text-xs text-[#66758a]">Daftar permintaan penarikan saldo yang diajukan stan ke administrator.</p>
-                </div>
-                <span class="rounded-full bg-[#edf3fa] px-3 py-1 text-xs font-semibold text-[#0b3c6f]">
-                    {{ formatNumber(withdrawalRequests.length) }} pengajuan
-                </span>
-            </div>
-
-            <!-- Mobile -->
-            <div class="divide-y divide-[#edf1f6] md:hidden">
-                <div v-if="withdrawalRequests.length === 0" class="px-4 py-10 text-center">
-                    <p class="text-sm font-semibold text-[#111827]">Belum ada pengajuan pencairan</p>
-                    <p class="mt-1 text-xs text-[#66758a]">Gunakan tombol "Ajukan Pencairan Dana" ketika memiliki saldo belum cair.</p>
-                </div>
-                <article v-for="req in withdrawalRequests" :key="req.id" class="space-y-2.5 p-4">
-                    <div class="flex items-start justify-between gap-2">
-                        <div>
-                            <p class="text-sm font-bold text-[#111827]">{{ req.kode_pengajuan }}</p>
-                            <p class="mt-0.5 text-[11px] text-[#66758a]">{{ formatDateTime(req.created_at) }}</p>
+            <div class="space-y-2">
+                <article
+                    v-for="order in filteredOrders"
+                    :key="order.id"
+                    @click="selectedOrder = order"
+                    class="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-[#dce4ee] bg-white p-3 shadow-sm"
+                >
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-xs font-bold text-[#10233f]">{{ order.nomor_antrean || `#${order.id}` }}</span>
+                            <span
+                                class="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                                :class="order.status_settlement === 'sudah_dicairkan' ? 'bg-[#ecfdf5] text-[#15803d]' : 'bg-[#fffbeb] text-[#b45309]'"
+                            >
+                                {{ order.status_settlement === 'sudah_dicairkan' ? 'Sudah Cair' : 'Belum Cair' }}
+                            </span>
                         </div>
-                        <span
-                            class="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ring-inset"
-                            :class="withdrawalStatusClass(req.status)"
-                        >
-                            {{ withdrawalStatusLabel(req.status) }}
-                        </span>
+                        <p class="mt-0.5 truncate text-[11px] text-[#64748b]">{{ order.pembeli?.name || 'Pembeli' }} • {{ formatDateTime(order.transaksi?.paid_at || order.transaksi?.waktu_pembayaran || order.created_at) }}</p>
                     </div>
-                    <p class="text-xs text-[#334155]">{{ req.bank_name }} · {{ req.bank_account_number }} ({{ req.bank_account_name }})</p>
-                    <div class="flex items-center justify-between border-t border-[#edf1f6] pt-2">
-                        <span class="text-xs text-[#66758a]">{{ formatNumber(req.jumlah_pesanan) }} pesanan</span>
-                        <strong class="text-sm font-bold text-[#0b3c6f]">{{ formatCurrency(req.total_nominal) }}</strong>
-                    </div>
-                    <p v-if="req.catatan_admin" class="rounded-md bg-[#f5f7fa] px-2.5 py-1.5 text-[11px] text-[#334155]">
-                        <strong>Catatan admin:</strong> {{ req.catatan_admin }}
-                    </p>
+                    <span class="shrink-0 text-xs font-bold text-[#0b3c6f]">{{ formatCurrency(order.total_harga) }}</span>
                 </article>
-            </div>
 
-            <!-- Desktop -->
-            <div class="hidden overflow-x-auto md:block">
-                <table class="w-full min-w-[850px] text-left text-sm">
-                    <thead class="bg-[#f5f7fa] text-[11px] uppercase tracking-wide text-[#111827]">
-                        <tr>
-                            <th class="px-5 py-3.5">Kode Pengajuan</th>
-                            <th class="px-5 py-3.5">Waktu</th>
-                            <th class="px-5 py-3.5">Rekening Tujuan</th>
-                            <th class="px-5 py-3.5 text-right">Nominal</th>
-                            <th class="px-5 py-3.5">Status</th>
-                            <th class="px-5 py-3.5">Keterangan</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-[#edf1f6]">
-                        <tr v-if="withdrawalRequests.length === 0">
-                            <td colspan="6" class="px-5 py-10 text-center text-xs text-[#66758a]">
-                                Belum ada riwayat pengajuan pencairan dana.
-                            </td>
-                        </tr>
-                        <tr v-for="req in withdrawalRequests" :key="req.id" class="transition hover:bg-[#fafbfd]">
-                            <td class="px-5 py-3.5">
-                                <p class="font-bold text-[#111827]">{{ req.kode_pengajuan }}</p>
-                                <p class="mt-0.5 text-[11px] text-[#66758a]">{{ formatNumber(req.jumlah_pesanan) }} pesanan</p>
-                            </td>
-                            <td class="whitespace-nowrap px-5 py-3.5 text-xs text-[#66758a]">
-                                <p>{{ formatDateTime(req.created_at) }}</p>
-                                <p v-if="req.processed_at" class="mt-0.5 text-[11px] text-[#8b99aa]">Diproses {{ formatDateTime(req.processed_at) }}</p>
-                            </td>
-                            <td class="px-5 py-3.5 text-xs text-[#111827]">
-                                <p class="font-semibold">{{ req.bank_name }} · {{ req.bank_account_number }}</p>
-                                <p class="mt-0.5 text-[11px] text-[#66758a]">a.n. {{ req.bank_account_name }}</p>
-                            </td>
-                            <td class="whitespace-nowrap px-5 py-3.5 text-right font-bold text-[#0b3c6f]">
-                                {{ formatCurrency(req.total_nominal) }}
-                            </td>
-                            <td class="px-5 py-3.5">
-                                <span
-                                    class="inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ring-inset"
-                                    :class="withdrawalStatusClass(req.status)"
-                                >
-                                    {{ withdrawalStatusLabel(req.status) }}
-                                </span>
-                            </td>
-                            <td class="max-w-[240px] px-5 py-3.5 text-xs text-[#475569]">
-                                <p v-if="req.catatan_admin"><strong class="text-[#111827]">Admin:</strong> {{ req.catatan_admin }}</p>
-                                <p v-else-if="req.catatan_tenant"><strong class="text-[#111827]">Catatan:</strong> {{ req.catatan_tenant }}</p>
-                                <span v-else class="text-[#8b99aa]">-</span>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </section>
+                <div v-if="!filteredOrders.length" class="rounded-xl border border-[#dce4ee] bg-white px-4 py-8 text-center">
+                    <p class="text-sm font-semibold text-[#10233f]">Belum ada data pendapatan</p>
+                    <p class="mt-0.5 text-xs text-[#64748b]">Tidak ada pesanan online lunas pada filter ini.</p>
+                </div>
 
-        <!-- RINCIAN PENDAPATAN PER PESANAN -->
-        <section class="overflow-hidden rounded-xl border border-[#dce4ee] bg-white shadow-sm">
-            <div class="border-b border-[#edf1f6] p-4 sm:p-6">
-                <div class="mb-4">
-                    <h3 class="text-base font-bold text-[#111827] sm:text-lg">Rincian Pendapatan Pesanan</h3>
-                    <p class="mt-1 text-xs text-[#66758a]">Saring pesanan berdasarkan periode pembayaran dan status pencairan.</p>
-                </div>
-                <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                    <div>
-                        <label class="mb-1.5 block text-xs font-semibold text-[#111827]">Tanggal mulai</label>
-                        <input v-model="tanggalMulai" type="date" class="w-full min-w-0 rounded-lg border border-[#dce4ee] px-2.5 py-2.5 text-xs outline-none focus:border-[#0b3c6f] sm:px-3 sm:text-sm">
-                    </div>
-                    <div>
-                        <label class="mb-1.5 block text-xs font-semibold text-[#111827]">Tanggal selesai</label>
-                        <input v-model="tanggalSelesai" type="date" :min="tanggalMulai || undefined" class="w-full min-w-0 rounded-lg border border-[#dce4ee] px-2.5 py-2.5 text-xs outline-none focus:border-[#0b3c6f] sm:px-3 sm:text-sm">
-                    </div>
-                    <div class="col-span-2 sm:col-span-1">
-                        <label class="mb-1.5 block text-xs font-semibold text-[#111827]">Status pencairan</label>
-                        <select v-model="statusFilter" class="w-full min-w-0 rounded-lg border border-[#dce4ee] px-3 py-2.5 text-xs outline-none focus:border-[#0b3c6f] sm:text-sm">
-                            <option value="semua">Semua status</option>
-                            <option value="belum_dicairkan">Belum dicairkan</option>
-                            <option value="sudah_dicairkan">Sudah dicairkan</option>
-                        </select>
-                    </div>
-                </div>
-                <div class="mt-3 grid grid-cols-2 gap-2 sm:flex sm:justify-end">
-                    <button type="button" class="min-h-10 rounded-lg bg-[#edf3fa] px-3 py-2 text-xs font-semibold text-[#0b3c6f] hover:bg-[#e1edf8]" @click="setCurrentMonth">Bulan ini</button>
-                    <button type="button" class="min-h-10 rounded-lg border border-[#dce4ee] px-3 py-2 text-xs font-semibold text-[#334155] hover:bg-[#f5f7fa]" @click="resetFilters">Semua periode</button>
-                    <button type="button" :disabled="loading" class="col-span-2 min-h-10 rounded-lg bg-[#0b3c6f] px-4 py-2 text-xs font-semibold text-white hover:bg-[#164d80] disabled:opacity-50 sm:col-span-1" @click="loadIncome">{{ loading ? 'Memuat...' : 'Terapkan filter' }}</button>
+                <div class="flex items-center justify-between rounded-xl border border-[#dce4ee] bg-white px-3 py-2 text-xs text-[#64748b]">
+                    <span>{{ filteredOrders.length }} pesanan</span>
+                    <span>Total: <strong class="text-[#0b3c6f]">{{ formatCurrency(filteredTotal) }}</strong></span>
                 </div>
             </div>
-
-            <!-- Kartu transaksi untuk HP -->
-            <div class="divide-y divide-[#edf1f6] md:hidden">
-                <div v-if="loading" class="px-4 py-10 text-center text-sm text-[#66758a]">Memuat riwayat pendapatan...</div>
-                <div v-else-if="orders.length === 0" class="px-4 py-12 text-center">
-                    <p class="text-sm font-semibold text-[#111827]">Belum ada data pendapatan</p>
-                    <p class="mt-1 text-xs text-[#66758a]">Tidak ada pesanan online lunas pada filter yang dipilih.</p>
-                </div>
-                <article v-for="order in orders" :key="order.id" class="space-y-3 p-4">
-                    <div class="flex items-start justify-between gap-3">
-                        <div class="min-w-0">
-                            <p class="text-sm font-bold text-[#111827]">{{ order.nomor_antrean || `#${order.id}` }}</p>
-                            <p class="mt-1 truncate text-[11px] text-[#66758a]">{{ order.transaksi?.kode_transaksi || 'Transaksi online' }}</p>
-                        </div>
-                        <span class="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ring-inset" :class="settlementClass(order.status_settlement)">{{ settlementLabel(order.status_settlement) }}</span>
-                    </div>
-                    <div class="flex items-center justify-between gap-3">
-                        <div>
-                            <p class="text-[10px] text-[#66758a]">Pembeli</p>
-                            <p class="mt-0.5 text-xs font-semibold text-[#111827]">{{ order.pembeli?.name || '-' }}</p>
-                        </div>
-                        <div class="text-right">
-                            <p class="text-[10px] text-[#66758a]">Total</p>
-                            <p class="mt-0.5 text-sm font-bold text-[#111827]">{{ formatCurrency(order.total_harga) }}</p>
-                        </div>
-                    </div>
-                    <div class="flex items-center justify-between gap-3 border-t border-[#edf1f6] pt-3">
-                        <p class="text-[10px] text-[#66758a]">Dibayar {{ formatDateTime(order.transaksi?.paid_at) }}</p>
-                        <button type="button" class="min-h-9 rounded-lg border border-[#dce4ee] px-3 text-xs font-semibold text-[#0b3c6f]" @click="openDetails(order)">Lihat detail</button>
-                    </div>
-                </article>
-            </div>
-
-            <!-- Tabel desktop -->
-            <div class="hidden overflow-x-auto md:block">
-                <table class="w-full min-w-[850px] text-left text-sm">
-                    <thead class="bg-[#f5f7fa] text-[11px] uppercase tracking-wide text-[#111827]">
-                        <tr>
-                            <th class="px-5 py-4">Pesanan</th>
-                            <th class="px-5 py-4">Waktu pembayaran</th>
-                            <th class="px-5 py-4">Pembeli</th>
-                            <th class="px-5 py-4 text-right">Total</th>
-                            <th class="px-5 py-4">Status settlement</th>
-                            <th class="px-5 py-4 text-center">Detail</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-[#edf1f6]">
-                        <tr v-if="loading"><td colspan="6" class="px-5 py-14 text-center text-sm text-[#66758a]">Memuat riwayat pendapatan...</td></tr>
-                        <tr v-else-if="orders.length === 0">
-                            <td colspan="6" class="px-5 py-14 text-center">
-                                <p class="font-semibold text-[#111827]">Belum ada data pendapatan</p>
-                                <p class="mt-1 text-xs text-[#66758a]">Tidak ada pesanan online lunas pada filter yang dipilih.</p>
-                            </td>
-                        </tr>
-                        <tr v-for="order in orders" :key="order.id" class="transition hover:bg-[#fafbfd]">
-                            <td class="px-5 py-4">
-                                <p class="font-semibold text-[#111827]">{{ order.nomor_antrean || `#${order.id}` }}</p>
-                                <p class="mt-1 text-[11px] text-[#66758a]">{{ order.transaksi?.kode_transaksi || 'Transaksi online' }}</p>
-                            </td>
-                            <td class="whitespace-nowrap px-5 py-4 text-xs text-[#66758a]">{{ formatDateTime(order.transaksi?.paid_at) }}</td>
-                            <td class="px-5 py-4 text-xs font-semibold text-[#111827]">{{ order.pembeli?.name || '-' }}</td>
-                            <td class="whitespace-nowrap px-5 py-4 text-right font-bold text-[#111827]">{{ formatCurrency(order.total_harga) }}</td>
-                            <td class="px-5 py-4"><span class="inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ring-inset" :class="settlementClass(order.status_settlement)">{{ settlementLabel(order.status_settlement) }}</span></td>
-                            <td class="px-5 py-4 text-center"><button type="button" class="rounded-lg border border-[#dce4ee] px-3 py-2 text-xs font-semibold text-[#0b3c6f] hover:bg-[#f5f7fa]" @click="openDetails(order)">Lihat</button></td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-            <div class="flex flex-col gap-1 border-t border-[#edf1f6] bg-[#fafbfd] px-4 py-3 text-[11px] text-[#66758a] sm:flex-row sm:justify-between sm:px-5 sm:text-xs">
-                <span>Menampilkan {{ formatNumber(orders.length) }} pesanan.</span>
-                <span>Total nilai pesanan: {{ formatCurrency(totalShown) }}</span>
-            </div>
-        </section>
-
-        <!-- MODAL PENGAJUAN PENCAIRAN -->
-        <div v-if="showWithdrawModal" class="fixed inset-0 z-[70] flex items-end justify-center overflow-y-auto bg-slate-950/50 p-0 sm:items-center sm:p-5" @click.self="closeWithdrawModal">
-            <section class="my-auto w-full max-w-lg overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
-                <header class="flex items-start justify-between gap-3 border-b border-[#edf1f6] px-5 py-4">
-                    <div>
-                        <h3 class="text-lg font-bold text-[#111827]">Ajukan Pencairan Dana</h3>
-                        <p class="mt-1 text-xs text-[#66758a]">Permintaan akan dikirim ke administrator untuk proses transfer dan settlement.</p>
-                    </div>
-                    <button type="button" class="rounded-lg p-2 text-xl text-[#66758a] hover:bg-[#f5f7fa]" @click="closeWithdrawModal">×</button>
-                </header>
-
-                <form class="space-y-4 p-5" @submit.prevent="submitWithdrawal">
-                    <div class="rounded-xl bg-[#f5f7fa] p-4">
-                        <p class="text-xs text-[#66758a]">Estimasi saldo belum dicairkan</p>
-                        <p class="mt-1 text-2xl font-bold text-[#0b3c6f]">{{ formatCurrency(summary.saldo_belum_dicairkan) }}</p>
-                        <p class="mt-1 text-xs text-[#66758a]">{{ formatNumber(summary.jumlah_belum_dicairkan) }} pesanan online lunas</p>
-                    </div>
-
-                    <div class="rounded-xl border border-[#dce4ee] p-3.5 text-xs">
-                        <p class="font-bold text-[#111827]">Rekening Tujuan</p>
-                        <p class="mt-1 text-[#334155]">{{ stan?.bank_name }} · {{ stan?.bank_account_number }}</p>
-                        <p class="mt-0.5 text-[#66758a]">a.n. {{ stan?.bank_account_name }}</p>
-                    </div>
-
-                    <div>
-                        <label class="mb-1.5 block text-xs font-semibold text-[#111827]">Catatan untuk Admin <span class="font-normal text-[#66758a]">(Opsional)</span></label>
-                        <textarea
-                            v-model="withdrawNote"
-                            rows="3"
-                            maxlength="500"
-                            placeholder="Tambahkan keterangan pencairan jika diperlukan..."
-                            class="w-full resize-y rounded-lg border border-[#dce4ee] px-3.5 py-2.5 text-sm outline-none focus:border-[#0b3c6f]"
-                        ></textarea>
-                    </div>
-
-                    <p v-if="withdrawError" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-                        {{ withdrawError }}
-                    </p>
-
-                    <div class="flex flex-col-reverse gap-2 border-t border-[#edf1f6] pt-4 sm:flex-row sm:justify-end">
-                        <button type="button" :disabled="submittingWithdrawal" class="min-h-11 rounded-lg border border-[#dce4ee] px-5 py-2.5 text-sm font-semibold text-[#334155]" @click="closeWithdrawModal">Batal</button>
-                        <button type="submit" :disabled="submittingWithdrawal" class="min-h-11 rounded-lg bg-[#0b3c6f] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#164d80] disabled:opacity-50">
-                            {{ submittingWithdrawal ? 'Mengirim...' : 'Kirim Pengajuan' }}
-                        </button>
-                    </div>
-                </form>
-            </section>
         </div>
 
-        <!-- MODAL DETAIL PESANAN -->
-        <div v-if="showDetailModal && selectedOrder" class="fixed inset-0 z-[70] flex items-end justify-center overflow-y-auto bg-slate-950/50 p-0 sm:items-center sm:p-5" @click.self="closeDetails">
-            <section class="my-auto max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
-                <header class="flex items-start justify-between gap-3 border-b border-[#edf1f6] px-4 py-4 sm:px-6">
+        <div v-else class="space-y-2">
+            <div v-if="withdrawError" class="rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[11px] text-[#b91c1c]">{{ withdrawError }}</div>
+            <article v-for="w in withdrawals" :key="w.id" class="rounded-xl border border-[#dce4ee] bg-white p-3 shadow-sm">
+                <div class="flex items-start justify-between gap-2">
                     <div>
-                        <h3 class="text-lg font-bold text-[#111827]">{{ selectedOrder.nomor_antrean || `Pesanan #${selectedOrder.id}` }}</h3>
-                        <p class="mt-1 text-xs text-[#66758a]">{{ selectedOrder.transaksi?.kode_transaksi || '-' }}</p>
+                        <p class="text-xs font-bold text-[#10233f]">{{ formatCurrency(w.total_nominal) }}</p>
+                        <p class="mt-0.5 text-[11px] text-[#64748b]">{{ w.kode_pengajuan }} • {{ w.bank_name }} · {{ w.bank_account_number }}</p>
+                        <p class="mt-0.5 text-[10px] text-[#94a3b8]">{{ formatDateTime(w.created_at) }}</p>
                     </div>
-                    <button type="button" class="rounded-lg p-2 text-xl text-[#66758a] hover:bg-[#f5f7fa]" @click="closeDetails">×</button>
-                </header>
-                <div class="space-y-4 p-4 sm:p-6">
-                    <div class="grid grid-cols-2 gap-3">
-                        <div class="rounded-lg bg-[#f5f7fa] p-3">
-                            <p class="text-[10px] text-[#66758a]">Pembeli</p>
-                            <p class="mt-1 text-sm font-semibold text-[#111827]">{{ selectedOrder.pembeli?.name || '-' }}</p>
-                        </div>
-                        <div class="rounded-lg bg-[#f5f7fa] p-3">
-                            <p class="text-[10px] text-[#66758a]">Dibayar pada</p>
-                            <p class="mt-1 text-xs font-semibold text-[#111827]">{{ formatDateTime(selectedOrder.transaksi?.paid_at) }}</p>
-                        </div>
-                    </div>
-                    <div class="overflow-hidden rounded-lg border border-[#dce4ee]">
-                        <div class="bg-[#f5f7fa] px-4 py-3 text-xs font-bold text-[#111827]">Rincian item</div>
-                        <div v-for="item in (selectedOrder.menu_pesanans || selectedOrder.menuPesanans || [])" :key="item.id" class="flex items-start justify-between gap-3 border-t border-[#edf1f6] px-4 py-3">
-                            <div>
-                                <p class="text-sm font-semibold text-[#111827]">{{ item.nama_menu }} × {{ item.jumlah }}</p>
-                                <p v-if="item.catatan" class="mt-1 text-xs text-[#66758a]">Catatan: {{ item.catatan }}</p>
-                            </div>
-                            <p class="whitespace-nowrap text-sm font-semibold text-[#111827]">{{ formatCurrency(Number(item.harga) * Number(item.jumlah)) }}</p>
-                        </div>
-                        <div class="flex justify-between border-t border-[#edf1f6] bg-[#fafbfd] px-4 py-4">
-                            <span class="text-sm font-semibold text-[#111827]">Total</span>
-                            <strong class="text-base font-bold text-[#0b3c6f]">{{ formatCurrency(selectedOrder.total_harga) }}</strong>
-                        </div>
-                    </div>
+                    <span class="rounded-full px-2 py-0.5 text-[10px] font-semibold" :class="withdrawalBadge(w.status)">{{ withdrawalLabel(w.status) }}</span>
                 </div>
-                <footer class="border-t border-[#edf1f6] p-4 sm:flex sm:justify-end sm:px-6">
-                    <button type="button" class="min-h-11 w-full rounded-lg border border-[#dce4ee] px-5 py-2.5 text-sm font-semibold text-[#334155] sm:w-auto" @click="closeDetails">Tutup</button>
-                </footer>
-            </section>
+                <p v-if="w.catatan_admin" class="mt-2 rounded-lg bg-[#f8fafc] px-2.5 py-1.5 text-[11px] text-[#475569]">Catatan admin: {{ w.catatan_admin }}</p>
+                <p v-if="w.catatan_tenant" class="mt-1 text-[11px] text-[#64748b]">Catatan: {{ w.catatan_tenant }}</p>
+            </article>
+            <div v-if="!withdrawals.length" class="rounded-xl border border-[#dce4ee] bg-white px-4 py-8 text-center">
+                <p class="text-sm font-semibold text-[#10233f]">Belum ada riwayat penarikan</p>
+                <p class="mt-0.5 text-xs text-[#64748b]">Pengajuan tarik dana ke admin akan tampil di sini.</p>
+            </div>
+        </div>
+    </div>
+
+    <div v-if="showWithdrawModal" class="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/50 sm:items-center sm:p-4">
+        <div class="w-full rounded-t-2xl bg-white p-4 shadow-xl sm:max-w-md sm:rounded-2xl sm:p-5">
+            <div class="flex items-center justify-between border-b border-[#eef2f6] pb-2.5">
+                <h2 class="text-sm font-bold text-[#10233f]">Ajukan Penarikan Saldo</h2>
+                <button type="button" @click="showWithdrawModal = false" class="rounded-md px-2 py-1 text-sm font-bold text-[#64748b]">✕</button>
+            </div>
+            <div class="mt-3 space-y-3 text-xs">
+                <div class="rounded-lg bg-[#edf3fa] px-3 py-2">
+                    <p class="text-[11px] text-[#475569]">Saldo yang diajukan</p>
+                    <p class="text-base font-extrabold text-[#0b3c6f]">{{ formatCurrency(saldoBisaDitarik) }}</p>
+                </div>
+                <div class="rounded-xl border border-[#dce4ee] bg-[#f8fafc] p-3">
+                    <p class="text-[11px] font-semibold text-[#64748b]">Rekening tujuan pencairan</p>
+                    <p class="mt-1 text-sm font-bold text-[#111827]">{{ stan?.bank_name || 'Rekening belum diatur' }}</p>
+                    <p class="mt-0.5 text-xs text-[#475569]">{{ stan?.bank_account_name || '-' }} · {{ stan?.bank_account_number || '-' }}</p>
+                    <p class="mt-2 text-[11px] text-[#64748b]">Perubahan rekening dilakukan melalui Pengaturan Toko.</p>
+                </div>
+                <div>
+                    <label class="mb-1 block font-semibold text-[#334155]">Catatan (opsional)</label>
+                    <textarea v-model="withdrawForm.catatan_tenant" rows="2" maxlength="500" placeholder="Tambahkan catatan untuk admin" class="w-full rounded-lg border border-[#dce4ee] px-3 py-2 text-xs outline-none focus:border-[#0b3c6f]"></textarea>
+                </div>
+                <div class="flex gap-2 pt-1">
+                    <button type="button" @click="showWithdrawModal = false" class="h-9 flex-1 rounded-lg border border-[#dce4ee] font-semibold text-[#475569]">Batal</button>
+                    <button type="button" @click="submitWithdraw" :disabled="submittingWithdraw || !stan?.bank_name || !stan?.bank_account_name || !stan?.bank_account_number || hasPendingWithdrawal" class="h-9 flex-1 rounded-lg bg-[#0b3c6f] font-semibold text-white disabled:opacity-50">{{ submittingWithdraw ? 'Mengirim...' : 'Kirim Pengajuan' }}</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div v-if="selectedOrder" class="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/50 sm:items-center sm:p-4">
+        <div class="max-h-[85vh] w-full overflow-y-auto rounded-t-2xl bg-white p-4 shadow-xl sm:max-w-md sm:rounded-2xl sm:p-5">
+            <div class="flex items-center justify-between border-b border-[#eef2f6] pb-2.5">
+                <h2 class="text-sm font-bold text-[#10233f]">Detail {{ selectedOrder.nomor_antrean || `#${selectedOrder.id}` }}</h2>
+                <button type="button" @click="selectedOrder = null" class="rounded-md px-2 py-1 text-sm font-bold text-[#64748b]">✕</button>
+            </div>
+            <div class="mt-3 space-y-2 text-xs">
+                <div class="flex justify-between"><span class="text-[#64748b]">Pembeli</span><span class="font-semibold">{{ selectedOrder.pembeli?.name || 'Pembeli' }}</span></div>
+                <div class="flex justify-between"><span class="text-[#64748b]">Waktu Bayar</span><span>{{ formatDateTime(selectedOrder.transaksi?.waktu_pembayaran || selectedOrder.created_at) }}</span></div>
+                <div class="flex justify-between"><span class="text-[#64748b]">Total</span><span class="font-bold text-[#0b3c6f]">{{ formatCurrency(selectedOrder.total_harga) }}</span></div>
+            </div>
         </div>
     </div>
 </template>

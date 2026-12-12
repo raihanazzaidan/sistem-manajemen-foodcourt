@@ -1,8 +1,8 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { Head } from '@inertiajs/vue3'
 import TenantLayout from '../../Layouts/TenantLayout.vue'
-import { formatCurrency, formatDateTime, formatNumber, orderStatusClass, orderStatusLabel, tenantRequest } from '../../Utils/tenant'
+import { formatCurrency, formatDateTime, formatNumber, localDate, orderStatusClass, orderStatusLabel, tenantRequest } from '../../Utils/tenant'
 
 defineOptions({ layout: TenantLayout })
 
@@ -22,15 +22,12 @@ const successMessage = ref('')
 const search = ref('')
 const statusFilter = ref('semua')
 const typeFilter = ref('semua')
-const dateFilter = ref('')
+const datePreset = ref('semua')
+const customDate = ref('')
+const showCustomDate = ref(false)
 const showWalkInModal = ref(false)
 const showDetailModal = ref(false)
 const selectedOrder = ref(null)
-const autoRefresh = ref(true)
-const pollingSyncing = ref(false)
-const lastSyncedAt = ref('')
-const POLL_INTERVAL_MS = 15000
-let pollTimer = null
 
 const walkInForm = ref({
     tipe_order: 'take-away',
@@ -38,12 +35,12 @@ const walkInForm = ref({
     items: [{ id_menu: '', jumlah: 1, catatan: '' }],
 })
 
-const statusOptions = [
-    { label: 'Semua pesanan aktif', value: 'semua' },
-    { label: 'Sedang diproses', value: 'sedang diproses' },
-    { label: 'Siap diambil', value: 'siap diambil' },
-    { label: 'Selesai', value: 'selesai' },
-]
+const statusTabs = computed(() => [
+    { label: 'Semua', value: 'semua', count: orders.value.length },
+    { label: 'Diproses', value: 'sedang diproses', count: orders.value.filter(o => o.status === 'sedang diproses').length },
+    { label: 'Siap Ambil', value: 'siap diambil', count: orders.value.filter(o => o.status === 'siap diambil').length },
+    { label: 'Selesai', value: 'selesai', count: orders.value.filter(o => o.status === 'selesai').length },
+])
 
 const filteredOrders = computed(() => {
     const keyword = search.value.trim().toLowerCase()
@@ -51,14 +48,13 @@ const filteredOrders = computed(() => {
         .filter(order => {
             const matchSearch = !keyword || [order.nomor_antrean, order.pembeli?.name, order.transaksi?.kode_transaksi, order.id]
                 .some(value => String(value ?? '').toLowerCase().includes(keyword))
+            const matchStatus = statusFilter.value === 'semua' || order.status === statusFilter.value
             const matchType = typeFilter.value === 'semua' || order.tipe_pesanan === typeFilter.value
-            return matchSearch && matchType
+            return matchSearch && matchStatus && matchType
         })
         .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
 })
 
-const processingCount = computed(() => orders.value.filter(order => order.status === 'sedang diproses').length)
-const readyCount = computed(() => orders.value.filter(order => order.status === 'siap diambil').length)
 const availableMenus = computed(() => menus.value.filter(menu => Number(menu.stok) > 0))
 const walkInTotal = computed(() => walkInForm.value.items.reduce((total, item) => {
     const menu = menus.value.find(record => Number(record.id) === Number(item.id_menu))
@@ -66,80 +62,33 @@ const walkInTotal = computed(() => walkInForm.value.items.reduce((total, item) =
 }, 0))
 const detailItems = computed(() => selectedOrder.value?.menu_pesanans || selectedOrder.value?.menuPesanans || [])
 
-function updateLastSyncedTime() {
-    lastSyncedAt.value = new Date().toLocaleTimeString('id-ID', {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-    })
+function yesterdayDate() {
+    const d = new Date()
+    d.setDate(d.getDate() - 1)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-async function loadOrders({ silent = false } = {}) {
-    if (!props.stan?.id) return
-    if (silent && (loading.value || pollingSyncing.value || updatingId.value !== null || savingWalkIn.value)) return
+async function selectDatePreset(preset) {
+    datePreset.value = preset
+    if (preset === 'semua') customDate.value = ''
+    else if (preset === 'hari_ini') customDate.value = localDate()
+    else if (preset === 'kemarin') customDate.value = yesterdayDate()
+    await loadOrders()
+}
 
-    if (silent) {
-        pollingSyncing.value = true
-    } else {
-        loading.value = true
-        errorMessage.value = ''
-    }
-
+async function loadOrders() {
+    loading.value = true
+    errorMessage.value = ''
     const params = new URLSearchParams()
     if (statusFilter.value !== 'semua') params.set('status', statusFilter.value)
-    if (dateFilter.value) params.set('tanggal', dateFilter.value)
+    if (customDate.value) params.set('tanggal', customDate.value)
     try {
         const payload = await tenantRequest(`/api/penjual/pesanan${params.toString() ? `?${params.toString()}` : ''}`)
-        const fetched = Array.isArray(payload.data?.pesanans) ? payload.data.pesanans : []
-        orders.value = fetched
-        if (selectedOrder.value) {
-            const refreshed = fetched.find(item => Number(item.id) === Number(selectedOrder.value.id))
-            if (refreshed) selectedOrder.value = refreshed
-        }
-        updateLastSyncedTime()
+        orders.value = Array.isArray(payload.data?.pesanans) ? payload.data.pesanans : []
     } catch (error) {
-        if (!silent) {
-            errorMessage.value = error.message || 'Daftar pesanan gagal dimuat.'
-        }
+        errorMessage.value = error.message || 'Daftar pesanan gagal dimuat.'
     } finally {
-        if (silent) {
-            pollingSyncing.value = false
-        } else {
-            loading.value = false
-        }
-    }
-}
-
-function startPolling() {
-    stopPolling()
-    if (!autoRefresh.value || !props.stan?.id) return
-    pollTimer = window.setInterval(() => {
-        if (!document.hidden && autoRefresh.value) {
-            loadOrders({ silent: true })
-        }
-    }, POLL_INTERVAL_MS)
-}
-
-function stopPolling() {
-    if (pollTimer !== null) {
-        window.clearInterval(pollTimer)
-        pollTimer = null
-    }
-}
-
-function toggleAutoRefresh() {
-    autoRefresh.value = !autoRefresh.value
-    if (autoRefresh.value) {
-        loadOrders({ silent: true })
-        startPolling()
-    } else {
-        stopPolling()
-    }
-}
-
-function handleVisibilityChange() {
-    if (!document.hidden && autoRefresh.value && props.stan?.id) {
-        loadOrders({ silent: true })
+        loading.value = false
     }
 }
 
@@ -153,7 +102,8 @@ async function loadMenus() {
     }
 }
 
-async function applyFilters() {
+async function selectStatusTab(value) {
+    statusFilter.value = value
     await loadOrders()
 }
 
@@ -161,7 +111,9 @@ async function resetFilters() {
     search.value = ''
     statusFilter.value = 'semua'
     typeFilter.value = 'semua'
-    dateFilter.value = ''
+    datePreset.value = 'semua'
+    customDate.value = ''
+    showCustomDate.value = false
     await loadOrders()
 }
 
@@ -188,201 +140,291 @@ async function updateOrderStatus(order, newStatus) {
     }
 }
 
-function openWalkIn() {
-    errorMessage.value = ''
+function openWalkInModal() {
     walkInForm.value = { tipe_order: 'take-away', id_meja: '', items: [{ id_menu: '', jumlah: 1, catatan: '' }] }
     showWalkInModal.value = true
-    if (!menus.value.length) loadMenus()
 }
 
-function addWalkInItem() {
-    walkInForm.value.items.push({ id_menu: '', jumlah: 1, catatan: '' })
-}
+function addWalkInItem() { walkInForm.value.items.push({ id_menu: '', jumlah: 1, catatan: '' }) }
+function removeWalkInItem(index) { if (walkInForm.value.items.length > 1) walkInForm.value.items.splice(index, 1) }
 
-function removeWalkInItem(index) {
-    if (walkInForm.value.items.length === 1) {
-        walkInForm.value.items[0] = { id_menu: '', jumlah: 1, catatan: '' }
-        return
-    }
-    walkInForm.value.items.splice(index, 1)
-}
+async function submitWalkIn() {
+    const items = walkInForm.value.items
+        .filter(item => item.id_menu && Number(item.jumlah) > 0)
+        .map(item => ({ id_menu: Number(item.id_menu), jumlah: Number(item.jumlah), catatan: item.catatan.trim() || null }))
 
-function closeWalkIn() {
-    if (savingWalkIn.value) return
-    showWalkInModal.value = false
-}
-
-function validateWalkIn() {
-    if (!props.stan?.id) return 'Akun ini belum terhubung dengan stan.'
-    if (walkInForm.value.tipe_order === 'dine-in' && !walkInForm.value.id_meja) return 'Pilih meja untuk pesanan dine-in.'
-    if (!walkInForm.value.items.length) return 'Tambahkan minimal satu menu.'
-    for (const item of walkInForm.value.items) {
-        if (!item.id_menu) return 'Pilih menu untuk setiap baris pesanan.'
-        if (!Number.isInteger(Number(item.jumlah)) || Number(item.jumlah) < 1) return 'Jumlah menu minimal 1.'
-        const menu = menus.value.find(record => Number(record.id) === Number(item.id_menu))
-        if (!menu) return 'Menu yang dipilih tidak ditemukan.'
-        if (Number(item.jumlah) > Number(menu.stok)) return `Stok ${menu.nama_menu} tidak mencukupi.`
-    }
-    return ''
-}
-
-async function createWalkIn() {
-    errorMessage.value = validateWalkIn()
-    successMessage.value = ''
-    if (errorMessage.value) return
+    if (!items.length) { errorMessage.value = 'Pilih minimal satu menu dengan jumlah minimal 1.'; return }
+    if (walkInForm.value.tipe_order === 'dine-in' && !walkInForm.value.id_meja) { errorMessage.value = 'Pilih nomor meja untuk pesanan dine-in.'; return }
 
     savingWalkIn.value = true
+    errorMessage.value = ''
+    successMessage.value = ''
     try {
-        const body = {
-            tipe_order: walkInForm.value.tipe_order,
-            ...(walkInForm.value.tipe_order === 'dine-in' ? { id_meja: Number(walkInForm.value.id_meja) } : {}),
-            items: walkInForm.value.items.map(item => ({
-                id_menu: Number(item.id_menu),
-                jumlah: Number(item.jumlah),
-                catatan: item.catatan?.trim() || null,
-            })),
-        }
-        const payload = await tenantRequest('/api/penjual/pesanan/walk-in', { method: 'POST', body })
+        const payload = await tenantRequest('/api/penjual/pesanan/walk-in', {
+            method: 'POST',
+            body: {
+                tipe_order: walkInForm.value.tipe_order,
+                id_meja: walkInForm.value.tipe_order === 'dine-in' ? Number(walkInForm.value.id_meja) : null,
+                items,
+            },
+        })
+        if (payload.data) orders.value.unshift(payload.data)
         successMessage.value = payload.message || 'Pesanan Walk-In berhasil dicatat.'
         showWalkInModal.value = false
         await Promise.all([loadOrders(), loadMenus()])
     } catch (error) {
-        errorMessage.value = error.message || 'Pesanan Walk-In gagal dibuat.'
+        errorMessage.value = error.message || 'Pesanan Walk-In gagal dicatat.'
     } finally {
         savingWalkIn.value = false
     }
 }
 
-function openDetails(order) {
-    selectedOrder.value = order
-    showDetailModal.value = true
-}
+function openDetail(order) { selectedOrder.value = order; showDetailModal.value = true }
+function itemList(order) { return order.menu_pesanans || order.menuPesanans || [] }
 
-function closeDetails() {
-    showDetailModal.value = false
-    selectedOrder.value = null
-}
-
-onMounted(async () => {
-    document.addEventListener('visibilitychange', handleVisibilityChange)
-    await Promise.all([loadOrders(), loadMenus()])
-    startPolling()
-})
-
-onBeforeUnmount(() => {
-    stopPolling()
-    document.removeEventListener('visibilitychange', handleVisibilityChange)
+onMounted(() => {
+    loadOrders()
+    loadMenus()
 })
 </script>
 
 <template>
-    <Head title="Pesanan Tenant" />
+    <Head title="Pesanan" />
 
-    <div class="w-full space-y-5 sm:space-y-7">
-        <section class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div><h2 class="text-2xl font-bold tracking-tight text-[#111827] sm:text-3xl">PESANAN MASUK</h2><p class="mt-1 text-sm text-[#111827]">Kelola antrean online dan catat transaksi langsung di stan.</p></div>
-            <button type="button" @click="openWalkIn" :disabled="!stan" class="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0b3c6f] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#164d80] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto">
-                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14" stroke-linecap="round" /></svg>Catat Walk-In
-            </button>
-        </section>
-
-        <div v-if="!stan" class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Akun ini belum terhubung dengan stan. Hubungi administrator untuk mengaktifkan pengelolaan pesanan.</div>
-        <div v-if="errorMessage && !showWalkInModal" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"><p>{{ errorMessage }}</p><button type="button" @click="loadOrders()" class="font-semibold underline">Coba lagi</button></div>
-        <div v-if="successMessage" class="flex items-start justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"><p>{{ successMessage }}</p><button type="button" @click="successMessage = ''" class="font-bold">×</button></div>
-
-        <section class="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
-            <article class="min-w-0 rounded-xl border border-[#dce4ee] bg-white p-3 shadow-sm sm:p-5"><p class="text-xs font-medium text-[#111827] sm:text-sm">Pesanan ditampilkan</p><p class="mt-2 text-2xl font-bold text-[#111827]">{{ formatNumber(orders.length) }}</p><p class="mt-1 text-[10px] text-[#66758a] sm:text-xs">Sesuai filter</p></article>
-            <article class="min-w-0 rounded-xl border border-[#dce4ee] bg-white p-3 shadow-sm sm:p-5"><p class="text-xs font-medium text-[#111827] sm:text-sm">Sedang diproses</p><p class="mt-2 text-2xl font-bold text-[#1d4ed8]">{{ formatNumber(processingCount) }}</p><p class="mt-1 text-[10px] text-[#66758a] sm:text-xs">Perlu disiapkan</p></article>
-            <article class="col-span-2 min-w-0 rounded-xl border border-[#dce4ee] bg-white p-3 shadow-sm sm:col-span-1 sm:p-5"><p class="text-xs font-medium text-[#111827] sm:text-sm">Siap diambil</p><p class="mt-2 text-2xl font-bold text-violet-700">{{ formatNumber(readyCount) }}</p><p class="mt-1 text-[10px] text-[#66758a] sm:text-xs">Menunggu penyerahan</p></article>
-        </section>
-
-        <section class="overflow-hidden rounded-xl border border-[#dce4ee] bg-white shadow-sm">
-            <div class="border-b border-[#edf1f6] p-4 sm:p-6">
-                <div class="mb-4 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                        <h3 class="text-base font-bold text-[#111827] sm:text-lg">Daftar Antrean Pesanan</h3>
-                        <p class="mt-1 text-xs text-[#66758a]">
-                            Pesanan menunggu pembayaran tidak ditampilkan oleh endpoint antrean ini.
-                            <span v-if="lastSyncedAt" class="font-medium text-[#0b3c6f]">· Diperbarui {{ lastSyncedAt }}</span>
-                        </p>
-                    </div>
-                    <button
-                        v-if="stan"
-                        type="button"
-                        class="inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition"
-                        :class="autoRefresh ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-[#dce4ee] bg-[#f5f7fa] text-[#66758a]'"
-                        @click="toggleAutoRefresh"
-                    >
-                        <span
-                            class="h-2 w-2 rounded-full"
-                            :class="autoRefresh ? (pollingSyncing ? 'animate-ping bg-emerald-600' : 'bg-emerald-600') : 'bg-gray-400'"
-                        ></span>
-                        {{ autoRefresh ? 'Auto-refresh aktif (15 dtk)' : 'Auto-refresh dijeda' }}
-                    </button>
-                </div>
-                <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-3 xl:grid-cols-4">
-                    <input v-model="search" type="search" placeholder="Cari antrean / pembeli..." class="col-span-2 min-w-0 rounded-lg border border-[#dce4ee] px-3 py-2.5 text-sm outline-none focus:border-[#0b3c6f] sm:col-span-1">
-                    <select v-model="statusFilter" @change="applyFilters" class="min-w-0 rounded-lg border border-[#dce4ee] px-3 py-2.5 text-xs text-[#111827] outline-none focus:border-[#0b3c6f] sm:text-sm"><option v-for="option in statusOptions" :key="option.value" :value="option.value">{{ option.label }}</option></select>
-                    <select v-model="typeFilter" class="min-w-0 rounded-lg border border-[#dce4ee] px-3 py-2.5 text-xs text-[#111827] outline-none focus:border-[#0b3c6f] sm:text-sm"><option value="semua">Semua jenis</option><option value="online">Online / QRIS</option><option value="walk-in">Walk-In</option></select>
-                    <input v-model="dateFilter" type="date" @change="applyFilters" class="col-span-2 min-w-0 rounded-lg border border-[#dce4ee] px-3 py-2.5 text-xs text-[#111827] outline-none focus:border-[#0b3c6f] sm:col-span-1 sm:text-sm">
-                </div>
-                <div class="mt-3 flex gap-2">
-                    <button type="button" @click="resetFilters" class="min-h-10 flex-1 rounded-lg border border-[#dce4ee] px-3 py-2 text-xs font-semibold text-[#334155] hover:bg-[#f5f7fa]">Reset filter</button>
-                    <button type="button" @click="loadOrders()" :disabled="loading" class="min-h-10 flex-1 rounded-lg bg-[#0b3c6f] px-3 py-2 text-xs font-semibold text-white hover:bg-[#164d80] disabled:opacity-50">{{ loading ? 'Memuat...' : 'Muat ulang' }}</button>
-                </div>
+    <div class="space-y-4 sm:space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="min-w-0">
+                <h2 class="text-xl font-bold tracking-tight text-[#111827] sm:text-2xl">Pesanan</h2>
+                <p class="mt-1 text-xs text-[#64748b] sm:text-sm">Kelola antrean pesanan online dan catat pesanan Walk-In.</p>
             </div>
-
-            <!-- Tampilan kartu untuk HP -->
-            <div class="divide-y divide-[#edf1f6] md:hidden">
-                <div v-if="loading" class="px-4 py-10 text-center text-sm text-[#66758a]">Memuat daftar pesanan...</div>
-                <div v-else-if="filteredOrders.length === 0" class="px-4 py-12 text-center"><p class="text-sm font-semibold text-[#111827]">Belum ada pesanan</p><p class="mt-1 text-xs text-[#66758a]">Ubah filter atau tunggu pesanan baru masuk.</p></div>
-                <article v-for="order in filteredOrders" :key="order.id" class="space-y-3 p-4">
-                    <div class="flex items-start justify-between gap-3">
-                        <div class="min-w-0"><p class="text-sm font-bold text-[#111827]">{{ order.nomor_antrean || `#${order.id}` }}</p><p class="mt-1 truncate text-xs text-[#66758a]">{{ order.pembeli?.name || (order.tipe_pesanan === 'walk-in' ? 'Pelanggan Walk-In' : 'Pembeli') }}</p></div>
-                        <span class="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ring-inset" :class="orderStatusClass(order.status)">{{ orderStatusLabel(order.status) }}</span>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-2 text-[11px] text-[#66758a]"><span class="rounded-full bg-[#edf3fa] px-2.5 py-1 font-semibold text-[#0b3c6f]">{{ order.tipe_pesanan === 'walk-in' ? 'Walk-In' : 'Online / QRIS' }}</span><span>{{ order.tipe_order === 'dine-in' ? `Dine-In · Meja ${order.meja?.nomor || '-'}` : 'Takeaway' }}</span><span>· {{ formatDateTime(order.created_at) }}</span></div>
-                    <p class="line-clamp-2 text-xs leading-5 text-[#475569]">{{ (order.menu_pesanans || order.menuPesanans || []).map(item => `${item.nama_menu} ×${item.jumlah}`).join(', ') || 'Detail menu belum tersedia' }}</p>
-                    <div class="flex items-center justify-between gap-3 border-t border-[#edf1f6] pt-3"><div><p class="text-[10px] text-[#66758a]">Total pesanan</p><p class="mt-0.5 text-sm font-bold text-[#111827]">{{ formatCurrency(order.total_harga) }}</p></div><div class="flex gap-2"><button type="button" @click="openDetails(order)" class="min-h-9 rounded-lg border border-[#dce4ee] px-3 text-xs font-semibold text-[#0b3c6f]">Detail</button><button v-if="order.status === 'sedang diproses'" type="button" @click="updateOrderStatus(order, 'siap diambil')" :disabled="updatingId === order.id" class="min-h-9 rounded-lg bg-[#0b3c6f] px-3 text-xs font-semibold text-white disabled:opacity-50">{{ updatingId === order.id ? '...' : 'Siap diambil' }}</button><button v-else-if="order.status === 'siap diambil'" type="button" @click="updateOrderStatus(order, 'selesai')" :disabled="updatingId === order.id" class="min-h-9 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white disabled:opacity-50">{{ updatingId === order.id ? '...' : 'Selesaikan' }}</button></div></div>
-                </article>
+            <div class="flex shrink-0 items-center gap-2">
+                <button
+                    type="button"
+                    @click="loadOrders"
+                    :disabled="!stan || loading"
+                    class="inline-flex h-9 items-center rounded-lg border border-[#dce4ee] bg-white px-3.5 text-xs font-semibold text-[#1e3a5f] hover:bg-[#f8fafc] disabled:opacity-50 sm:h-10 sm:text-sm"
+                >
+                    {{ loading ? 'Memuat...' : 'Muat ulang' }}
+                </button>
+                <button
+                    type="button"
+                    @click="openWalkInModal"
+                    :disabled="!stan"
+                    class="inline-flex h-9 items-center rounded-lg bg-[#0b3c6f] px-4 text-xs font-semibold text-white hover:bg-[#164d80] disabled:opacity-50 sm:h-10 sm:text-sm"
+                >
+                    + Walk-In
+                </button>
             </div>
-
-            <!-- Tabel desktop mengikuti pola tabel Admin -->
-            <div class="hidden overflow-x-auto md:block">
-                <table class="w-full min-w-[900px] text-left text-sm">
-                    <thead class="bg-[#f5f7fa] text-[11px] uppercase tracking-wide text-[#111827]"><tr><th class="px-5 py-4">Antrean</th><th class="px-5 py-4">Pelanggan</th><th class="px-5 py-4">Jenis</th><th class="px-5 py-4">Pesanan</th><th class="px-5 py-4 text-right">Total</th><th class="px-5 py-4">Status</th><th class="px-5 py-4 text-center">Aksi</th></tr></thead>
-                    <tbody class="divide-y divide-[#edf1f6]"><tr v-if="loading"><td colspan="7" class="px-5 py-14 text-center text-sm text-[#66758a]">Memuat daftar pesanan...</td></tr><tr v-else-if="filteredOrders.length === 0"><td colspan="7" class="px-5 py-14 text-center"><p class="font-semibold text-[#111827]">Belum ada pesanan sesuai filter</p><p class="mt-1 text-xs text-[#66758a]">Pesanan baru akan muncul setelah pembayaran atau pencatatan Walk-In.</p></td></tr>
-                        <tr v-for="order in filteredOrders" :key="order.id" class="transition hover:bg-[#fafbfd]"><td class="px-5 py-4"><p class="font-bold text-[#111827]">{{ order.nomor_antrean || `#${order.id}` }}</p><p class="mt-1 text-[11px] text-[#66758a]">{{ formatDateTime(order.created_at) }}</p></td><td class="px-5 py-4"><p class="font-semibold text-[#111827]">{{ order.pembeli?.name || (order.tipe_pesanan === 'walk-in' ? 'Pelanggan Walk-In' : 'Pembeli') }}</p><p class="mt-1 text-[11px] text-[#66758a]">{{ order.lokasi_pengantaran || (order.tipe_order === 'dine-in' ? `Meja ${order.meja?.nomor || '-'}` : 'Takeaway') }}</p></td><td class="px-5 py-4"><span class="rounded-full px-2.5 py-1 text-[10px] font-semibold" :class="order.tipe_pesanan === 'walk-in' ? 'bg-amber-50 text-amber-700' : 'bg-blue-50 text-blue-700'">{{ order.tipe_pesanan === 'walk-in' ? 'Walk-In' : 'Online / QRIS' }}</span></td><td class="max-w-[220px] px-5 py-4"><p class="truncate text-xs text-[#475569]">{{ (order.menu_pesanans || order.menuPesanans || []).map(item => `${item.nama_menu} ×${item.jumlah}`).join(', ') || 'Detail menu' }}</p><button type="button" @click="openDetails(order)" class="mt-1 text-[11px] font-semibold text-[#0b3c6f] hover:underline">Lihat detail</button></td><td class="whitespace-nowrap px-5 py-4 text-right font-bold text-[#111827]">{{ formatCurrency(order.total_harga) }}</td><td class="px-5 py-4"><span class="inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ring-inset" :class="orderStatusClass(order.status)">{{ orderStatusLabel(order.status) }}</span></td><td class="px-5 py-4 text-center"><button v-if="order.status === 'sedang diproses'" type="button" @click="updateOrderStatus(order, 'siap diambil')" :disabled="updatingId === order.id" class="whitespace-nowrap rounded-lg bg-[#0b3c6f] px-3 py-2 text-[11px] font-semibold text-white disabled:opacity-50">{{ updatingId === order.id ? 'Memproses...' : 'Siap diambil' }}</button><button v-else-if="order.status === 'siap diambil'" type="button" @click="updateOrderStatus(order, 'selesai')" :disabled="updatingId === order.id" class="whitespace-nowrap rounded-lg bg-emerald-600 px-3 py-2 text-[11px] font-semibold text-white disabled:opacity-50">{{ updatingId === order.id ? 'Memproses...' : 'Selesaikan' }}</button><span v-else class="text-[11px] text-[#66758a]">Tidak ada aksi</span></td></tr>
-                    </tbody>
-                </table>
-            </div>
-            <div class="border-t border-[#edf1f6] bg-[#fafbfd] px-4 py-3 text-xs text-[#66758a] sm:px-5">Menampilkan {{ filteredOrders.length }} pesanan berdasarkan filter aktif.</div>
-        </section>
-
-        <!-- Modal Walk-In: menjadi bottom sheet di HP -->
-        <div v-if="showWalkInModal" class="fixed inset-0 z-[70] flex items-end justify-center overflow-y-auto bg-slate-950/50 p-0 sm:items-center sm:p-5" @click.self="closeWalkIn">
-            <section class="my-auto max-h-[94dvh] w-full max-w-3xl overflow-y-auto rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
-                <header class="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-[#edf1f6] bg-white px-4 py-4 sm:px-6"><div><h3 class="text-lg font-bold text-[#111827]">Catat Pesanan Walk-In</h3><p class="mt-1 text-xs text-[#66758a]">Pembayaran dicatat langsung di stan.</p></div><button type="button" @click="closeWalkIn" class="rounded-lg p-2 text-xl leading-none text-[#66758a] hover:bg-[#f5f7fa]">×</button></header>
-                <form class="space-y-5 p-4 sm:p-6" @submit.prevent="createWalkIn">
-                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2"><div><label class="mb-1.5 block text-xs font-semibold text-[#111827]">Tipe order</label><select v-model="walkInForm.tipe_order" class="w-full rounded-lg border border-[#dce4ee] px-3 py-3 text-sm"><option value="take-away">Takeaway</option><option value="dine-in">Dine-In</option></select></div><div v-if="walkInForm.tipe_order === 'dine-in'"><label class="mb-1.5 block text-xs font-semibold text-[#111827]">Meja</label><select v-model="walkInForm.id_meja" class="w-full rounded-lg border border-[#dce4ee] px-3 py-3 text-sm"><option value="">Pilih meja aktif</option><option v-for="meja in mejas" :key="meja.id" :value="String(meja.id)">{{ meja.nomor }}{{ meja.keterangan ? ` · ${meja.keterangan}` : '' }}</option></select></div></div>
-                    <div class="space-y-3"><div class="flex items-center justify-between gap-2"><h4 class="text-sm font-bold text-[#111827]">Item pesanan</h4><button type="button" @click="addWalkInItem" class="text-xs font-semibold text-[#0b3c6f]">+ Tambah item</button></div>
-                        <div v-for="(item, index) in walkInForm.items" :key="index" class="grid grid-cols-2 gap-3 rounded-lg border border-[#dce4ee] p-3 sm:grid-cols-[minmax(0,1.6fr)_100px_minmax(0,1fr)_36px] sm:items-end"><div class="col-span-2 sm:col-span-1"><label class="mb-1 block text-[11px] font-semibold text-[#475569]">Menu</label><select v-model="item.id_menu" class="w-full rounded-lg border border-[#dce4ee] px-3 py-2.5 text-sm"><option value="">Pilih menu</option><option v-for="menu in availableMenus" :key="menu.id" :value="String(menu.id)">{{ menu.nama_menu }} · {{ formatCurrency(menu.harga) }} · stok {{ menu.stok }}</option></select></div><div><label class="mb-1 block text-[11px] font-semibold text-[#475569]">Jumlah</label><input v-model.number="item.jumlah" type="number" min="1" class="w-full rounded-lg border border-[#dce4ee] px-3 py-2.5 text-sm"></div><div><label class="mb-1 block text-[11px] font-semibold text-[#475569]">Catatan</label><input v-model="item.catatan" type="text" maxlength="500" placeholder="Opsional" class="w-full rounded-lg border border-[#dce4ee] px-3 py-2.5 text-sm"></div><button type="button" @click="removeWalkInItem(index)" class="col-span-2 min-h-9 rounded-lg border border-rose-200 text-sm font-semibold text-rose-600 hover:bg-rose-50 sm:col-span-1" aria-label="Hapus item">Hapus item</button></div>
-                        <p v-if="availableMenus.length === 0" class="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Belum ada menu dengan stok tersedia.</p>
-                    </div>
-                    <div class="rounded-lg bg-[#f5f7fa] p-4"><p class="text-xs text-[#66758a]">Estimasi total</p><p class="mt-1 text-xl font-bold text-[#111827]">{{ formatCurrency(walkInTotal) }}</p></div>
-                    <p v-if="errorMessage && showWalkInModal" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-700">{{ errorMessage }}</p>
-                    <div class="sticky bottom-0 -mx-4 flex flex-col-reverse gap-2 border-t border-[#edf1f6] bg-white p-4 sm:static sm:mx-0 sm:flex-row sm:justify-end sm:border-0 sm:bg-transparent sm:p-0"><button type="button" @click="closeWalkIn" class="min-h-11 rounded-lg border border-[#dce4ee] px-5 py-3 text-sm font-semibold text-[#334155]">Batal</button><button type="submit" :disabled="savingWalkIn || availableMenus.length === 0" class="min-h-11 rounded-lg bg-[#0b3c6f] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{{ savingWalkIn ? 'Menyimpan...' : 'Simpan pesanan' }}</button></div>
-                </form>
-            </section>
         </div>
 
-        <div v-if="showDetailModal && selectedOrder" class="fixed inset-0 z-[70] flex items-end justify-center overflow-y-auto bg-slate-950/50 p-0 sm:items-center sm:p-5" @click.self="closeDetails">
-            <section class="my-auto max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
-                <header class="flex items-start justify-between gap-3 border-b border-[#edf1f6] px-4 py-4 sm:px-6"><div><h3 class="text-lg font-bold text-[#111827]">{{ selectedOrder.nomor_antrean || `Pesanan #${selectedOrder.id}` }}</h3><p class="mt-1 text-xs text-[#66758a]">{{ formatDateTime(selectedOrder.created_at) }}</p></div><button type="button" @click="closeDetails" class="rounded-lg p-2 text-xl text-[#66758a] hover:bg-[#f5f7fa]">×</button></header>
-                <div class="space-y-4 p-4 sm:p-6"><div class="grid grid-cols-2 gap-3"><div class="rounded-lg bg-[#f5f7fa] p-3"><p class="text-[10px] text-[#66758a]">Pelanggan</p><p class="mt-1 text-sm font-semibold text-[#111827]">{{ selectedOrder.pembeli?.name || 'Pelanggan Walk-In' }}</p></div><div class="rounded-lg bg-[#f5f7fa] p-3"><p class="text-[10px] text-[#66758a]">Lokasi</p><p class="mt-1 text-sm font-semibold text-[#111827]">{{ selectedOrder.lokasi_pengantaran || (selectedOrder.tipe_order === 'dine-in' ? `Meja ${selectedOrder.meja?.nomor || '-'}` : 'Takeaway') }}</p></div></div>
-                    <div class="overflow-hidden rounded-lg border border-[#dce4ee]"><div class="bg-[#f5f7fa] px-4 py-3 text-xs font-bold text-[#111827]">Item pesanan</div><div v-for="item in detailItems" :key="item.id" class="flex items-start justify-between gap-3 border-t border-[#edf1f6] px-4 py-3"><div><p class="text-sm font-semibold text-[#111827]">{{ item.nama_menu }} × {{ item.jumlah }}</p><p v-if="item.catatan" class="mt-1 text-xs text-[#66758a]">Catatan: {{ item.catatan }}</p></div><p class="whitespace-nowrap text-sm font-semibold text-[#111827]">{{ formatCurrency(Number(item.harga) * Number(item.jumlah)) }}</p></div><div class="flex justify-between border-t border-[#edf1f6] bg-[#fafbfd] px-4 py-4"><span class="text-sm font-semibold text-[#111827]">Total</span><strong class="text-base font-bold text-[#0b3c6f]">{{ formatCurrency(selectedOrder.total_harga) }}</strong></div></div>
-                </div><footer class="border-t border-[#edf1f6] p-4 sm:flex sm:justify-end sm:px-6"><button type="button" @click="closeDetails" class="min-h-11 w-full rounded-lg border border-[#dce4ee] px-5 py-2.5 text-sm font-semibold text-[#334155] sm:w-auto">Tutup</button></footer>
-            </section>
+        <div v-if="!stan" class="rounded-xl border border-[#fde68a] bg-[#fffbeb] px-4 py-3 text-xs text-[#b45309] sm:text-sm">
+            Akun ini belum terhubung dengan stan. Hubungi administrator untuk mengaktifkan pesanan.
+        </div>
+
+        <div v-if="errorMessage" class="rounded-xl border border-[#fecaca] bg-[#fef2f2] px-4 py-3 text-xs font-medium text-[#b91c1c] sm:text-sm">{{ errorMessage }}</div>
+        <div v-if="successMessage" class="rounded-xl border border-[#bbf7d0] bg-[#f0fdf4] px-4 py-3 text-xs font-medium text-[#15803d] sm:text-sm">{{ successMessage }}</div>
+
+        <div class="flex flex-nowrap gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <button
+                v-for="tab in statusTabs"
+                :key="tab.value"
+                type="button"
+                @click="selectStatusTab(tab.value)"
+                class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition sm:h-9 sm:text-sm"
+                :class="statusFilter === tab.value ? 'bg-[#0b3c6f] text-white' : 'border border-[#dce4ee] bg-white text-[#475569]'"
+            >
+                <span>{{ tab.label }}</span>
+                <span class="rounded-full px-1.5 py-0.5 text-[11px]" :class="statusFilter === tab.value ? 'bg-white/20 text-white' : 'bg-[#f1f5f9] text-[#64748b]'">{{ tab.count }}</span>
+            </button>
+        </div>
+
+        <!-- tiap grup di 1 baris horizontal rapi -->
+        <div class="space-y-2.5 rounded-xl border border-[#dce4ee] bg-white p-3.5 shadow-sm sm:p-4">
+            <div class="grid grid-cols-1 gap-2.5 lg:grid-cols-[minmax(0,1fr)_auto]">
+                <input
+                    v-model="search"
+                    type="text"
+                    placeholder="Cari antrean, nama pembeli, atau kode transaksi..."
+                    class="h-9 w-full rounded-lg border border-[#dce4ee] bg-[#f8fafc] px-3 text-xs text-[#111827] outline-none focus:border-[#0b3c6f] focus:bg-white sm:h-10 sm:text-sm"
+                >
+                <div class="flex flex-nowrap items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    <button
+                        v-for="t in [{ l: 'Semua Tipe', v: 'semua' }, { l: 'Online', v: 'online' }, { l: 'Walk-In', v: 'walk-in' }]"
+                        :key="t.v"
+                        type="button"
+                        @click="typeFilter = t.v"
+                        class="h-8 shrink-0 rounded-full px-3 text-xs font-semibold transition"
+                        :class="typeFilter === t.v ? 'bg-[#edf3fa] text-[#0b3c6f] ring-1 ring-[#0b3c6f]' : 'border border-[#dce4ee] bg-white text-[#475569]'"
+                    >
+                        {{ t.l }}
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex flex-nowrap items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <button
+                    v-for="d in [{ l: 'Semua Tanggal', v: 'semua' }, { l: 'Hari Ini', v: 'hari_ini' }, { l: 'Kemarin', v: 'kemarin' }]"
+                    :key="d.v"
+                    type="button"
+                    @click="selectDatePreset(d.v)"
+                    class="h-8 shrink-0 rounded-full px-3 text-xs font-semibold transition"
+                    :class="datePreset === d.v ? 'bg-[#0b3c6f] text-white' : 'border border-[#dce4ee] bg-[#f8fafc] text-[#475569]'"
+                >
+                    {{ d.l }}
+                </button>
+                <button
+                    type="button"
+                    @click="showCustomDate = !showCustomDate"
+                    class="h-8 shrink-0 rounded-full border border-[#dce4ee] bg-white px-3 text-xs font-semibold text-[#475569]"
+                >
+                    {{ showCustomDate ? 'Tutup Tgl' : 'Pilih Tgl' }}
+                </button>
+            </div>
+
+            <div v-if="showCustomDate" class="flex items-center gap-2 pt-0.5">
+                <input
+                    v-model="customDate"
+                    type="date"
+                    @change="datePreset = 'custom'; loadOrders()"
+                    class="h-9 flex-1 rounded-lg border border-[#dce4ee] bg-[#f8fafc] px-3 text-xs text-[#111827] outline-none focus:border-[#0b3c6f] sm:text-sm"
+                >
+                <button type="button" @click="resetFilters" class="h-9 rounded-lg border border-[#dce4ee] px-3 text-xs font-semibold text-[#0b3c6f]">Reset</button>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <article v-for="order in filteredOrders" :key="order.id" class="rounded-xl border border-[#dce4ee] bg-white p-4 shadow-sm">
+                <div class="flex items-start justify-between gap-2 border-b border-[#eef2f6] pb-3">
+                    <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="text-sm font-bold text-[#111827] sm:text-base">{{ order.nomor_antrean || `#${order.id}` }}</span>
+                            <span class="rounded-full bg-[#f1f5f9] px-2.5 py-0.5 text-[11px] font-semibold text-[#334155]">{{ order.tipe_pesanan === 'walk-in' ? 'Walk-In' : 'Online' }}</span>
+                            <span class="rounded-full px-2.5 py-0.5 text-[11px] font-semibold" :class="orderStatusClass(order.status)">{{ orderStatusLabel(order.status) }}</span>
+                        </div>
+                        <p class="mt-1 truncate text-xs text-[#64748b]">{{ order.pembeli?.name || (order.tipe_pesanan === 'walk-in' ? 'Pelanggan Walk-In' : 'Pembeli') }} • {{ formatDateTime(order.created_at) }}</p>
+                    </div>
+                    <p class="shrink-0 text-sm font-bold text-[#0b3c6f] sm:text-base">{{ formatCurrency(order.total_harga) }}</p>
+                </div>
+
+                <div class="mt-3 space-y-1.5 text-xs sm:text-sm">
+                    <div v-for="item in itemList(order).slice(0, 3)" :key="item.id" class="flex justify-between gap-2">
+                        <span class="truncate text-[#1e293b]"><strong class="text-[#0b3c6f]">{{ item.jumlah }}x</strong> {{ item.menu?.nama_menu || 'Menu' }}</span>
+                        <span class="shrink-0 text-[#64748b]">{{ formatCurrency(item.subtotal) }}</span>
+                    </div>
+                    <p v-if="itemList(order).length > 3" class="text-xs font-medium text-[#0b3c6f]">+{{ itemList(order).length - 3 }} item lainnya</p>
+                </div>
+
+                <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#eef2f6] pt-3">
+                    <button type="button" @click="openDetail(order)" class="h-8 rounded-lg border border-[#dce4ee] px-3 text-xs font-semibold text-[#1e3a5f] hover:bg-[#f8fafc]">Detail</button>
+                    <div class="flex items-center gap-2">
+                        <button
+                            v-if="order.status === 'sedang diproses'"
+                            type="button"
+                            @click="updateOrderStatus(order, 'siap diambil')"
+                            :disabled="updatingId === order.id"
+                            class="h-8 rounded-lg bg-[#0b3c6f] px-3.5 text-xs font-semibold text-white hover:bg-[#164d80] disabled:opacity-50"
+                        >
+                            Siap Diambil
+                        </button>
+                        <button
+                            v-if="order.status === 'siap diambil'"
+                            type="button"
+                            @click="updateOrderStatus(order, 'selesai')"
+                            :disabled="updatingId === order.id"
+                            class="h-8 rounded-lg bg-[#15803d] px-3.5 text-xs font-semibold text-white hover:bg-[#166534] disabled:opacity-50"
+                        >
+                            Selesaikan
+                        </button>
+                    </div>
+                </div>
+            </article>
+        </div>
+
+        <div v-if="!filteredOrders.length" class="rounded-xl border border-[#dce4ee] bg-white px-4 py-10 text-center shadow-sm">
+            <p class="text-sm font-semibold text-[#111827] sm:text-base">Tidak ada pesanan ditemukan</p>
+            <p class="mt-1 text-xs text-[#64748b] sm:text-sm">Coba ubah filter atau catat pesanan Walk-In baru.</p>
+        </div>
+    </div>
+
+    <div v-if="showWalkInModal" class="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/50 sm:items-center sm:p-4">
+        <div class="max-h-[90vh] w-full overflow-y-auto rounded-t-2xl bg-white p-4 shadow-xl sm:max-w-lg sm:rounded-2xl sm:p-6">
+            <div class="flex items-center justify-between border-b border-[#eef2f6] pb-3">
+                <h2 class="text-base font-bold text-[#111827]">Catat Pesanan Walk-In</h2>
+                <button type="button" @click="showWalkInModal = false" class="rounded-md px-2 py-1 text-sm font-bold text-[#64748b] hover:bg-[#f1f5f9]">✕</button>
+            </div>
+
+            <div class="mt-4 space-y-3.5 text-xs sm:text-sm">
+                <div>
+                    <label class="mb-1.5 block font-semibold text-[#334155]">Tipe Pesanan</label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" @click="walkInForm.tipe_order = 'take-away'" class="h-9 rounded-lg border font-semibold" :class="walkInForm.tipe_order === 'take-away' ? 'border-[#0b3c6f] bg-[#edf3fa] text-[#0b3c6f]' : 'border-[#dce4ee] text-[#475569]'">Take-Away</button>
+                        <button type="button" @click="walkInForm.tipe_order = 'dine-in'" class="h-9 rounded-lg border font-semibold" :class="walkInForm.tipe_order === 'dine-in' ? 'border-[#0b3c6f] bg-[#edf3fa] text-[#0b3c6f]' : 'border-[#dce4ee] text-[#475569]'">Dine-In</button>
+                    </div>
+                </div>
+
+                <div v-if="walkInForm.tipe_order === 'dine-in'">
+                    <label class="mb-1.5 block font-semibold text-[#334155]">Pilih Meja</label>
+                    <select v-model="walkInForm.id_meja" class="h-10 w-full rounded-lg border border-[#dce4ee] px-3 outline-none focus:border-[#0b3c6f]">
+                        <option value="">Pilih nomor meja...</option>
+                        <option v-for="meja in mejas" :key="meja.id" :value="meja.id">Meja {{ meja.nomor_meja }}</option>
+                    </select>
+                </div>
+
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between">
+                        <label class="font-semibold text-[#334155]">Daftar Menu</label>
+                        <button type="button" @click="addWalkInItem" class="text-xs font-semibold text-[#0b3c6f]">+ Tambah item</button>
+                    </div>
+                    <div v-for="(item, idx) in walkInForm.items" :key="idx" class="space-y-2 rounded-lg border border-[#dce4ee] bg-[#f8fafc] p-3">
+                        <div class="flex gap-2">
+                            <select v-model="item.id_menu" class="h-9 flex-1 rounded-md border border-[#dce4ee] bg-white px-2.5 text-xs sm:text-sm">
+                                <option value="">Pilih menu...</option>
+                                <option v-for="m in availableMenus" :key="m.id" :value="m.id">{{ m.nama_menu }} ({{ formatCurrency(m.harga) }})</option>
+                            </select>
+                            <input v-model.number="item.jumlah" type="number" min="1" class="h-9 w-16 rounded-md border border-[#dce4ee] bg-white px-2 text-center text-xs sm:text-sm">
+                            <button v-if="walkInForm.items.length > 1" type="button" @click="removeWalkInItem(idx)" class="px-1.5 text-xs font-bold text-[#b91c1c]">✕</button>
+                        </div>
+                        <input v-model="item.catatan" type="text" placeholder="Catatan (opsional)" class="h-8 w-full rounded-md border border-[#dce4ee] bg-white px-2.5 text-xs">
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between rounded-lg bg-[#edf3fa] px-3.5 py-2.5">
+                    <span class="font-semibold text-[#1e3a5f]">Total Tunai</span>
+                    <span class="text-base font-bold text-[#0b3c6f]">{{ formatCurrency(walkInTotal) }}</span>
+                </div>
+
+                <div class="flex gap-2 pt-1">
+                    <button type="button" @click="showWalkInModal = false" class="h-10 flex-1 rounded-lg border border-[#dce4ee] font-semibold text-[#475569]">Batal</button>
+                    <button type="button" @click="submitWalkIn" :disabled="savingWalkIn" class="h-10 flex-1 rounded-lg bg-[#0b3c6f] font-semibold text-white disabled:opacity-50">{{ savingWalkIn ? 'Menyimpan...' : 'Simpan Pesanan' }}</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div v-if="showDetailModal && selectedOrder" class="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/50 sm:items-center sm:p-4">
+        <div class="max-h-[85vh] w-full overflow-y-auto rounded-t-2xl bg-white p-4 shadow-xl sm:max-w-md sm:rounded-2xl sm:p-6">
+            <div class="flex items-center justify-between border-b border-[#eef2f6] pb-3">
+                <div>
+                    <h2 class="text-base font-bold text-[#111827]">Detail {{ selectedOrder.nomor_antrean || `#${selectedOrder.id}` }}</h2>
+                    <p class="text-xs text-[#64748b]">{{ formatDateTime(selectedOrder.created_at) }}</p>
+                </div>
+                <button type="button" @click="showDetailModal = false" class="rounded-md px-2 py-1 text-sm font-bold text-[#64748b]">✕</button>
+            </div>
+            <div class="mt-4 space-y-2.5 text-xs sm:text-sm">
+                <div class="flex justify-between"><span class="text-[#64748b]">Pembeli</span><span class="font-semibold text-[#111827]">{{ selectedOrder.pembeli?.name || 'Walk-In' }}</span></div>
+                <div class="flex justify-between"><span class="text-[#64748b]">Tipe</span><span class="font-semibold text-[#111827]">{{ selectedOrder.tipe_pesanan === 'walk-in' ? 'Walk-In' : 'Online' }}</span></div>
+                <div class="border-t border-[#eef2f6] pt-2.5">
+                    <p class="mb-2 font-semibold text-[#334155]">Rincian Item</p>
+                    <div v-for="item in detailItems" :key="item.id" class="flex justify-between py-1">
+                        <span>{{ formatNumber(item.jumlah) }}x {{ item.menu?.nama_menu || 'Menu' }}</span>
+                        <span class="font-semibold">{{ formatCurrency(item.subtotal) }}</span>
+                    </div>
+                </div>
+                <div class="flex justify-between border-t border-[#eef2f6] pt-2.5 text-base font-bold text-[#0b3c6f]">
+                    <span>Total</span>
+                    <span>{{ formatCurrency(selectedOrder.total_harga) }}</span>
+                </div>
+            </div>
         </div>
     </div>
 </template>
