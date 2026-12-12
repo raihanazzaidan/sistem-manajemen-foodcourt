@@ -29,7 +29,7 @@ class GoogleAuthTest extends TestCase
 
         $response = $this->get(route('google.callback'));
 
-        $response->assertRedirect(route('customer.home'));
+        $response->assertRedirect(route('mahasiswa.home'));
         $this->assertAuthenticated();
 
         $user = User::where('email', 'budi.25051204177@mhs.unesa.ac.id')->first();

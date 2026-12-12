@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Controllers\Pembeli;
+namespace App\Http\Controllers\Mahasiswa;
 
 use App\Http\Controllers\Controller;
 use App\Models\ItemKeranjang;
@@ -31,7 +31,7 @@ class CheckoutController extends Controller
     public function index(Request $request): JsonResponse
     {
         $transaksis = Transaksi::query()
-            ->with(['pesanans.stan', 'pesanans.meja', 'pesanans.menuPesanans'])
+            ->with(['pesanans.stan', 'pesanans.meja', 'pesanans.menuPesanans.menu', 'refunds'])
             ->where('id_pembeli', $request->user()->id)
             ->latest()
             ->get();
@@ -259,13 +259,44 @@ class CheckoutController extends Controller
         $transaksi = $this->findAuthorizedTransaksi($request, $kodeTransaksi);
 
         if ($transaksi->status_pembayaran === 'pending') {
+            $syncError = null;
             try {
                 $midtransStatus = $this->midtransQrisService->fetchTransactionStatus($transaksi->kode_transaksi);
                 $transaksi = $this->midtransQrisService->syncTransactionStatus($transaksi, $midtransStatus);
             } catch (RuntimeException $e) {
+                $syncError = $e;
+            }
+
+            $paymentSettings = PengaturanPembayaran::current();
+            if (
+                $transaksi->status_pembayaran === 'pending'
+                && $paymentSettings->auto_cancel_expired
+                && $transaksi->expires_at !== null
+                && $transaksi->expires_at->isPast()
+            ) {
+                $transaksi = DB::transaction(function () use ($transaksi): Transaksi {
+                    /** @var Transaksi $lockedTransaksi */
+                    $lockedTransaksi = Transaksi::query()
+                        ->whereKey($transaksi->id)
+                        ->lockForUpdate()
+                        ->firstOrFail();
+
+                    if ($lockedTransaksi->status_pembayaran === 'pending') {
+                        $this->midtransQrisService->cancelPendingOrdersAndRestoreStock($lockedTransaksi, 'expired');
+                    }
+
+                    return $lockedTransaksi->fresh([
+                        'pembeli',
+                        'pesanans.stan',
+                        'pesanans.meja',
+                        'pesanans.menuPesanans.menu',
+                        'refunds',
+                    ]);
+                });
+            } elseif ($syncError !== null) {
                 return response()->json([
                     'success' => false,
-                    'message' => $e->getMessage(),
+                    'message' => $syncError->getMessage(),
                     'data' => $transaksi,
                 ], 502);
             }
@@ -282,6 +313,55 @@ class CheckoutController extends Controller
                 'expires_at' => $transaksi->expires_at,
                 'transaksi' => $transaksi,
             ],
+        ]);
+    }
+
+    /**
+     * Membatalkan transaksi yang masih menunggu pembayaran dan mengembalikan stok menu.
+     */
+    public function cancel(Request $request, string $kodeTransaksi): JsonResponse
+    {
+        $transaksi = $this->findAuthorizedTransaksi($request, $kodeTransaksi);
+
+        if ($transaksi->status_pembayaran !== 'pending') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Hanya transaksi yang menunggu pembayaran yang dapat dibatalkan.',
+            ], 422);
+        }
+
+        $cancelledTransaksi = DB::transaction(function () use ($transaksi): Transaksi {
+            /** @var Transaksi $lockedTransaksi */
+            $lockedTransaksi = Transaksi::query()
+                ->whereKey($transaksi->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedTransaksi->status_pembayaran === 'pending') {
+                $this->midtransQrisService->cancelPendingOrdersAndRestoreStock($lockedTransaksi, 'cancelled');
+            }
+
+            return $lockedTransaksi->fresh([
+                'pembeli',
+                'pesanans.stan',
+                'pesanans.meja',
+                'pesanans.menuPesanans.menu',
+                'refunds',
+            ]);
+        });
+
+        ActivityLogger::log(
+            'Ubah',
+            'Pembayaran',
+            "Pembeli membatalkan transaksi {$cancelledTransaksi->kode_transaksi}",
+            $request->user(),
+            ['module' => 'pembayaran', 'kategori' => 'batal', 'transaksi_id' => $cancelledTransaksi->id]
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Pesanan berhasil dibatalkan dan stok menu telah dikembalikan.',
+            'data' => $cancelledTransaksi,
         ]);
     }
 
@@ -346,7 +426,7 @@ class CheckoutController extends Controller
     protected function findAuthorizedTransaksi(Request $request, string $kodeTransaksi): Transaksi
     {
         $transaksi = Transaksi::query()
-            ->with(['pembeli', 'pesanans.stan', 'pesanans.meja', 'pesanans.menuPesanans'])
+            ->with(['pembeli', 'pesanans.stan', 'pesanans.meja', 'pesanans.menuPesanans.menu', 'refunds'])
             ->where('kode_transaksi', $kodeTransaksi)
             ->firstOrFail();
 

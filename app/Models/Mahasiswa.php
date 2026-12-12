@@ -12,7 +12,15 @@ class Mahasiswa extends Model
         'prodi',
         'fakultas',
         'status',
+        'preferensi_notifikasi',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'preferensi_notifikasi' => 'array',
+        ];
+    }
 
     public function user()
     {

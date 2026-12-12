@@ -1,10 +1,11 @@
 <script setup>
 import { computed, reactive, ref } from 'vue'
 import { Head, Link, router, usePage } from '@inertiajs/vue3'
-import CustomerLayout from '../../Layouts/CustomerLayout.vue'
-import CustomerIcon from '../../Components/Customer/CustomerIcon.vue'
+import MahasiswaLayout from '../../Layouts/MahasiswaLayout.vue'
+import MahasiswaIcon from '../../Components/Mahasiswa/MahasiswaIcon.vue'
+import { mahasiswaStore } from '../../Utils/mahasiswa'
 
-defineOptions({ layout: CustomerLayout })
+defineOptions({ layout: MahasiswaLayout })
 
 const page = usePage()
 const user = computed(() => page.props.auth?.user || {})
@@ -13,15 +14,22 @@ const student = computed(() => user.value.mahasiswa || {})
 const name = ref(user.value.name || 'Mahasiswa UNESA')
 const email = computed(() => user.value.email || 'Belum tersedia')
 const nim = computed(() => student.value.nim || 'Belum diisi')
-const program = computed(() => student.value.prodi || 'Belum diisi')
-const faculty = computed(() => student.value.fakultas || 'Belum diisi')
+const program = ref(student.value.prodi || '')
+const faculty = ref(student.value.fakultas || '')
 
 const initials = computed(() => name.value.trim().split(/\s+/).map(word => word[0]).slice(0, 2).join('').toUpperCase() || 'M')
 
+const savingProfile = ref(false)
 const saved = ref(false)
+const profileError = ref('')
 const securityOpen = ref(false)
 const helpOpen = ref(false)
+const savingPassword = ref(false)
 const passwordMessage = ref('')
+const passwordError = ref('')
+const savingPreferences = ref(false)
+const preferencesSaved = ref(false)
+const preferencesError = ref('')
 
 const passwordForm = reactive({
     current: '',
@@ -29,24 +37,82 @@ const passwordForm = reactive({
     confirmation: '',
 })
 
+const storedPreferences = student.value.preferensi_notifikasi || {}
 const preferences = reactive({
-    orderUpdates: true,
-    announcements: true,
-    menuRecommendations: false,
+    orderUpdates: storedPreferences.order_updates ?? true,
+    announcements: storedPreferences.announcements ?? true,
+    menuRecommendations: storedPreferences.menu_recommendations ?? false,
 })
 
-function saveProfile() {
-    saved.value = true
-    window.setTimeout(() => {
-        saved.value = false
-    }, 2600)
+async function savePreferences() {
+    if (savingPreferences.value) return
+    savingPreferences.value = true
+    preferencesSaved.value = false
+    preferencesError.value = ''
+
+    try {
+        await mahasiswaStore.updateNotificationPreferences({
+            order_updates: Boolean(preferences.orderUpdates),
+            announcements: Boolean(preferences.announcements),
+            menu_recommendations: Boolean(preferences.menuRecommendations),
+        })
+        preferencesSaved.value = true
+        router.reload({ only: ['auth'] })
+        window.setTimeout(() => {
+            preferencesSaved.value = false
+        }, 2500)
+    } catch (error) {
+        preferencesError.value = error.message || 'Gagal menyimpan preferensi notifikasi.'
+    } finally {
+        savingPreferences.value = false
+    }
 }
 
-function savePasswordDemo() {
-    passwordMessage.value = 'Mode demo: penggantian kata sandi belum dihubungkan ke backend.'
-    passwordForm.current = ''
-    passwordForm.next = ''
-    passwordForm.confirmation = ''
+async function saveProfile() {
+    if (savingProfile.value) return
+    savingProfile.value = true
+    saved.value = false
+    profileError.value = ''
+
+    try {
+        await mahasiswaStore.updateProfile({
+            name: name.value.trim(),
+            prodi: program.value.trim() || null,
+            fakultas: faculty.value.trim() || null,
+        })
+        saved.value = true
+        router.reload({ only: ['auth'] })
+        window.setTimeout(() => {
+            saved.value = false
+        }, 3000)
+    } catch (error) {
+        profileError.value = error.message || 'Gagal memperbarui profil.'
+    } finally {
+        savingProfile.value = false
+    }
+}
+
+async function savePassword() {
+    if (savingPassword.value) return
+    savingPassword.value = true
+    passwordMessage.value = ''
+    passwordError.value = ''
+
+    try {
+        const payload = await mahasiswaStore.updatePassword({
+            current_password: passwordForm.current,
+            password: passwordForm.next,
+            password_confirmation: passwordForm.confirmation,
+        })
+        passwordMessage.value = payload.message || 'Kata sandi berhasil diperbarui.'
+        passwordForm.current = ''
+        passwordForm.next = ''
+        passwordForm.confirmation = ''
+    } catch (error) {
+        passwordError.value = error.message || 'Gagal memperbarui kata sandi.'
+    } finally {
+        savingPassword.value = false
+    }
 }
 </script>
 
@@ -93,8 +159,8 @@ function savePasswordDemo() {
                             </div>
                         </div>
 
-                        <Link href="/customer/riwayat-pesanan" class="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-[#d5e0ec] bg-white px-3.5 text-xs font-semibold text-[#0b3c6f] transition hover:bg-[#f5f8fc] sm:self-center">
-                            <CustomerIcon name="receipt" :size="16"/> Riwayat pesanan
+                        <Link href="/mahasiswa/riwayat-pesanan" class="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-[#d5e0ec] bg-white px-3.5 text-xs font-semibold text-[#0b3c6f] transition hover:bg-[#f5f8fc] sm:self-center">
+                            <MahasiswaIcon name="receipt" :size="16"/> Riwayat pesanan
                         </Link>
                     </div>
 
@@ -103,7 +169,7 @@ function savePasswordDemo() {
 
                         <div>
                             <div class="mb-3 flex items-center gap-2">
-                                <CustomerIcon name="user" :size="18" class="text-[#0b3c6f]"/>
+                                <MahasiswaIcon name="user" :size="18" class="text-[#0b3c6f]"/>
                                 <h3 class="text-sm font-bold text-[#172033]">Informasi pribadi</h3>
                             </div>
 
@@ -125,26 +191,30 @@ function savePasswordDemo() {
 
                                 <label class="block">
                                     <span class="text-xs font-semibold text-[#475569]">Program studi</span>
-                                    <input :value="program" type="text" disabled class="mt-1.5 h-11 w-full cursor-not-allowed rounded-lg border border-[#e5eaf1] bg-[#f5f7fa] px-3.5 text-sm text-[#718096]">
+                                    <input v-model="program" type="text" maxlength="100" placeholder="Contoh: S1 Teknik Informatika" class="mt-1.5 h-11 w-full rounded-lg border border-[#dce4ee] bg-white px-3.5 text-sm text-[#172033] outline-none transition placeholder:text-[#94a3b8] focus:border-[#0b3c6f] focus:ring-2 focus:ring-[#0b3c6f]/10">
                                 </label>
 
                                 <label class="block md:col-span-2">
                                     <span class="text-xs font-semibold text-[#475569]">Fakultas</span>
-                                    <input :value="faculty" type="text" disabled class="mt-1.5 h-11 w-full rounded-lg border border-[#e5eaf1] bg-[#f5f7fa] px-3.5 text-sm text-[#718096] md:max-w-full">
+                                    <input v-model="faculty" type="text" maxlength="100" placeholder="Contoh: Fakultas Teknik" class="mt-1.5 h-11 w-full rounded-lg border border-[#dce4ee] bg-white px-3.5 text-sm text-[#172033] outline-none transition placeholder:text-[#94a3b8] focus:border-[#0b3c6f] focus:ring-2 focus:ring-[#0b3c6f]/10 md:max-w-full">
                                 </label>
                             </div>
                         </div>
 
                         <div class="flex flex-col gap-3 border-t border-[#edf1f6] pt-4 sm:flex-row sm:items-center sm:justify-between">
-                            <p class="text-xs leading-5 text-[#8290a3]">Mode demo: perubahan nama hanya tersimpan sementara di halaman ini.</p>
+                            <p class="text-xs leading-5 text-[#8290a3]">Perubahan profil akan langsung tersimpan ke akunmu.</p>
 
-                            <button type="submit" class="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#0b3c6f] px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#164d80]">
-                                <CustomerIcon name="check" :size="16"/> Simpan perubahan
+                            <button type="submit" class="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#0b3c6f] px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#164d80] disabled:bg-slate-300" :disabled="savingProfile">
+                                <MahasiswaIcon name="check" :size="16"/> {{ savingProfile ? 'Menyimpan...' : 'Simpan perubahan' }}
                             </button>
                         </div>
 
+                        <p v-if="profileError" class="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+                            {{ profileError }}
+                        </p>
+
                         <p v-if="saved" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-700">
-                            Perubahan nama tersimpan sementara pada tampilan demo.
+                            Profil mahasiswa berhasil diperbarui.
                         </p>
                     </form>
                 </section>
@@ -152,42 +222,42 @@ function savePasswordDemo() {
                 <!-- AKTIVITAS DAN AKSES CEPAT -->
                 <section class="rounded-xl border border-[#dce4ee] bg-white p-4 shadow-sm sm:p-5 lg:p-6">
                     <div class="flex items-center gap-2">
-                        <CustomerIcon name="receipt" :size="18" class="text-[#0b3c6f]"/>
+                        <MahasiswaIcon name="receipt" :size="18" class="text-[#0b3c6f]"/>
                         <h2 class="text-sm font-bold text-[#172033]">Aktivitas dan akses cepat</h2>
                     </div>
 
                     <div class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
-                        <Link href="/customer/riwayat-pesanan" class="group flex min-h-[88px] items-center gap-3 rounded-lg border border-[#e5eaf1] bg-[#fafbfd] p-3.5 transition hover:border-[#bfd0e2] hover:bg-[#f2f6fb]">
+                        <Link href="/mahasiswa/riwayat-pesanan" class="group flex min-h-[88px] items-center gap-3 rounded-lg border border-[#e5eaf1] bg-[#fafbfd] p-3.5 transition hover:border-[#bfd0e2] hover:bg-[#f2f6fb]">
                             <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#eaf1f8] text-[#0b3c6f]">
-                                <CustomerIcon name="receipt" :size="19"/>
+                                <MahasiswaIcon name="receipt" :size="19"/>
                             </span>
                             <span class="min-w-0 flex-1">
                                 <span class="block text-sm font-semibold text-[#172033]">Riwayat pesanan</span>
                                 <span class="mt-1 block text-xs text-[#66758a]">Lihat transaksi</span>
                             </span>
-                            <CustomerIcon name="chevron-right" :size="16" class="text-[#94a3b8] transition group-hover:translate-x-0.5"/>
+                            <MahasiswaIcon name="chevron-right" :size="16" class="text-[#94a3b8] transition group-hover:translate-x-0.5"/>
                         </Link>
 
-                        <Link href="/customer/cart" class="group flex min-h-[88px] items-center gap-3 rounded-lg border border-[#e5eaf1] bg-[#fafbfd] p-3.5 transition hover:border-[#bfd0e2] hover:bg-[#f2f6fb]">
+                        <Link href="/mahasiswa/cart" class="group flex min-h-[88px] items-center gap-3 rounded-lg border border-[#e5eaf1] bg-[#fafbfd] p-3.5 transition hover:border-[#bfd0e2] hover:bg-[#f2f6fb]">
                             <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#eaf1f8] text-[#0b3c6f]">
-                                <CustomerIcon name="cart" :size="19"/>
+                                <MahasiswaIcon name="cart" :size="19"/>
                             </span>
                             <span class="min-w-0 flex-1">
                                 <span class="block text-sm font-semibold text-[#172033]">Keranjang</span>
                                 <span class="mt-1 block text-xs text-[#66758a]">Lanjutkan pesanan</span>
                             </span>
-                            <CustomerIcon name="chevron-right" :size="16" class="text-[#94a3b8] transition group-hover:translate-x-0.5"/>
+                            <MahasiswaIcon name="chevron-right" :size="16" class="text-[#94a3b8] transition group-hover:translate-x-0.5"/>
                         </Link>
 
-                        <Link href="/customer/menu" class="group flex min-h-[88px] items-center gap-3 rounded-lg border border-[#e5eaf1] bg-[#fafbfd] p-3.5 transition hover:border-[#bfd0e2] hover:bg-[#f2f6fb]">
+                        <Link href="/mahasiswa/menu" class="group flex min-h-[88px] items-center gap-3 rounded-lg border border-[#e5eaf1] bg-[#fafbfd] p-3.5 transition hover:border-[#bfd0e2] hover:bg-[#f2f6fb]">
                             <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#eaf1f8] text-[#0b3c6f]">
-                                <CustomerIcon name="store" :size="19"/>
+                                <MahasiswaIcon name="store" :size="19"/>
                             </span>
                             <span class="min-w-0 flex-1">
                                 <span class="block text-sm font-semibold text-[#172033]">Jelajahi menu</span>
                                 <span class="mt-1 block text-xs text-[#66758a]">Cari menu lainnya</span>
                             </span>
-                            <CustomerIcon name="chevron-right" :size="16" class="text-[#94a3b8] transition group-hover:translate-x-0.5"/>
+                            <MahasiswaIcon name="chevron-right" :size="16" class="text-[#94a3b8] transition group-hover:translate-x-0.5"/>
                         </Link>
                     </div>
                 </section>
@@ -199,7 +269,7 @@ function savePasswordDemo() {
                 <!-- PREFERENSI NOTIFIKASI -->
                 <section class="rounded-xl border border-[#dce4ee] bg-white p-4 shadow-sm sm:p-5">
                     <div class="flex items-center gap-2">
-                        <CustomerIcon name="bell" :size="18" class="text-[#0b3c6f]"/>
+                        <MahasiswaIcon name="bell" :size="18" class="text-[#0b3c6f]"/>
                         <div>
                             <h2 class="text-sm font-bold text-[#172033]">Preferensi notifikasi</h2>
                             <p class="mt-0.5 text-xs text-[#66758a]">Atur informasi yang ingin kamu terima.</p>
@@ -212,7 +282,7 @@ function savePasswordDemo() {
                                 <span class="block text-sm font-semibold text-[#334155]">Pembaruan pesanan</span>
                                 <span class="mt-0.5 block text-xs text-[#8290a3]">Status pesanan dan pembayaran.</span>
                             </span>
-                            <input v-model="preferences.orderUpdates" type="checkbox" class="h-5 w-9 shrink-0 cursor-pointer accent-[#0b3c6f]">
+                            <input v-model="preferences.orderUpdates" type="checkbox" class="h-5 w-9 shrink-0 cursor-pointer accent-[#0b3c6f]" :disabled="savingPreferences" @change="savePreferences">
                         </label>
 
                         <label class="flex cursor-pointer items-center justify-between gap-3 py-3">
@@ -220,7 +290,7 @@ function savePasswordDemo() {
                                 <span class="block text-sm font-semibold text-[#334155]">Pengumuman foodcourt</span>
                                 <span class="mt-0.5 block text-xs text-[#8290a3]">Informasi operasional dan layanan.</span>
                             </span>
-                            <input v-model="preferences.announcements" type="checkbox" class="h-5 w-9 shrink-0 cursor-pointer accent-[#0b3c6f]">
+                            <input v-model="preferences.announcements" type="checkbox" class="h-5 w-9 shrink-0 cursor-pointer accent-[#0b3c6f]" :disabled="savingPreferences" @change="savePreferences">
                         </label>
 
                         <label class="flex cursor-pointer items-center justify-between gap-3 py-3 last:pb-0">
@@ -228,19 +298,25 @@ function savePasswordDemo() {
                                 <span class="block text-sm font-semibold text-[#334155]">Rekomendasi menu</span>
                                 <span class="mt-0.5 block text-xs text-[#8290a3]">Pilihan menu dari tenant.</span>
                             </span>
-                            <input v-model="preferences.menuRecommendations" type="checkbox" class="h-5 w-9 shrink-0 cursor-pointer accent-[#0b3c6f]">
+                            <input v-model="preferences.menuRecommendations" type="checkbox" class="h-5 w-9 shrink-0 cursor-pointer accent-[#0b3c6f]" :disabled="savingPreferences" @change="savePreferences">
                         </label>
                     </div>
 
-                    <p class="mt-3 rounded-lg bg-[#f5f7fa] px-3 py-2 text-[11px] leading-4 text-[#8290a3]">
-                        Preferensi tersimpan sementara di tampilan demo.
+                    <p v-if="preferencesError" class="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] leading-4 text-rose-700">
+                        {{ preferencesError }}
+                    </p>
+                    <p v-else-if="preferencesSaved" class="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] leading-4 text-emerald-700">
+                        Preferensi notifikasi berhasil disimpan.
+                    </p>
+                    <p v-else class="mt-3 rounded-lg bg-[#f5f7fa] px-3 py-2 text-[11px] leading-4 text-[#8290a3]">
+                        {{ savingPreferences ? 'Menyimpan preferensi...' : 'Perubahan preferensi disimpan otomatis ke akunmu.' }}
                     </p>
                 </section>
 
                 <!-- KEAMANAN AKUN -->
                 <section class="rounded-xl border border-[#dce4ee] bg-white p-4 shadow-sm sm:p-5">
                     <div class="flex items-center gap-2">
-                        <CustomerIcon name="user" :size="18" class="text-[#0b3c6f]"/>
+                        <MahasiswaIcon name="user" :size="18" class="text-[#0b3c6f]"/>
                         <div>
                             <h2 class="text-sm font-bold text-[#172033]">Keamanan akun</h2>
                             <p class="mt-0.5 text-xs text-[#66758a]">Kelola akses dan keamanan akun.</p>
@@ -252,10 +328,10 @@ function savePasswordDemo() {
                             <span class="block text-sm font-semibold text-[#334155]">Ubah kata sandi</span>
                             <span class="mt-0.5 block text-xs text-[#8290a3]">Perbarui kata sandi akunmu.</span>
                         </span>
-                        <CustomerIcon name="chevron-down" :size="17" class="text-[#66758a] transition" :class="securityOpen ? 'rotate-180' : ''"/>
+                        <MahasiswaIcon name="chevron-down" :size="17" class="text-[#66758a] transition" :class="securityOpen ? 'rotate-180' : ''"/>
                     </button>
 
-                    <form v-if="securityOpen" class="mt-3 space-y-3 rounded-lg bg-[#f8fafc] p-3.5" @submit.prevent="savePasswordDemo">
+                    <form v-if="securityOpen" class="mt-3 space-y-3 rounded-lg bg-[#f8fafc] p-3.5" @submit.prevent="savePassword">
                         <label class="block text-xs font-medium text-[#475569]">
                             Kata sandi saat ini
                             <input v-model="passwordForm.current" type="password" autocomplete="current-password" class="mt-1.5 h-10 w-full rounded-lg border border-[#dce4ee] bg-white px-3 text-sm outline-none focus:border-[#0b3c6f]" placeholder="Kata sandi saat ini">
@@ -263,7 +339,7 @@ function savePasswordDemo() {
 
                         <label class="block text-xs font-medium text-[#475569]">
                             Kata sandi baru
-                            <input v-model="passwordForm.next" type="password" autocomplete="new-password" class="mt-1.5 h-10 w-full rounded-lg border border-[#dce4ee] bg-white px-3 text-sm outline-none focus:border-[#0b3c6f]" placeholder="Kata sandi baru">
+                            <input v-model="passwordForm.next" type="password" autocomplete="new-password" class="mt-1.5 h-10 w-full rounded-lg border border-[#dce4ee] bg-white px-3 text-sm outline-none focus:border-[#0b3c6f]" placeholder="Kata sandi baru (minimal 8 karakter)">
                         </label>
 
                         <label class="block text-xs font-medium text-[#475569]">
@@ -271,18 +347,19 @@ function savePasswordDemo() {
                             <input v-model="passwordForm.confirmation" type="password" autocomplete="new-password" class="mt-1.5 h-10 w-full rounded-lg border border-[#dce4ee] bg-white px-3 text-sm outline-none focus:border-[#0b3c6f]" placeholder="Ulangi kata sandi baru">
                         </label>
 
-                        <button type="submit" class="h-10 w-full rounded-lg bg-[#0b3c6f] px-4 text-xs font-semibold text-white transition hover:bg-[#164d80]">
-                            Simpan perubahan demo
+                        <button type="submit" class="h-10 w-full rounded-lg bg-[#0b3c6f] px-4 text-xs font-semibold text-white transition hover:bg-[#164d80] disabled:bg-slate-300" :disabled="savingPassword">
+                            {{ savingPassword ? 'Menyimpan...' : 'Perbarui kata sandi' }}
                         </button>
 
-                        <p v-if="passwordMessage" class="text-xs leading-5 text-amber-700">{{ passwordMessage }}</p>
+                        <p v-if="passwordError" class="text-xs leading-5 text-rose-700">{{ passwordError }}</p>
+                        <p v-if="passwordMessage" class="text-xs leading-5 text-emerald-700">{{ passwordMessage }}</p>
                     </form>
                 </section>
 
                 <!-- BANTUAN DAN INFORMASI -->
                 <section class="rounded-xl border border-[#dce4ee] bg-white p-4 shadow-sm sm:p-5">
                     <div class="flex items-center gap-2">
-                        <CustomerIcon name="help-circle" :size="18" class="text-[#0b3c6f]"/>
+                        <MahasiswaIcon name="help-circle" :size="18" class="text-[#0b3c6f]"/>
                         <div>
                             <h2 class="text-sm font-bold text-[#172033]">Bantuan dan informasi</h2>
                             <p class="mt-0.5 text-xs text-[#66758a]">Informasi penggunaan layanan.</p>
@@ -291,7 +368,7 @@ function savePasswordDemo() {
 
                     <button type="button" class="mt-4 flex w-full items-center justify-between rounded-lg px-1 py-2 text-left text-sm font-semibold text-[#334155] transition hover:text-[#0b3c6f]" @click="helpOpen = !helpOpen">
                         <span>Pusat bantuan Foodcourt UNESA</span>
-                        <CustomerIcon name="chevron-down" :size="16" :class="helpOpen ? 'rotate-180' : ''"/>
+                        <MahasiswaIcon name="chevron-down" :size="16" :class="helpOpen ? 'rotate-180' : ''"/>
                     </button>
 
                     <p v-if="helpOpen" class="rounded-lg bg-[#f5f7fa] px-3 py-3 text-xs leading-5 text-[#66758a]">
@@ -312,7 +389,7 @@ function savePasswordDemo() {
 
                 <!-- LOGOUT -->
                 <button type="button" class="flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-rose-200 bg-white px-4 text-sm font-semibold text-rose-600 transition hover:bg-rose-50" @click="router.post('/keluar')">
-                    <CustomerIcon name="logout" :size="17"/> Keluar dari akun
+                    <MahasiswaIcon name="logout" :size="17"/> Keluar dari akun
                 </button>
             </aside>
         </div>

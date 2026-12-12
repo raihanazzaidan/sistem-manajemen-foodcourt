@@ -6,10 +6,11 @@ use App\Http\Controllers\Admin\PemulihanController;
 use App\Http\Controllers\Admin\SettlementController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\Mahasiswa\CheckoutController;
+use App\Http\Controllers\Mahasiswa\KeranjangController;
+use App\Http\Controllers\Mahasiswa\ProfilController;
 use App\Http\Controllers\MejaController;
 use App\Http\Controllers\MidtransWebhookController;
-use App\Http\Controllers\Pembeli\CheckoutController;
-use App\Http\Controllers\Pembeli\KeranjangController;
 use App\Http\Controllers\Penjual\MenuController;
 use App\Http\Controllers\Penjual\OperasionalController;
 use App\Http\Controllers\Penjual\PendapatanController;
@@ -49,18 +50,25 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('me', [AuthController::class, 'me']);
     Route::post('logout', [AuthController::class, 'logout']);
 
-    // Keranjang & Multi-Stan Checkout QRIS Dinamis
-    Route::get('keranjang', [KeranjangController::class, 'index']);
-    Route::post('keranjang/items', [KeranjangController::class, 'storeItem']);
-    Route::put('keranjang/items/{itemKeranjang}', [KeranjangController::class, 'updateItem']);
-    Route::delete('keranjang/items/{itemKeranjang}', [KeranjangController::class, 'destroyItem']);
-    Route::delete('keranjang', [KeranjangController::class, 'clear']);
+    // Keranjang, Multi-Stan Checkout QRIS Dinamis, Profil & Keamanan Mahasiswa
+    Route::middleware('role:mahasiswa')->group(function () {
+        Route::get('keranjang', [KeranjangController::class, 'index']);
+        Route::post('keranjang/items', [KeranjangController::class, 'storeItem']);
+        Route::put('keranjang/items/{itemKeranjang}', [KeranjangController::class, 'updateItem']);
+        Route::delete('keranjang/items/{itemKeranjang}', [KeranjangController::class, 'destroyItem']);
+        Route::delete('keranjang', [KeranjangController::class, 'clear']);
 
-    Route::post('checkout', [CheckoutController::class, 'store']);
-    Route::get('transaksi', [CheckoutController::class, 'index']);
-    Route::get('transaksi/{kodeTransaksi}', [CheckoutController::class, 'show']);
-    Route::get('transaksi/{kodeTransaksi}/status', [CheckoutController::class, 'checkStatus']);
-    Route::post('transaksi/{kodeTransaksi}/refund', [CheckoutController::class, 'requestRefund']);
+        Route::post('checkout', [CheckoutController::class, 'store']);
+        Route::get('transaksi', [CheckoutController::class, 'index']);
+        Route::get('transaksi/{kodeTransaksi}', [CheckoutController::class, 'show']);
+        Route::get('transaksi/{kodeTransaksi}/status', [CheckoutController::class, 'checkStatus']);
+        Route::post('transaksi/{kodeTransaksi}/batal', [CheckoutController::class, 'cancel']);
+        Route::post('transaksi/{kodeTransaksi}/refund', [CheckoutController::class, 'requestRefund']);
+
+        Route::put('mahasiswa/profil', [ProfilController::class, 'updateProfile']);
+        Route::put('mahasiswa/password', [ProfilController::class, 'updatePassword']);
+        Route::put('mahasiswa/preferensi', [ProfilController::class, 'updatePreferences']);
+    });
 
     // Khusus Admin
     Route::middleware('role:admin')->group(function () {

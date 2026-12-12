@@ -1,33 +1,63 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
-import CustomerLayout from '../../Layouts/CustomerLayout.vue'
-import CustomerIcon from '../../Components/Customer/CustomerIcon.vue'
-import FoodCard from '../../Components/Customer/FoodCard.vue'
-import { customerStore, dummyCategories, dummyTenants } from '../../Utils/customer'
+import MahasiswaLayout from '../../Layouts/MahasiswaLayout.vue'
+import MahasiswaIcon from '../../Components/Mahasiswa/MahasiswaIcon.vue'
+import FoodCard from '../../Components/Mahasiswa/FoodCard.vue'
+import { mahasiswaStore, imageUrl, menuCategories, normalizeCategory } from '../../Utils/mahasiswa'
 
-defineOptions({ layout: CustomerLayout })
+defineOptions({ layout: MahasiswaLayout })
+
+const props = defineProps({
+    stans: { type: Array, default: () => [] },
+    menus: { type: Array, default: () => [] },
+})
 
 const search = ref('')
 const category = ref('Semua')
 const tenantFilter = ref('Semua Tenant')
 const sort = ref('rekomendasi')
+const onlyOpen = ref(false)
+const onlyAvailable = ref(false)
 const toast = ref('')
 let toastTimer = null
 
-const tenantOptions = computed(() => ['Semua Tenant', ...dummyTenants.map(tenant => tenant.nama_stan)])
+const normalizedTenants = computed(() =>
+    (props.stans || []).map(stan => {
+        const stanMenus = Array.isArray(stan.menus) && stan.menus.length
+            ? stan.menus
+            : (props.menus || []).filter(item => Number(item.id_stan) === Number(stan.id))
 
-const groupedTenants = computed(() => dummyTenants
-    .filter(tenant => tenantFilter.value === 'Semua Tenant' || tenant.nama_stan === tenantFilter.value)
+        return {
+            ...stan,
+            logo: imageUrl(stan.logo, 'stan'),
+            kategori: stan.kategori ? stan.kategori.charAt(0).toUpperCase() + stan.kategori.slice(1) : 'Makanan',
+            eta: stan.estimasi_siap || '10-15 mnt',
+            is_open: stan.is_open !== false,
+            menus: stanMenus.map(menu => ({
+                ...menu,
+                foto: imageUrl(menu.foto, 'menu'),
+                kategori: normalizeCategory(menu.kategori),
+                deskripsi: menu.deskripsi || 'Menu pilihan dari tenant.',
+                harga: Number(menu.harga || 0),
+                stok: Number(menu.stok || 0),
+            })),
+        }
+    })
+)
+
+const tenantOptions = computed(() => ['Semua Tenant', ...normalizedTenants.value.map(tenant => tenant.nama_stan)])
+
+const groupedTenants = computed(() => normalizedTenants.value
+    .filter(tenant => (tenantFilter.value === 'Semua Tenant' || tenant.nama_stan === tenantFilter.value) && (!onlyOpen.value || tenant.is_open))
     .map(tenant => ({
         ...tenant,
         menus: tenant.menus.filter(menu => {
-            const matchesCategory = category.value === 'Semua'
-                || (category.value === 'Favorit' ? Boolean(menu.tag) : menu.kategori === category.value)
-
+            const matchesCategory = category.value === 'Semua' || menu.kategori === category.value
+            const matchesAvailability = !onlyAvailable.value || Number(menu.stok) > 0
             const matchesSearch = `${menu.nama_menu} ${menu.deskripsi} ${tenant.nama_stan}`.toLowerCase().includes(search.value.toLowerCase())
 
-            return matchesCategory && matchesSearch
+            return matchesCategory && matchesAvailability && matchesSearch
         }).sort((a, b) => sort.value === 'harga-rendah'
             ? a.harga - b.harga
             : sort.value === 'harga-tinggi'
@@ -36,19 +66,37 @@ const groupedTenants = computed(() => dummyTenants
     }))
     .filter(tenant => tenant.menus.length))
 
+function resetAllFilters() {
+    search.value = ''
+    category.value = 'Semua'
+    tenantFilter.value = 'Semua Tenant'
+    onlyOpen.value = false
+    onlyAvailable.value = false
+}
+
+onBeforeUnmount(() => window.clearTimeout(toastTimer))
+
 function showToast(message) {
     toast.value = message
     window.clearTimeout(toastTimer)
-    toastTimer = window.setTimeout(() => { toast.value = '' }, 2200)
+    toastTimer = window.setTimeout(() => { toast.value = '' }, 2400)
 }
 
-function addMenu(menu, tenant) {
-    customerStore.addToCart(menu, tenant)
-    showToast(`${menu.nama_menu} ditambahkan ke keranjang`)
+async function addMenu(menu, tenant) {
+    if (tenant && !tenant.is_open) {
+        showToast(`${tenant.nama_stan} sedang tutup saat ini.`)
+        return
+    }
+    try {
+        await mahasiswaStore.addToCart(menu, tenant)
+        showToast(`${menu.nama_menu} ditambahkan ke keranjang`)
+    } catch (error) {
+        showToast(error.message || 'Gagal menambahkan menu ke keranjang.')
+    }
 }
 
 function openMenu(menu) {
-    router.visit(`/customer/menu/${menu.id}`)
+    router.visit(`/mahasiswa/menu/${menu.id}`)
 }
 </script>
 
@@ -64,10 +112,10 @@ function openMenu(menu) {
                 <p class="mt-1 text-xs text-[#66758a] sm:text-sm">Temukan menu favoritmu dari berbagai tenant kampus.</p>
             </div>
 
-            <Link href="/customer/cart" class="inline-flex h-10 items-center gap-2 rounded-lg border border-[#dce4ee] bg-white px-3 text-xs font-semibold text-[#0b3c6f] hover:bg-[#f8fafc]">
-                <CustomerIcon name="cart" :size="16"/>
+            <Link href="/mahasiswa/cart" class="inline-flex h-10 items-center gap-2 rounded-lg border border-[#dce4ee] bg-white px-3 text-xs font-semibold text-[#0b3c6f] hover:bg-[#f8fafc]">
+                <MahasiswaIcon name="cart" :size="16"/>
                 Keranjang
-                <span class="rounded-full bg-[#edf3fa] px-2 py-0.5">{{ customerStore.itemCount }}</span>
+                <span class="rounded-full bg-[#edf3fa] px-2 py-0.5">{{ mahasiswaStore.itemCount }}</span>
             </Link>
         </div>
 
@@ -75,19 +123,19 @@ function openMenu(menu) {
         <section class="rounded-xl border border-[#dce4ee] bg-white p-3.5 shadow-sm sm:p-4">
             <div class="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(220px,1.5fr)_1fr_1fr]">
                 <label class="flex h-10 items-center gap-2 rounded-lg border border-[#dce4ee] bg-[#fafbfd] px-3">
-                    <CustomerIcon name="search" :size="17" class="text-[#66758a]"/>
+                    <MahasiswaIcon name="search" :size="17" class="text-[#66758a]"/>
                     <input v-model="search" type="search" placeholder="Cari nama menu atau tenant..." class="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-[#94a3b8] sm:text-sm">
                 </label>
 
                 <label class="flex h-10 items-center gap-2 rounded-lg border border-[#dce4ee] px-3 text-xs text-[#475569]">
-                    <CustomerIcon name="store" :size="16" class="text-[#66758a]"/>
+                    <MahasiswaIcon name="store" :size="16" class="text-[#66758a]"/>
                     <select v-model="tenantFilter" class="min-w-0 flex-1 bg-transparent outline-none">
                         <option v-for="tenant in tenantOptions" :key="tenant">{{ tenant }}</option>
                     </select>
                 </label>
 
                 <label class="flex h-10 items-center gap-2 rounded-lg border border-[#dce4ee] px-3 text-xs text-[#475569]">
-                    <CustomerIcon name="grid" :size="16" class="text-[#66758a]"/>
+                    <MahasiswaIcon name="grid" :size="16" class="text-[#66758a]"/>
                     <select v-model="sort" class="min-w-0 flex-1 bg-transparent outline-none">
                         <option value="rekomendasi">Urutan rekomendasi</option>
                         <option value="harga-rendah">Harga terendah</option>
@@ -97,9 +145,21 @@ function openMenu(menu) {
                 </label>
             </div>
 
-            <div class="mt-3 flex flex-wrap gap-2">
-                <button v-for="item in dummyCategories" :key="item.id" type="button" class="rounded-full px-3 py-2 text-xs font-semibold transition" :class="category === item.id ? 'bg-[#0b3c6f] text-white' : 'border border-[#dce4ee] bg-white text-[#475569] hover:bg-[#f5f7fa]'" @click="category = item.id">
-                    {{ item.label }}
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap gap-2">
+                    <button v-for="item in menuCategories" :key="item.id" type="button" class="rounded-full px-3 py-2 text-xs font-semibold transition" :class="category === item.id ? 'bg-[#0b3c6f] text-white' : 'border border-[#dce4ee] bg-white text-[#475569] hover:bg-[#f5f7fa]'" @click="category = item.id">
+                        {{ item.label }}
+                    </button>
+                    <button type="button" class="rounded-full px-3 py-2 text-xs font-semibold transition" :class="onlyOpen ? 'bg-emerald-700 text-white' : 'border border-[#dce4ee] bg-white text-[#475569] hover:bg-[#f5f7fa]'" @click="onlyOpen = !onlyOpen">
+                        Hanya stan buka
+                    </button>
+                    <button type="button" class="rounded-full px-3 py-2 text-xs font-semibold transition" :class="onlyAvailable ? 'bg-emerald-700 text-white' : 'border border-[#dce4ee] bg-white text-[#475569] hover:bg-[#f5f7fa]'" @click="onlyAvailable = !onlyAvailable">
+                        Stok tersedia
+                    </button>
+                </div>
+
+                <button v-if="search || category !== 'Semua' || tenantFilter !== 'Semua Tenant' || onlyOpen || onlyAvailable" type="button" class="text-xs font-semibold text-[#0b3c6f] hover:underline" @click="resetAllFilters">
+                    Reset filter
                 </button>
             </div>
         </section>
@@ -112,29 +172,35 @@ function openMenu(menu) {
                     <img :src="tenant.logo" :alt="tenant.nama_stan" class="h-12 w-12 shrink-0 rounded-lg object-cover sm:h-14 sm:w-14">
 
                     <div class="min-w-0 flex-1">
-                        <h2 class="truncate text-sm font-bold text-[#172033] sm:text-base">{{ tenant.nama_stan }}</h2>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h2 class="truncate text-sm font-bold text-[#172033] sm:text-base">{{ tenant.nama_stan }}</h2>
+                            <span class="inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold" :class="tenant.is_open ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'">
+                                <span class="h-1.5 w-1.5 rounded-full" :class="tenant.is_open ? 'bg-emerald-500' : 'bg-rose-500'"></span>
+                                {{ tenant.is_open ? 'Buka' : 'Tutup' }}
+                            </span>
+                        </div>
                         <p class="mt-0.5 text-xs text-[#66758a]">
                             {{ tenant.kategori }} · {{ tenant.menus.length }} menu ditampilkan · {{ tenant.eta }}
                         </p>
                     </div>
 
-                    <button type="button" class="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[#dce4ee] px-3.5 text-[13px] font-semibold text-[#0b3c6f] hover:bg-[#f5f7fa]" @click="router.visit(`/customer/tenant/${tenant.id}`)">
-                        Lihat tenant <CustomerIcon name="chevron-right" :size="14"/>
+                    <button type="button" class="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[#dce4ee] px-3.5 text-[13px] font-semibold text-[#0b3c6f] hover:bg-[#f5f7fa]" @click="router.visit(`/mahasiswa/tenant/${tenant.id}`)">
+                        Lihat tenant <MahasiswaIcon name="chevron-right" :size="14"/>
                     </button>
                 </div>
 
                 <div class="space-y-2.5">
-                    <FoodCard v-for="menu in tenant.menus" :key="menu.id" :menu="menu" compact @select="openMenu" @add="addMenu($event, tenant)"/>
+                    <FoodCard v-for="menu in tenant.menus" :key="menu.id" :menu="menu" :tenant-open="tenant.is_open" :cart-quantity="mahasiswaStore.getCartQuantity(menu.id)" compact @select="openMenu" @add="addMenu($event, tenant)"/>
                 </div>
             </section>
         </div>
 
         <!-- EMPTY STATE -->
         <div v-else class="rounded-xl border border-dashed border-[#cbd5e1] bg-white px-4 py-14 text-center">
-            <CustomerIcon name="search" :size="28" class="mx-auto text-[#94a3b8]"/>
+            <MahasiswaIcon name="search" :size="28" class="mx-auto text-[#94a3b8]"/>
             <p class="mt-3 text-sm font-semibold text-[#172033]">Menu tidak ditemukan</p>
             <p class="mt-1 text-xs text-[#66758a]">Coba ubah filter atau kata kunci pencarian.</p>
-            <button type="button" class="mt-3 text-xs font-semibold text-[#0b3c6f] underline" @click="search = ''; category = 'Semua'; tenantFilter = 'Semua Tenant'">
+            <button type="button" class="mt-3 text-xs font-semibold text-[#0b3c6f] underline" @click="resetAllFilters">
                 Reset filter
             </button>
         </div>

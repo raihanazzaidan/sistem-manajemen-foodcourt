@@ -1,10 +1,12 @@
 <script setup>
-import { formatRupiah } from '../../Utils/customer'
-import CustomerIcon from './CustomerIcon.vue'
+import { formatRupiah } from '../../Utils/mahasiswa'
+import MahasiswaIcon from './MahasiswaIcon.vue'
 
 defineProps({
     menu: { type: Object, required: true },
     compact: { type: Boolean, default: false },
+    tenantOpen: { type: Boolean, default: true },
+    cartQuantity: { type: Number, default: 0 },
 })
 
 const emit = defineEmits(['select', 'add'])
@@ -33,10 +35,13 @@ const emit = defineEmits(['select', 'add'])
                     <p class="text-sm font-extrabold text-[#0b3c6f] sm:text-[15px]">{{ formatRupiah(menu.harga) }}</p>
                     <p v-if="menu.harga_normal" class="mt-0.5 text-[11px] text-[#9aa4b2] line-through">{{ formatRupiah(menu.harga_normal) }}</p>
                     <p class="mt-1 text-[11px] font-medium" :class="menu.stok > 0 ? 'text-emerald-700' : 'text-rose-600'">{{ menu.stok > 0 ? `Tersedia ${menu.stok}` : 'Stok habis' }}</p>
+                    <p v-if="cartQuantity > 0" class="mt-1 inline-block rounded-full bg-[#edf3fa] px-2 py-0.5 text-[10px] font-bold text-[#0b3c6f]">
+                        {{ cartQuantity }} di keranjang
+                    </p>
                 </div>
 
-                <button type="button" class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#0b3c6f] px-3.5 text-xs font-semibold text-white transition hover:bg-[#164d80] disabled:cursor-not-allowed disabled:bg-slate-300 sm:h-10 sm:px-4 sm:text-[13px]" :disabled="menu.stok <= 0" @click="emit('add', menu)">
-                    <CustomerIcon name="plus" :size="15" /> Tambah
+                <button type="button" class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#0b3c6f] px-3.5 text-xs font-semibold text-white transition hover:bg-[#164d80] disabled:cursor-not-allowed disabled:bg-slate-300 sm:h-10 sm:px-4 sm:text-[13px]" :disabled="menu.stok <= 0 || !tenantOpen || cartQuantity >= menu.stok" @click="emit('add', menu)">
+                    <MahasiswaIcon name="plus" :size="15" /> {{ !tenantOpen ? 'Tutup' : (cartQuantity >= menu.stok && menu.stok > 0 ? 'Maksimal' : 'Tambah') }}
                 </button>
             </div>
         </div>

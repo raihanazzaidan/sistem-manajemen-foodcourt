@@ -1,33 +1,213 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { Head, Link } from '@inertiajs/vue3'
-import CustomerLayout from '../../Layouts/CustomerLayout.vue'
-import CustomerIcon from '../../Components/Customer/CustomerIcon.vue'
-import { customerStore, formatRupiah } from '../../Utils/customer'
+import MahasiswaLayout from '../../Layouts/MahasiswaLayout.vue'
+import MahasiswaIcon from '../../Components/Mahasiswa/MahasiswaIcon.vue'
+import { mahasiswaStore, formatRupiah } from '../../Utils/mahasiswa'
 
-defineOptions({ layout: CustomerLayout })
-const cart = computed(() => customerStore.state.cart)
+defineOptions({ layout: MahasiswaLayout })
+
+const busyItemId = ref(null)
+const clearingCart = ref(false)
+const editingNoteId = ref(null)
+const noteDraft = ref('')
+const errorMessage = ref('')
+
+const cart = computed(() => mahasiswaStore.state.cart)
+const cartError = computed(() => mahasiswaStore.state.cartError)
+const loading = computed(() => mahasiswaStore.state.loadingCart && !mahasiswaStore.state.cartLoaded)
+
 const groups = computed(() => {
     const map = new Map()
     cart.value.forEach(item => {
-        if (!map.has(item.tenantId)) map.set(item.tenantId, { id: item.tenantId, name: item.tenantName, items: [] })
-        map.get(item.tenantId).items.push(item)
+        const key = item.tenantId ?? item.tenantName
+        if (!map.has(key)) map.set(key, { id: key, name: item.tenantName, items: [] })
+        map.get(key).items.push(item)
     })
     return [...map.values()]
+})
+
+async function updateQuantity(item, nextQty) {
+    busyItemId.value = item.id
+    errorMessage.value = ''
+    try {
+        await mahasiswaStore.setQuantity(item.id, nextQty)
+    } catch (error) {
+        errorMessage.value = error.message || 'Gagal memperbarui jumlah item.'
+    } finally {
+        busyItemId.value = null
+    }
+}
+
+function startEditNote(item) {
+    editingNoteId.value = item.id
+    noteDraft.value = item.note || ''
+}
+
+function cancelEditNote() {
+    editingNoteId.value = null
+    noteDraft.value = ''
+}
+
+async function saveNote(item) {
+    busyItemId.value = item.id
+    errorMessage.value = ''
+    try {
+        await mahasiswaStore.updateItemNote(item.id, noteDraft.value)
+        editingNoteId.value = null
+        noteDraft.value = ''
+    } catch (error) {
+        errorMessage.value = error.message || 'Gagal memperbarui catatan item.'
+    } finally {
+        busyItemId.value = null
+    }
+}
+
+async function removeItem(item) {
+    busyItemId.value = item.id
+    errorMessage.value = ''
+    try {
+        await mahasiswaStore.removeItem(item.id)
+    } catch (error) {
+        errorMessage.value = error.message || 'Gagal menghapus item dari keranjang.'
+    } finally {
+        busyItemId.value = null
+    }
+}
+
+async function clearAllCart() {
+    if (clearingCart.value || !cart.value.length) return
+    clearingCart.value = true
+    errorMessage.value = ''
+    try {
+        await mahasiswaStore.clearCart()
+    } catch (error) {
+        errorMessage.value = error.message || 'Gagal mengosongkan keranjang.'
+    } finally {
+        clearingCart.value = false
+    }
+}
+
+onMounted(() => {
+    mahasiswaStore.fetchCart()
 })
 </script>
 
 <template>
-    <Head title="Keranjang · Foodcourt UNESA"/>
+    <Head title="Keranjang · Foodcourt UNESA" />
+
     <div class="space-y-5">
-        <div><p class="text-xs font-semibold uppercase tracking-[0.12em] text-[#8a640e]">Pesananmu</p><h1 class="mt-1 text-xl font-bold text-[#172033] sm:text-2xl">Keranjang</h1><p class="mt-1 text-xs text-[#66758a] sm:text-sm">Periksa pilihan menu sebelum melanjutkan pesanan.</p></div>
-        <div v-if="cart.length" class="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-            <div class="space-y-4">
-                <section v-for="group in groups" :key="group.id" class="overflow-hidden rounded-xl border border-[#dce4ee] bg-white shadow-sm"><header class="flex items-center gap-3 border-b border-[#edf1f6] px-4 py-3"><span class="flex h-9 w-9 items-center justify-center rounded-lg bg-[#edf3fa] text-[#0b3c6f]"><CustomerIcon name="store"/></span><div><p class="text-sm font-bold text-[#172033]">{{ group.name }}</p><p class="mt-0.5 text-[11px] text-[#66758a]">{{ group.items.length }} menu dipilih</p></div></header><div class="divide-y divide-[#edf1f6]"><article v-for="item in group.items" :key="item.menuId" class="flex items-center gap-3 p-3.5 sm:p-4"><img :src="item.image" :alt="item.name" class="h-20 w-24 rounded-lg object-cover"><div class="min-w-0 flex-1"><p class="truncate text-sm font-semibold text-[#172033]">{{ item.name }}</p><p class="mt-1 text-xs font-bold text-[#0b3c6f]">{{ formatRupiah(item.price) }}</p><p v-if="item.note" class="mt-1 line-clamp-1 text-[10px] text-[#8b99aa]">Catatan: {{ item.note }}</p><button type="button" class="mt-1 text-[11px] font-medium text-rose-600 hover:underline" @click="customerStore.removeItem(item.menuId)">Hapus</button></div><div class="flex h-9 items-center rounded-lg border border-[#dce4ee]"><button type="button" class="h-9 w-8 text-[#0b3c6f]" @click="customerStore.setQuantity(item.menuId, item.quantity - 1)"><CustomerIcon name="minus" class="mx-auto" :size="14"/></button><span class="w-6 text-center text-xs font-bold">{{ item.quantity }}</span><button type="button" class="h-9 w-8 text-[#0b3c6f]" @click="customerStore.setQuantity(item.menuId, item.quantity + 1)"><CustomerIcon name="plus" class="mx-auto" :size="14"/></button></div></article></div></section>
-                <Link href="/customer/menu" class="inline-flex items-center gap-2 text-xs font-semibold text-[#0b3c6f] hover:underline"><CustomerIcon name="arrow-left" :size="15"/> Tambah menu lainnya</Link>
+        <div class="flex flex-wrap items-end justify-between gap-3">
+            <div>
+                <p class="text-xs font-semibold uppercase tracking-[0.12em] text-[#8a640e]">Pesananmu</p>
+                <h1 class="mt-1 text-xl font-bold text-[#172033] sm:text-2xl">Keranjang</h1>
+                <p class="mt-1 text-xs text-[#66758a] sm:text-sm">Periksa pilihan menu sebelum melanjutkan pesanan.</p>
             </div>
-            <aside class="rounded-xl border border-[#dce4ee] bg-white p-4 shadow-sm sm:p-5 xl:sticky xl:top-28"><h2 class="text-base font-bold text-[#172033]">Ringkasan pesanan</h2><div class="mt-4 flex justify-between text-xs text-[#66758a]"><span>Total item</span><span>{{ customerStore.itemCount }}</span></div><div class="mt-3 flex justify-between text-xs text-[#66758a]"><span>Subtotal</span><span>{{ formatRupiah(customerStore.subtotal) }}</span></div><div class="my-4 h-px bg-[#edf1f6]"></div><div class="flex justify-between text-sm font-bold text-[#172033]"><span>Total</span><span class="text-[#0b3c6f]">{{ formatRupiah(customerStore.subtotal) }}</span></div><p class="mt-2 text-[11px] leading-5 text-[#66758a]">Biaya tambahan akan ditampilkan apabila berlaku pada proses checkout.</p><Link href="/customer/checkout" class="mt-5 flex h-11 w-full items-center justify-center rounded-lg bg-[#0b3c6f] text-xs font-semibold text-white hover:bg-[#164d80]">Lanjut ke checkout</Link></aside>
+
+            <button v-if="cart.length" type="button" class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50" :disabled="clearingCart" @click="clearAllCart">
+                <MahasiswaIcon name="trash" :size="14" />
+                {{ clearingCart ? 'Mengosongkan...' : 'Kosongkan keranjang' }}
+            </button>
         </div>
-        <section v-else class="rounded-xl border border-dashed border-[#cbd5e1] bg-white px-4 py-14 text-center"><span class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#edf3fa] text-[#0b3c6f]"><CustomerIcon name="cart" :size="26"/></span><h2 class="mt-4 text-base font-bold text-[#172033]">Keranjangmu masih kosong</h2><p class="mt-1 text-xs text-[#66758a]">Yuk, temukan menu dari tenant Foodcourt UNESA.</p><Link href="/customer/menu" class="mt-4 inline-flex h-10 items-center justify-center rounded-lg bg-[#0b3c6f] px-5 text-xs font-semibold text-white hover:bg-[#164d80]">Jelajahi menu</Link></section>
+
+        <p v-if="errorMessage || cartError" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
+            {{ errorMessage || cartError }}
+        </p>
+
+        <section v-if="loading" class="rounded-xl border border-[#dce4ee] bg-white px-4 py-12 text-center text-xs text-[#66758a]">
+            Memuat isi keranjang...
+        </section>
+
+        <div v-else-if="cart.length" class="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+            <div class="space-y-4">
+                <section v-for="group in groups" :key="group.id" class="overflow-hidden rounded-xl border border-[#dce4ee] bg-white shadow-sm">
+                    <header class="flex items-center gap-3 border-b border-[#edf1f6] px-4 py-3">
+                        <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-[#edf3fa] text-[#0b3c6f]">
+                            <MahasiswaIcon name="store" />
+                        </span>
+                        <div>
+                            <p class="text-sm font-bold text-[#172033]">{{ group.name }}</p>
+                            <p class="mt-0.5 text-[11px] text-[#66758a]">{{ group.items.length }} menu dipilih</p>
+                        </div>
+                    </header>
+
+                    <div class="divide-y divide-[#edf1f6]">
+                        <article v-for="item in group.items" :key="item.id" class="flex items-start gap-3 p-3.5 sm:items-center sm:p-4">
+                            <img :src="item.image" :alt="item.name" class="h-20 w-24 shrink-0 rounded-lg object-cover">
+                            <div class="min-w-0 flex-1">
+                                <p class="truncate text-sm font-semibold text-[#172033]">{{ item.name }}</p>
+                                <p class="mt-1 text-xs font-bold text-[#0b3c6f]">{{ formatRupiah(item.price) }}</p>
+                                <p class="mt-0.5 text-[10px] text-[#66758a]">Stok tersedia: {{ item.stok }}</p>
+
+                                <div v-if="editingNoteId === item.id" class="mt-2 flex flex-wrap items-center gap-1.5">
+                                    <input v-model="noteDraft" type="text" maxlength="500" placeholder="Tambahkan catatan (maks. 500 karakter)..." class="h-8 min-w-[160px] flex-1 rounded-md border border-[#dce4ee] px-2.5 text-xs outline-none focus:border-[#0b3c6f]" @keyup.enter="saveNote(item)">
+                                    <button type="button" class="h-8 rounded-md bg-[#0b3c6f] px-2.5 text-[11px] font-semibold text-white disabled:opacity-50" :disabled="busyItemId === item.id" @click="saveNote(item)">
+                                        Simpan
+                                    </button>
+                                    <button type="button" class="h-8 rounded-md border border-[#dce4ee] px-2.5 text-[11px] font-semibold text-[#475569]" @click="cancelEditNote">
+                                        Batal
+                                    </button>
+                                </div>
+                                <p v-else-if="item.note" class="mt-1 line-clamp-2 text-[11px] text-[#66758a]">Catatan: {{ item.note }}</p>
+
+                                <div class="mt-1.5 flex flex-wrap items-center gap-3">
+                                    <button type="button" class="text-[11px] font-medium text-[#0b3c6f] hover:underline disabled:opacity-50" :disabled="busyItemId === item.id" @click="startEditNote(item)">
+                                        {{ item.note ? 'Ubah catatan' : '+ Tambah catatan' }}
+                                    </button>
+                                    <button type="button" class="text-[11px] font-medium text-rose-600 hover:underline disabled:opacity-50" :disabled="busyItemId === item.id" @click="removeItem(item)">
+                                        Hapus
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="flex h-9 shrink-0 items-center rounded-lg border border-[#dce4ee]">
+                                <button type="button" class="h-9 w-8 text-[#0b3c6f] disabled:opacity-50" :disabled="busyItemId === item.id" @click="updateQuantity(item, item.quantity - 1)">
+                                    <MahasiswaIcon name="minus" class="mx-auto" :size="14" />
+                                </button>
+                                <span class="w-6 text-center text-xs font-bold">{{ item.quantity }}</span>
+                                <button type="button" class="h-9 w-8 text-[#0b3c6f] disabled:opacity-40" :disabled="busyItemId === item.id || item.quantity >= item.stok" @click="updateQuantity(item, item.quantity + 1)">
+                                    <MahasiswaIcon name="plus" class="mx-auto" :size="14" />
+                                </button>
+                            </div>
+                        </article>
+                    </div>
+                </section>
+
+                <Link href="/mahasiswa/menu" class="inline-flex items-center gap-2 text-xs font-semibold text-[#0b3c6f] hover:underline">
+                    <MahasiswaIcon name="arrow-left" :size="15" /> Tambah menu lainnya
+                </Link>
+            </div>
+
+            <aside class="rounded-xl border border-[#dce4ee] bg-white p-4 shadow-sm sm:p-5 xl:sticky xl:top-28">
+                <h2 class="text-base font-bold text-[#172033]">Ringkasan pesanan</h2>
+                <div class="mt-4 flex justify-between text-xs text-[#66758a]">
+                    <span>Total item</span>
+                    <span>{{ mahasiswaStore.itemCount }}</span>
+                </div>
+                <div class="mt-3 flex justify-between text-xs text-[#66758a]">
+                    <span>Subtotal</span>
+                    <span>{{ formatRupiah(mahasiswaStore.subtotal) }}</span>
+                </div>
+                <div class="my-4 h-px bg-[#edf1f6]"></div>
+                <div class="flex justify-between text-sm font-bold text-[#172033]">
+                    <span>Total</span>
+                    <span class="text-[#0b3c6f]">{{ formatRupiah(mahasiswaStore.subtotal) }}</span>
+                </div>
+                <p class="mt-2 text-[11px] leading-5 text-[#66758a]">Pembayaran diproses melalui QRIS dinamis saat checkout.</p>
+                <Link href="/mahasiswa/checkout" class="mt-5 flex h-11 w-full items-center justify-center rounded-lg bg-[#0b3c6f] text-xs font-semibold text-white hover:bg-[#164d80]">
+                    Lanjut ke checkout
+                </Link>
+            </aside>
+        </div>
+
+        <section v-else class="rounded-xl border border-dashed border-[#cbd5e1] bg-white px-4 py-14 text-center">
+            <span class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#edf3fa] text-[#0b3c6f]">
+                <MahasiswaIcon name="cart" :size="26" />
+            </span>
+            <h2 class="mt-4 text-base font-bold text-[#172033]">Keranjangmu masih kosong</h2>
+            <p class="mt-1 text-xs text-[#66758a]">Yuk, temukan menu dari tenant Foodcourt UNESA.</p>
+            <Link href="/mahasiswa/menu" class="mt-4 inline-flex h-10 items-center justify-center rounded-lg bg-[#0b3c6f] px-5 text-xs font-semibold text-white hover:bg-[#164d80]">
+                Jelajahi menu
+            </Link>
+        </section>
     </div>
 </template>

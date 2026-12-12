@@ -37,4 +37,9 @@ class Transaksi extends Model
     {
         return $this->belongsTo(User::class, 'id_pembeli');
     }
+
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(Refund::class, 'id_transaksi');
+    }
 }

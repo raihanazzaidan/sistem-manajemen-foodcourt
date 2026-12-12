@@ -1,77 +1,195 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
-import CustomerLayout from '../../Layouts/CustomerLayout.vue'
-import CustomerIcon from '../../Components/Customer/CustomerIcon.vue'
-import FoodCard from '../../Components/Customer/FoodCard.vue'
-import { customerStore, dummyTenants } from '../../Utils/customer'
+import MahasiswaLayout from '../../Layouts/MahasiswaLayout.vue'
+import MahasiswaIcon from '../../Components/Mahasiswa/MahasiswaIcon.vue'
+import FoodCard from '../../Components/Mahasiswa/FoodCard.vue'
+import { mahasiswaStore, formatRupiah, imageUrl, normalizeCategory } from '../../Utils/mahasiswa'
 
-defineOptions({ layout: CustomerLayout })
+defineOptions({ layout: MahasiswaLayout })
 
 const props = defineProps({
-    tenantId: { type: [String, Number], default: 1 },
+    menuId: { type: [String, Number], default: null },
+    menu: { type: Object, default: null },
 })
 
-const tenant = computed(() => dummyTenants.find(item => String(item.id) === String(props.tenantId)) || dummyTenants[0])
+const quantity = ref(1)
+const note = ref('')
+const adding = ref(false)
+const toast = ref('')
+let toastTimer = null
 
-function addMenu(menu) {
-    customerStore.addToCart(menu, tenant.value)
+function showToast(message) {
+    toast.value = message
+    window.clearTimeout(toastTimer)
+    toastTimer = window.setTimeout(() => { toast.value = '' }, 2600)
 }
 
-function openMenu(menu) {
-    router.visit(`/customer/menu/${menu.id}`)
+onBeforeUnmount(() => window.clearTimeout(toastTimer))
+
+const menuData = computed(() => {
+    const raw = props.menu
+    if (!raw) return null
+    return {
+        ...raw,
+        foto: imageUrl(raw.foto, 'menu'),
+        kategori: normalizeCategory(raw.kategori),
+        deskripsi: raw.deskripsi || 'Menu pilihan dari tenant Foodcourt UNESA.',
+        harga: Number(raw.harga || 0),
+        stok: Number(raw.stok || 0),
+    }
+})
+
+const tenant = computed(() => {
+    const stan = props.menu?.stan
+    if (!stan) return null
+    return {
+        ...stan,
+        logo: imageUrl(stan.logo, 'stan'),
+        eta: stan.estimasi_siap || '10-15 mnt',
+        is_open: stan.is_open !== false,
+        menus: (stan.menus || [])
+            .filter(item => Number(item.id) !== Number(props.menu?.id))
+            .map(item => ({
+                ...item,
+                foto: imageUrl(item.foto, 'menu'),
+                kategori: normalizeCategory(item.kategori),
+                deskripsi: item.deskripsi || 'Menu pilihan dari tenant.',
+                harga: Number(item.harga || 0),
+                stok: Number(item.stok || 0),
+            })),
+    }
+})
+
+const inCartQuantity = computed(() => menuData.value ? mahasiswaStore.getCartQuantity(menuData.value.id) : 0)
+const remainingStock = computed(() => menuData.value ? Math.max(0, menuData.value.stok - inCartQuantity.value) : 0)
+
+async function addMainMenu() {
+    if (!menuData.value || remainingStock.value <= 0 || adding.value) return
+    if (tenant.value && !tenant.value.is_open) {
+        showToast(`${tenant.value.nama_stan} sedang tutup saat ini.`)
+        return
+    }
+    adding.value = true
+    toast.value = ''
+    try {
+        await mahasiswaStore.addToCart(menuData.value, tenant.value, quantity.value, note.value)
+        showToast(`${quantity.value}× ${menuData.value.nama_menu} ditambahkan ke keranjang`)
+        note.value = ''
+        quantity.value = 1
+    } catch (error) {
+        showToast(error.message || 'Gagal menambahkan menu ke keranjang.')
+    } finally {
+        adding.value = false
+    }
+}
+
+async function addRelatedMenu(item) {
+    if (tenant.value && !tenant.value.is_open) {
+        showToast(`${tenant.value.nama_stan} sedang tutup saat ini.`)
+        return
+    }
+    try {
+        await mahasiswaStore.addToCart(item, tenant.value)
+        showToast(`${item.nama_menu} ditambahkan ke keranjang`)
+    } catch (error) {
+        showToast(error.message || 'Gagal menambahkan menu ke keranjang.')
+    }
+}
+
+function openMenu(item) {
+    router.visit(`/mahasiswa/menu/${item.id}`)
 }
 </script>
 
 <template>
-    <Head :title="`${tenant.nama_stan} · Foodcourt UNESA`"/>
+    <Head :title="`${menuData?.nama_menu || 'Detail Menu'} · Foodcourt UNESA`" />
 
     <div class="space-y-5">
-        <Link href="/customer/menu" class="inline-flex items-center gap-2 text-xs font-semibold text-[#0b3c6f] hover:underline">
-            <CustomerIcon name="arrow-left" :size="16"/> Kembali ke jelajah tenant
+        <Link href="/mahasiswa/menu" class="inline-flex items-center gap-2 text-xs font-semibold text-[#0b3c6f] hover:underline">
+            <MahasiswaIcon name="arrow-left" :size="16" /> Kembali ke jelajah menu
         </Link>
 
-        <!-- INFORMASI TENANT -->
-        <section class="overflow-hidden rounded-2xl border border-[#dce4ee] bg-white shadow-sm">
-            <div class="relative h-48 sm:h-64">
-                <img :src="tenant.cover" :alt="tenant.nama_stan" class="h-full w-full object-cover">
-                <div class="absolute inset-0 bg-gradient-to-t from-[#0b1f36]/85 via-transparent to-transparent"></div>
-                <span class="absolute bottom-4 left-4 rounded-full bg-emerald-500 px-3 py-1 text-[10px] font-bold text-white">Tenant buka</span>
-            </div>
-
-            <div class="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-6">
-                <img :src="tenant.logo" :alt="tenant.nama_stan" class="h-16 w-16 rounded-xl border border-[#e5eaf1] object-cover sm:h-20 sm:w-20">
-
-                <div class="min-w-0 flex-1">
-                    <h1 class="text-xl font-bold text-[#172033] sm:text-2xl">{{ tenant.nama_stan }}</h1>
-                    <p class="mt-1 text-xs text-[#66758a] sm:text-sm">{{ tenant.deskripsi }}</p>
-
-                    <div class="mt-2 flex flex-wrap items-center gap-3 text-xs text-[#66758a]">
-                        <span class="flex items-center gap-1">
-                            <CustomerIcon name="star" :size="14" class="text-amber-500"/> {{ tenant.rating }} rating
-                        </span>
-                        <span>{{ tenant.kategori }}</span>
-                        <span>{{ tenant.eta }}</span>
-                        <span>{{ tenant.menus.length }} menu tersedia</span>
-                    </div>
+        <section v-if="menuData" class="overflow-hidden rounded-2xl border border-[#dce4ee] bg-white shadow-sm">
+            <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,420px)_1fr]">
+                <div class="aspect-[4/3] w-full bg-[#edf3fa] lg:aspect-auto lg:h-full">
+                    <img :src="menuData.foto" :alt="menuData.nama_menu" class="h-full w-full object-cover">
                 </div>
 
-                <Link href="/customer/cart" class="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0b3c6f] px-4 text-xs font-semibold text-white hover:bg-[#164d80]">
-                    <CustomerIcon name="cart" :size="16"/> Keranjang {{ customerStore.itemCount }}
-                </Link>
+                <div class="flex flex-col justify-between gap-5 p-5 sm:p-6">
+                    <div class="space-y-3">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="rounded-full bg-[#edf3fa] px-3 py-1 text-[11px] font-bold text-[#0b3c6f]">{{ menuData.kategori }}</span>
+                            <span class="rounded-full px-3 py-1 text-[11px] font-semibold" :class="menuData.stok > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'">
+                                {{ menuData.stok > 0 ? `Tersedia ${menuData.stok}` : 'Stok habis' }}
+                            </span>
+                        </div>
+
+                        <h1 class="text-xl font-bold text-[#172033] sm:text-2xl">{{ menuData.nama_menu }}</h1>
+                        <p class="text-sm leading-6 text-[#66758a]">{{ menuData.deskripsi }}</p>
+                        <p class="text-xl font-extrabold text-[#0b3c6f]">{{ formatRupiah(menuData.harga) }}</p>
+
+                        <div v-if="tenant" class="flex items-center gap-3 rounded-xl border border-[#edf1f6] bg-[#fafbfd] p-3">
+                            <img :src="tenant.logo" :alt="tenant.nama_stan" class="h-11 w-11 rounded-lg border border-[#e5eaf1] object-cover">
+                            <div class="min-w-0 flex-1">
+                                <Link :href="`/mahasiswa/tenant/${tenant.id}`" class="block truncate text-sm font-bold text-[#172033] hover:text-[#0b3c6f]">
+                                    {{ tenant.nama_stan }}
+                                </Link>
+                                <p class="mt-0.5 text-xs text-[#66758a]">
+                                    {{ tenant.is_open ? 'Buka' : 'Tutup' }} · {{ tenant.eta }}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="space-y-3 border-t border-[#edf1f6] pt-4">
+                        <div>
+                            <label class="text-xs font-semibold text-[#475569]">Catatan untuk tenant (opsional)</label>
+                            <input v-model="note" type="text" maxlength="500" placeholder="Contoh: pedas sedang, tanpa bawang..." class="mt-1.5 h-10 w-full rounded-lg border border-[#dce4ee] px-3 text-xs outline-none focus:border-[#0b3c6f]">
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-3">
+                            <div class="flex h-10 items-center rounded-lg border border-[#dce4ee]">
+                                <button type="button" class="h-10 w-9 text-[#0b3c6f]" @click="quantity = Math.max(1, quantity - 1)">
+                                    <MahasiswaIcon name="minus" class="mx-auto" :size="14" />
+                                </button>
+                                <span class="w-8 text-center text-xs font-bold">{{ quantity }}</span>
+                                <button type="button" class="h-10 w-9 text-[#0b3c6f] disabled:opacity-40" :disabled="quantity >= Math.max(1, remainingStock)" @click="quantity = Math.min(Math.max(1, remainingStock), quantity + 1)">
+                                    <MahasiswaIcon name="plus" class="mx-auto" :size="14" />
+                                </button>
+                            </div>
+
+                            <button type="button" class="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-[#0b3c6f] px-4 text-xs font-semibold text-white hover:bg-[#164d80] disabled:bg-slate-300" :disabled="remainingStock <= 0 || (tenant && !tenant.is_open) || adding" @click="addMainMenu">
+                                <MahasiswaIcon name="cart" :size="16" />
+                                {{ adding ? 'Menambahkan...' : (tenant && !tenant.is_open ? 'Stan sedang tutup' : (remainingStock <= 0 && menuData.stok > 0 ? 'Stok sudah di keranjang' : 'Tambah ke keranjang')) }}
+                            </button>
+
+                            <Link href="/mahasiswa/cart" class="inline-flex h-10 items-center justify-center rounded-lg border border-[#dce4ee] px-4 text-xs font-semibold text-[#0b3c6f] hover:bg-[#f5f7fa]">
+                                Keranjang ({{ mahasiswaStore.itemCount }})
+                            </Link>
+                        </div>
+
+                        <p v-if="inCartQuantity > 0" class="text-[11px] font-medium text-[#0b3c6f]">
+                            Sudah ada {{ inCartQuantity }}× di keranjang (sisa stok dapat ditambah: {{ remainingStock }}).
+                        </p>
+                    </div>
+                </div>
             </div>
         </section>
 
-        <!-- DAFTAR MENU TENANT -->
-        <section class="space-y-3">
+        <section v-if="tenant?.menus?.length" class="space-y-3">
             <div>
-                <h2 class="text-base font-bold text-[#172033] sm:text-lg">Menu dari {{ tenant.nama_stan }}</h2>
-                <p class="mt-0.5 text-xs text-[#66758a]">Pilih menu yang ingin kamu pesan.</p>
+                <h2 class="text-base font-bold text-[#172033] sm:text-lg">Menu lain dari {{ tenant.nama_stan }}</h2>
+                <p class="mt-0.5 text-xs text-[#66758a]">Lengkapi pesananmu dari tenant yang sama.</p>
             </div>
-
-            <div class="space-y-2.5">
-                <FoodCard v-for="menu in tenant.menus" :key="menu.id" :menu="menu" compact @select="openMenu" @add="addMenu"/>
+            <div class="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
+                <FoodCard v-for="item in tenant.menus" :key="item.id" :menu="item" :tenant-open="tenant.is_open" :cart-quantity="mahasiswaStore.getCartQuantity(item.id)" @select="openMenu" @add="addRelatedMenu" />
             </div>
         </section>
+    </div>
+
+    <div v-if="toast" class="fixed bottom-5 left-1/2 z-[80] flex -translate-x-1/2 items-center gap-3 rounded-lg bg-[#172033] px-4 py-3 text-xs font-medium text-white shadow-xl">
+        <span>{{ toast }}</span>
+        <Link href="/mahasiswa/cart" class="shrink-0 font-bold text-[#f6c453] hover:underline">Lihat keranjang →</Link>
     </div>
 </template>

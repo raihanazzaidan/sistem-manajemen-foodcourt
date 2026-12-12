@@ -132,7 +132,7 @@ class AdminDanTenantLengkapTest extends TestCase
             'email' => 'andi@student.unesa.ac.id',
             'password' => 'password123',
             'role' => 'mahasiswa',
-        ])->assertRedirect(route('customer.home'));
+        ])->assertRedirect(route('mahasiswa.home'));
 
         $this->post('/keluar');
 

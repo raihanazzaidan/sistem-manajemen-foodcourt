@@ -1,6 +1,6 @@
 <script setup>
-import { formatRupiah } from '../../Utils/customer'
-import CustomerIcon from './CustomerIcon.vue'
+import { formatRupiah } from '../../Utils/mahasiswa'
+import MahasiswaIcon from './MahasiswaIcon.vue'
 defineProps({ tenant: { type: Object, required: true } })
 const emit = defineEmits(['open', 'select-menu', 'add-menu'])
 </script>
@@ -18,7 +18,7 @@ const emit = defineEmits(['open', 'select-menu', 'add-menu'])
                     <span class="block truncate text-sm font-bold text-[#172033]">{{ tenant.nama_stan }}</span>
                     <span class="mt-1 block text-xs text-[#66758a]">{{ tenant.kategori }} · {{ tenant.menuCount }} menu</span>
                 </span>
-                <span class="flex items-center gap-1 text-xs font-semibold text-[#475569]"><CustomerIcon name="star" :size="13" class="text-amber-500"/> {{ tenant.rating }}</span>
+                <span class="flex items-center gap-1 text-xs font-semibold text-[#475569]"><MahasiswaIcon name="star" :size="13" class="text-amber-500"/> {{ tenant.rating }}</span>
             </div>
         </button>
         <div class="grid grid-cols-2 gap-2 border-t border-[#edf1f6] p-3 sm:grid-cols-3">

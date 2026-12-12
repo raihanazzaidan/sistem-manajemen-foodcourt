@@ -1,11 +1,12 @@
 <?php
 
-namespace App\Http\Controllers\Pembeli;
+namespace App\Http\Controllers\Mahasiswa;
 
 use App\Http\Controllers\Controller;
 use App\Models\ItemKeranjang;
 use App\Models\Keranjang;
 use App\Models\Menu;
+use App\Services\StanAvailabilityService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -17,7 +18,7 @@ class KeranjangController extends Controller
         $keranjang = Keranjang::query()
             ->firstOrCreate(['id_pembeli' => $request->user()->id]);
 
-        $keranjang->load(['items.menu.stan']);
+        $keranjang->load(['items.menu.stan.pengaturanOperasional']);
 
         $ringkasanPerStan = $keranjang->items
             ->groupBy(fn (ItemKeranjang $item): int => (int) $item->menu?->id_stan)
@@ -47,7 +48,7 @@ class KeranjangController extends Controller
         ]);
     }
 
-    public function storeItem(Request $request): JsonResponse
+    public function storeItem(Request $request, StanAvailabilityService $availabilityService): JsonResponse
     {
         $validated = $request->validate([
             'id_menu' => ['required', 'integer', 'exists:menus,id'],
@@ -55,11 +56,17 @@ class KeranjangController extends Controller
             'catatan' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $menu = Menu::with('stan')->findOrFail($validated['id_menu']);
+        $menu = Menu::with('stan.pengaturanOperasional')->findOrFail($validated['id_menu']);
 
-        if ($menu->stan?->status !== 'aktif') {
+        if ($menu->stan === null || $menu->stan->status !== 'aktif') {
             throw ValidationException::withMessages([
                 'id_menu' => ["Stan '{$menu->stan?->nama_stan}' sedang tidak aktif."],
+            ]);
+        }
+
+        if (! $availabilityService->isCurrentlyOpen($menu->stan)) {
+            throw ValidationException::withMessages([
+                'id_menu' => ["Stan '{$menu->stan->nama_stan}' sedang tutup saat ini."],
             ]);
         }
 
@@ -79,10 +86,12 @@ class KeranjangController extends Controller
             ]);
         }
 
+        $incomingNote = isset($validated['catatan']) ? trim((string) $validated['catatan']) : '';
+
         if ($existingItem !== null) {
             $existingItem->update([
                 'jumlah' => $jumlahBaru,
-                'catatan' => array_key_exists('catatan', $validated) ? $validated['catatan'] : $existingItem->catatan,
+                'catatan' => $incomingNote !== '' ? $incomingNote : $existingItem->catatan,
             ]);
             $item = $existingItem->fresh(['menu.stan']);
         } else {
@@ -90,7 +99,7 @@ class KeranjangController extends Controller
                 'id_keranjang' => $keranjang->id,
                 'id_menu' => $menu->id,
                 'jumlah' => $validated['jumlah'],
-                'catatan' => $validated['catatan'] ?? null,
+                'catatan' => $incomingNote !== '' ? $incomingNote : null,
             ]);
             $item->load('menu.stan');
         }

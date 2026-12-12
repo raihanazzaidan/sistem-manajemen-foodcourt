@@ -16,6 +16,14 @@ class RoleMiddleware
             abort(403, 'Anda tidak memiliki akses ke halaman ini.');
         }
 
+        if ($user->role === 'mahasiswa') {
+            $user->loadMissing('mahasiswa');
+
+            if ($user->mahasiswa !== null && $user->mahasiswa->status !== 'aktif') {
+                abort(403, 'Akun mahasiswa Anda sedang dinonaktifkan.');
+            }
+        }
+
         return $next($request);
     }
 }

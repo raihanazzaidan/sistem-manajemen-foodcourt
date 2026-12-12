@@ -51,7 +51,7 @@ class DashboardController extends Controller
             ->latest()
             ->take(5)
             ->get()
-            ->map(fn(Pesanan $pesanan): array => [
+            ->map(fn (Pesanan $pesanan): array => [
                 'id' => $pesanan->id,
                 'nomor_antrean' => $pesanan->nomor_antrean,
                 'kode_transaksi' => $pesanan->transaksi?->kode_transaksi ?? '-',
@@ -66,35 +66,51 @@ class DashboardController extends Controller
 
         $hasPengaturanStan = Schema::hasTable('pengaturan_stans');
 
-        $stans = Stan::query()
-            ->when($hasPengaturanStan, fn($query) => $query->with('pengaturanOperasional'))
+        $stansCollection = Stan::query()
+            ->when($hasPengaturanStan, fn ($query) => $query->with('pengaturanOperasional'))
             ->with([
-                'menus' => fn($query) => $query
-                    ->where('stok', '>', 0)
-                    ->orderBy('nama_menu')
-                    ->take(4),
+                'menus' => fn ($query) => $query->orderBy('nama_menu'),
             ])
             ->where('status', 'aktif')
             ->orderBy('nama_stan')
-            ->get()
-            ->map(fn(Stan $stan): array => [
+            ->get();
+
+        $mapMenu = static fn ($menu): array => [
+            'id' => $menu->id,
+            'id_stan' => $menu->id_stan,
+            'nama_menu' => $menu->nama_menu,
+            'deskripsi' => $menu->deskripsi ?? 'Menu pilihan dari stan.',
+            'kategori' => $menu->kategori,
+            'foto' => $menu->foto,
+            'harga' => (int) $menu->harga,
+            'stok' => (int) $menu->stok,
+        ];
+
+        $stans = $stansCollection
+            ->map(fn (Stan $stan): array => [
                 'id' => $stan->id,
                 'nama_stan' => $stan->nama_stan,
                 'deskripsi' => $stan->deskripsi ?? 'Tersedia berbagai pilihan menu foodcourt.',
                 'kategori' => ucfirst((string) ($stan->kategori ?? 'Makanan')),
+                'logo' => $stan->logo,
+                'alamat' => $stan->alamat,
                 'is_open' => $hasPengaturanStan
                     ? $availabilityService->isCurrentlyOpen($stan)
                     : ($stan->status === 'aktif'),
                 'estimasi_siap' => $hasPengaturanStan
                     ? ($stan->pengaturanOperasional?->estimasi_siap ?? '10-15 mnt')
                     : '10-15 mnt',
-                'menus' => $stan->menus->map(fn($menu): array => [
-                    'id' => $menu->id,
-                    'nama_menu' => $menu->nama_menu,
-                    'harga' => (int) $menu->harga,
-                    'stok' => (int) $menu->stok,
-                ])->values()->all(),
+                'menus' => $stan->menus
+                    ->where('stok', '>', 0)
+                    ->take(4)
+                    ->map($mapMenu)
+                    ->values()
+                    ->all(),
             ])
+            ->values();
+
+        $allMenus = $stansCollection
+            ->flatMap(fn (Stan $stan) => $stan->menus->map($mapMenu))
             ->values();
 
         $announcements = Pengumuman::query()
@@ -102,12 +118,12 @@ class DashboardController extends Controller
             ->latest()
             ->take(3)
             ->get(['id', 'judul', 'isi', 'mulai', 'selesai'])
-            ->map(fn(Pengumuman $item): array => [
+            ->map(fn (Pengumuman $item): array => [
                 'id' => $item->id,
                 'judul' => $item->judul,
                 'isi' => $item->isi,
                 'periode' => $item->selesai
-                    ? 'Berlaku s/d ' . $item->selesai->translatedFormat('d M Y')
+                    ? 'Berlaku s/d '.$item->selesai->translatedFormat('d M Y')
                     : 'Informasi Foodcourt',
             ])
             ->values();
@@ -121,6 +137,7 @@ class DashboardController extends Controller
             ],
             'recentOrders' => $recentOrders,
             'stans' => $stans,
+            'allMenus' => $allMenus,
             'announcements' => $announcements,
         ]);
     }
