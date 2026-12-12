@@ -117,7 +117,7 @@ Route::prefix('tenant')
             return Inertia::render('Tenant/Pesanan', [
                 'stan' => $stan,
                 'pesanans' => $stan
-                    ? Pesanan::with(['meja:id,nomor,keterangan', 'pembeli:id,name', 'menuPesanans'])
+                    ? Pesanan::with(['meja:id,nomor,keterangan', 'pembeli:id,name', 'transaksi:id,kode_transaksi,status_pembayaran,status,paid_at', 'menuPesanans.menu'])
                         ->where('id_stan', $stan->id)
                         ->whereNotIn('status', ['menunggu pembayaran', 'dibatalkan'])
                         ->oldest()
@@ -133,7 +133,7 @@ Route::prefix('tenant')
             return Inertia::render('Tenant/Riwayat', [
                 'stan' => $stan,
                 'pesanans' => $stan
-                    ? Pesanan::with(['meja:id,nomor', 'transaksi:id,kode_transaksi,status_pembayaran,paid_at', 'menuPesanans'])
+                    ? Pesanan::with(['meja:id,nomor', 'transaksi:id,kode_transaksi,status_pembayaran,paid_at', 'menuPesanans.menu'])
                         ->where('id_stan', $stan->id)
                         ->whereIn('status', ['selesai', 'dibatalkan'])
                         ->latest()

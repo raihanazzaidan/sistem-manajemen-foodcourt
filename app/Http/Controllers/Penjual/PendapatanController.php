@@ -58,7 +58,7 @@ class PendapatanController extends Controller
                 'transaksi:id,kode_transaksi,status_pembayaran,paid_at',
                 'pembeli:id,name',
                 'meja:id,nomor',
-                'menuPesanans',
+                'menuPesanans.menu',
             ])
             ->when($statusSettlement !== null, fn (Builder $q): Builder => $q->where('status_settlement', $statusSettlement))
             ->latest()

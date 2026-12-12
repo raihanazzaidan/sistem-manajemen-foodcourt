@@ -11,6 +11,7 @@ use App\Http\Controllers\MidtransWebhookController;
 use App\Http\Controllers\Pembeli\CheckoutController;
 use App\Http\Controllers\Pembeli\KeranjangController;
 use App\Http\Controllers\Penjual\MenuController;
+use App\Http\Controllers\Penjual\OperasionalController;
 use App\Http\Controllers\Penjual\PendapatanController;
 use App\Http\Controllers\Penjual\PesananController;
 use App\Http\Controllers\Penjual\StanController;
@@ -101,6 +102,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('stan', [StanController::class, 'store']);
         Route::put('stan/{stan}', [StanController::class, 'update']);
         Route::apiResource('menu', MenuController::class)->except(['index', 'show']);
+
+        // Pengaturan outlet, jam operasional, layanan, dan notifikasi.
+        Route::get('penjual/operasional', [OperasionalController::class, 'index']);
+        Route::put('penjual/operasional', [OperasionalController::class, 'update']);
 
         // Operasional Pesanan & Walk-In Stan
         Route::get('penjual/pesanan', [PesananController::class, 'index']);

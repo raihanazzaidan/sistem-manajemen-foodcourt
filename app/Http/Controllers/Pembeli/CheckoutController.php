@@ -13,6 +13,7 @@ use App\Models\Refund;
 use App\Models\Transaksi;
 use App\Services\ActivityLogger;
 use App\Services\MidtransQrisService;
+use App\Services\StanAvailabilityService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -144,6 +145,8 @@ class CheckoutController extends Controller
                             'stan' => ["Stan untuk menu '{$menu->nama_menu}' sedang tidak aktif."],
                         ]);
                     }
+                    // Validasi buka/tutup outlet, jadwal mingguan/khusus, dan tipe layanan.
+                    app(StanAvailabilityService::class)->assertCanAcceptOrder($menu->stan, $validated['tipe_order']);
 
                     $preparedItems[] = [
                         'menu' => $menu,

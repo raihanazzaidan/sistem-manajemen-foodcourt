@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Stan extends Model
@@ -17,6 +18,7 @@ class Stan extends Model
         'deskripsi',
         'kategori',
         'phone',
+        'alamat',
         'status',
         'logo',
         'bank_name',
@@ -48,6 +50,11 @@ class Stan extends Model
     public function pesanans(): HasMany
     {
         return $this->hasMany(Pesanan::class, 'id_stan');
+    }
+
+    public function pengaturanOperasional(): HasOne
+    {
+        return $this->hasOne(PengaturanStan::class, 'id_stan');
     }
 
     public function deletedBy(): BelongsTo

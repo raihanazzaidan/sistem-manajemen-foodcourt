@@ -242,6 +242,10 @@ async function pollIncomingOrders() {
         })
 
         incoming.forEach(notifyIncomingOrder)
+
+        if (incoming.length > 0) {
+            window.dispatchEvent(new CustomEvent('tenant:orders-updated', { detail: { orders: incoming } }))
+        }
     } catch {
         // Polling tidak mengganggu aktivitas halaman jika API gagal.
     }

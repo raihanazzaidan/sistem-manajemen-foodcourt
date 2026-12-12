@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Penjual;
 use App\Http\Controllers\Controller;
 use App\Models\Stan;
 use App\Services\ActivityLogger;
+use App\Services\StanAvailabilityService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -13,13 +14,16 @@ use Illuminate\Validation\ValidationException;
 
 class StanController extends Controller
 {
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, StanAvailabilityService $availabilityService): JsonResponse
     {
-        $stans = Stan::with('user')
+        $stans = Stan::with(['user', 'pengaturanOperasional'])
             ->when($request->kategori, fn ($q, $kategori) => $q->where('kategori', $kategori))
             ->when($request->status, fn ($q, $status) => $q->where('status', $status))
             ->latest()
-            ->get();
+            ->get()
+            ->each(function (Stan $stan) use ($availabilityService): void {
+                $stan->setAttribute('is_currently_open', $availabilityService->isCurrentlyOpen($stan));
+            });
 
         return response()->json([
             'success' => true,
@@ -44,6 +48,7 @@ class StanController extends Controller
             'deskripsi' => ['nullable', 'string', 'max:255'],
             'kategori' => ['nullable', Rule::in(['makanan berat', 'makanan ringan', 'minuman'])],
             'phone' => ['nullable', 'string', 'max:30'],
+            'alamat' => ['nullable', 'string', 'max:1000'],
             'status' => ['nullable', Rule::in(['aktif', 'nonaktif'])],
             'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'bank_name' => ['nullable', 'string', 'max:100'],
@@ -74,12 +79,15 @@ class StanController extends Controller
         ], 201);
     }
 
-    public function show(Stan $stan): JsonResponse
+    public function show(Stan $stan, StanAvailabilityService $availabilityService): JsonResponse
     {
+        $stan->load(['user', 'menus', 'pengaturanOperasional']);
+        $stan->setAttribute('is_currently_open', $availabilityService->isCurrentlyOpen($stan));
+
         return response()->json([
             'success' => true,
             'message' => 'Detail stan berhasil diambil.',
-            'data' => $stan->load(['user', 'menus']),
+            'data' => $stan,
         ]);
     }
 
@@ -116,6 +124,7 @@ class StanController extends Controller
             'deskripsi' => ['nullable', 'string', 'max:255'],
             'kategori' => ['sometimes', 'required', Rule::in(['makanan berat', 'makanan ringan', 'minuman'])],
             'phone' => ['nullable', 'string', 'max:30'],
+            'alamat' => ['nullable', 'string', 'max:1000'],
             'status' => ['sometimes', 'required', Rule::in(['aktif', 'nonaktif'])],
             'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'bank_name' => ['nullable', 'string', 'max:100'],

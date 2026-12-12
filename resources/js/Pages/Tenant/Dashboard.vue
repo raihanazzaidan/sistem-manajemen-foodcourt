@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Head, Link } from '@inertiajs/vue3'
 import TenantLayout from '../../Layouts/TenantLayout.vue'
 import AdminIcon from '../../Components/AdminIcon.vue'
@@ -35,9 +35,11 @@ const recentOrders = computed(() => [...orders.value].sort((a, b) => new Date(b.
 const isOpen = computed(() => operational.value ? (operational.value.is_currently_open ?? operational.value.is_open !== false) : true)
 const storeInitial = computed(() => (stan.value?.nama_stan || 'S').trim().slice(0, 1).toUpperCase())
 
-async function loadDashboard() {
-    loading.value = true
-    errorMessage.value = ''
+async function loadDashboard({ silent = false } = {}) {
+    if (!silent) {
+        loading.value = true
+        errorMessage.value = ''
+    }
     const today = localDate()
     const results = await Promise.allSettled([
         tenantRequest(`/api/penjual/pesanan?tanggal=${today}`),
@@ -47,7 +49,7 @@ async function loadDashboard() {
 
     if (results[0].status === 'fulfilled') {
         orders.value = Array.isArray(results[0].value.data?.pesanans) ? results[0].value.data.pesanans : []
-    } else {
+    } else if (!silent) {
         errorMessage.value = results[0].reason?.message || 'Ringkasan pesanan gagal dimuat.'
     }
 
@@ -64,10 +66,27 @@ async function loadDashboard() {
     }
 
     if (results[2].status === 'fulfilled') operational.value = results[2].value.data?.pengaturan || results[2].value.data || null
-    loading.value = false
+    if (!silent) loading.value = false
 }
 
-onMounted(loadDashboard)
+let autoRefreshTimer = null
+
+function handleOrdersUpdated() {
+    loadDashboard({ silent: true })
+}
+
+onMounted(() => {
+    loadDashboard()
+    window.addEventListener('tenant:orders-updated', handleOrdersUpdated)
+    autoRefreshTimer = window.setInterval(() => {
+        if (document.visibilityState === 'visible') loadDashboard({ silent: true })
+    }, 15000)
+})
+
+onBeforeUnmount(() => {
+    window.removeEventListener('tenant:orders-updated', handleOrdersUpdated)
+    window.clearInterval(autoRefreshTimer)
+})
 </script>
 
 <template>
