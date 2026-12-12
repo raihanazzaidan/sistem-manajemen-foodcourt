@@ -131,12 +131,12 @@ class InertiaIntegrationTest extends TestCase
 
         // Mahasiswa dilarang mengakses halaman tenant
         $this->actingAs($mahasiswa)
-            ->get('/tenant/dashboard')
+            ->get('/stan/dashboard')
             ->assertForbidden();
 
         // Penjual dapat mengakses halaman tenant dengan relasi stan di shared auth.user
         $this->actingAs($penjual)
-            ->get('/tenant/pesanan')
+            ->get('/stan/pesanan')
             ->assertOk()
             ->assertInertia(
                 fn(Assert $page) => $page

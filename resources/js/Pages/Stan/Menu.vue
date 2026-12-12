@@ -1,9 +1,9 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Head } from '@inertiajs/vue3'
-import StanLayout from '../../Layouts/TenantLayout.vue'
-import SelectMenu from '../../Components/Tenant/SelectMenu.vue'
-import { formatCurrency, formatNumber, imageUrl, tenantRequest } from '../../Utils/tenant.js'
+import StanLayout from '../../Layouts/StanLayout.vue'
+import SelectMenu from '../../Components/Stan/SelectMenu.vue'
+import { formatCurrency, formatNumber, imageUrl, stanRequest } from '../../Utils/stan.js'
 
 defineOptions({ layout: StanLayout })
 
@@ -157,7 +157,7 @@ async function saveMenu() {
         if (editingMenu.value) body.append('_method', 'PUT')
 
         const url = editingMenu.value ? `/api/menu/${editingMenu.value.id}` : '/api/menu'
-        const payload = await tenantRequest(url, { method: 'POST', body })
+        const payload = await stanRequest(url, { method: 'POST', body })
         if (editingMenu.value) {
             menus.value = menus.value.map(menu => Number(menu.id) === Number(payload.data.id) ? payload.data : menu)
             successMessage.value = 'Menu berhasil diperbarui.'
@@ -190,7 +190,7 @@ async function saveStock() {
     savingStock.value = true
     stockError.value = ''
     try {
-        const payload = await tenantRequest(`/api/menu/${stockMenu.value.id}`, { method: 'PUT', body: { stok: Number(stockValue.value) } })
+        const payload = await stanRequest(`/api/menu/${stockMenu.value.id}`, { method: 'PUT', body: { stok: Number(stockValue.value) } })
         menus.value = menus.value.map(menu => Number(menu.id) === Number(payload.data.id) ? payload.data : menu)
         successMessage.value = `Stok ${payload.data.nama_menu} berhasil diperbarui.`
         stockMenu.value = null
@@ -206,7 +206,7 @@ async function deleteMenu(menu) {
     deletingId.value = menu.id
     errorMessage.value = ''
     try {
-        const payload = await tenantRequest(`/api/menu/${menu.id}`, { method: 'DELETE' })
+        const payload = await stanRequest(`/api/menu/${menu.id}`, { method: 'DELETE' })
         menus.value = menus.value.filter(item => Number(item.id) !== Number(menu.id))
         showModal.value = false
         successMessage.value = payload.message || 'Menu berhasil dihapus.'

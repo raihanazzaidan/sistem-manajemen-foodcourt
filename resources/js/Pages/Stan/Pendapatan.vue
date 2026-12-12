@@ -1,11 +1,11 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Head, Link } from '@inertiajs/vue3'
-import TenantLayout from '../../Layouts/TenantLayout.vue'
-import SelectMenu from '../../Components/Tenant/SelectMenu.vue'
-import { formatCurrency, formatDateTime, formatNumber, localDate, tenantRequest } from '../../Utils/tenant'
+import StanLayout from '../../Layouts/StanLayout.vue'
+import SelectMenu from '../../Components/Stan/SelectMenu.vue'
+import { formatCurrency, formatDateTime, formatNumber, localDate, stanRequest } from '../../Utils/stan'
 
-defineOptions({ layout: TenantLayout })
+defineOptions({ layout: StanLayout })
 
 const props = defineProps({ stan: { type: Object, default: null } })
 const stan = ref(props.stan)
@@ -18,6 +18,9 @@ const summary = ref({
     total_pendapatan: 0,
     total_belum_dicairkan: 0,
     total_sudah_dicairkan: 0,
+    jumlah_walk_in: 0,
+    total_walk_in: 0,
+    total_omzet_gabungan: 0,
 })
 const allOrders = ref([])
 const filteredOrders = ref([])
@@ -142,7 +145,7 @@ async function loadPendapatan() {
 
     try {
         const query = params.toString()
-        const payload = await tenantRequest(`/api/penjual/pendapatan${query ? `?${query}` : ''}`)
+        const payload = await stanRequest(`/api/penjual/pendapatan${query ? `?${query}` : ''}`)
         const data = payload.data || {}
         stan.value = data.stan || stan.value
         summary.value = {
@@ -152,6 +155,9 @@ async function loadPendapatan() {
             total_pendapatan: Number(data.ringkasan?.total_pendapatan || 0),
             total_belum_dicairkan: Number(data.ringkasan?.saldo_belum_dicairkan || 0),
             total_sudah_dicairkan: Number(data.ringkasan?.saldo_sudah_dicairkan || 0),
+            jumlah_walk_in: Number(data.ringkasan?.jumlah_walk_in || 0),
+            total_walk_in: Number(data.ringkasan?.total_walk_in || 0),
+            total_omzet_gabungan: Number(data.ringkasan?.total_omzet_gabungan || 0),
         }
         filteredOrders.value = Array.isArray(data.pesanans) ? data.pesanans : []
 
@@ -178,7 +184,7 @@ async function loadWithdrawals() {
     withdrawError.value = ''
 
     try {
-        const payload = await tenantRequest('/api/penjual/pendapatan')
+        const payload = await stanRequest('/api/penjual/pendapatan')
         const data = payload.data || {}
         withdrawals.value = Array.isArray(data.pengajuan_pencairans) ? data.pengajuan_pencairans : []
         saldoBisaDitarik.value = Number(data.ringkasan?.saldo_belum_dicairkan || 0)
@@ -224,7 +230,7 @@ async function submitWithdraw() {
     withdrawSuccess.value = ''
 
     try {
-        const payload = await tenantRequest('/api/penjual/pendapatan/ajukan-pencairan', {
+        const payload = await stanRequest('/api/penjual/pendapatan/ajukan-pencairan', {
             method: 'POST',
             body: { catatan_tenant: withdrawForm.value.catatan_tenant.trim() || null },
         })
@@ -355,9 +361,10 @@ onBeforeUnmount(() => revealObserver?.disconnect())
             </article>
 
             <div class="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-3 xl:col-span-4 xl:grid-cols-1">
-                <article class="flex min-h-[84px] min-w-0 flex-col justify-center gap-2 rounded-xl border border-gray-200 bg-white p-3.5 shadow-sm sm:min-h-[100px] sm:p-5">
-                    <p class="text-xs font-medium text-[#66758a] sm:text-sm">Total Online</p>
-                    <p class="break-words text-lg font-bold leading-tight text-[#111827] sm:text-2xl">{{ formatCurrency(summary.total_pendapatan) }}</p>
+                <article class="flex min-h-[84px] min-w-0 flex-col justify-center gap-1.5 rounded-xl border border-gray-200 bg-white p-3.5 shadow-sm sm:min-h-[100px] sm:p-5">
+                    <p class="text-xs font-medium text-[#66758a] sm:text-sm">Total Online &amp; Walk-In</p>
+                    <p class="break-words text-lg font-bold leading-tight text-[#111827] sm:text-2xl">{{ formatCurrency(summary.total_omzet_gabungan || summary.total_pendapatan) }}</p>
+                    <p class="text-[11px] text-[#66758a]">Online {{ formatCurrency(summary.total_pendapatan) }} · Walk-In {{ formatCurrency(summary.total_walk_in) }} ({{ formatNumber(summary.jumlah_walk_in) }})</p>
                 </article>
                 <article class="flex min-h-[84px] min-w-0 flex-col justify-center gap-2 rounded-xl border border-gray-200 bg-white p-3.5 shadow-sm sm:min-h-[100px] sm:p-5">
                     <p class="text-xs font-medium text-[#66758a] sm:text-sm">Belum Cair</p>
@@ -529,7 +536,7 @@ onBeforeUnmount(() => revealObserver?.disconnect())
                     <div v-else class="mt-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-4 text-base leading-relaxed text-amber-800">
                         Rekening belum lengkap. Lengkapi data rekening di Profil Toko sebelum mengajukan pencairan.
                     </div>
-                    <Link href="/tenant/profil" class="mt-5 inline-flex items-center gap-2 text-base font-semibold text-[#0b3c6f] transition hover:text-[#092f56]">Kelola rekening <span aria-hidden="true">→</span></Link>
+                    <Link href="/stan/profil" class="mt-5 inline-flex items-center gap-2 text-base font-semibold text-[#0b3c6f] transition hover:text-[#092f56]">Kelola rekening <span aria-hidden="true">→</span></Link>
                 </section>
 
                 <section data-reveal class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
@@ -592,7 +599,7 @@ onBeforeUnmount(() => revealObserver?.disconnect())
                         </div>
                         <div v-else class="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-3 text-sm leading-relaxed text-amber-800">
                             Rekening belum lengkap. Lengkapi nama bank, nama pemilik, dan nomor rekening melalui menu Profil Toko → Rekening.
-                            <Link href="/tenant/profil" class="mt-2 inline-flex font-semibold text-[#0b3c6f] underline">Buka Profil Toko</Link>
+                            <Link href="/stan/profil" class="mt-2 inline-flex font-semibold text-[#0b3c6f] underline">Buka Profil Toko</Link>
                         </div>
                         <p v-if="hasBankAccount" class="mt-3 text-xs leading-relaxed text-[#8795a7]">Pastikan rekening masih aktif dan data penerima sudah benar. Perubahan rekening dilakukan melalui menu Profil Toko.</p>
                     </section>

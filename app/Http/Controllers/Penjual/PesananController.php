@@ -8,6 +8,7 @@ use App\Models\Menu;
 use App\Models\Pesanan;
 use App\Models\Stan;
 use App\Models\Transaksi;
+use App\Services\ActivityLogger;
 use App\Services\StanAvailabilityService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -94,7 +95,7 @@ class PesananController extends Controller
         }
 
         $validated = $request->validate([
-            'status' => ['required', Rule::in(['siap diambil', 'selesai'])],
+            'status' => ['required', Rule::in(['siap diambil', 'selesai', 'dibatalkan'])],
         ]);
 
         $newStatus = $validated['status'];
@@ -102,12 +103,13 @@ class PesananController extends Controller
         $updatedPesanan = DB::transaction(function () use ($pesanan, $newStatus): Pesanan {
             /** @var Pesanan $lockedPesanan */
             $lockedPesanan = Pesanan::query()
+                ->with('menuPesanans')
                 ->whereKey($pesanan->id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
             $allowedTransitions = [
-                'sedang diproses' => ['siap diambil'],
+                'sedang diproses' => ['siap diambil', 'dibatalkan'],
                 'siap diambil' => ['selesai'],
             ];
 
@@ -119,7 +121,35 @@ class PesananController extends Controller
                 ]);
             }
 
+            if ($newStatus === 'dibatalkan') {
+                foreach ($lockedPesanan->menuPesanans as $item) {
+                    if ($item->id_menu !== null) {
+                        Menu::query()
+                            ->whereKey($item->id_menu)
+                            ->increment('stok', $item->jumlah);
+                    }
+                }
+            }
+
             $lockedPesanan->update(['status' => $newStatus]);
+
+            if ($newStatus === 'dibatalkan' && $lockedPesanan->id_transaksi !== null) {
+                $lockedTransaksi = Transaksi::query()
+                    ->whereKey($lockedPesanan->id_transaksi)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($lockedTransaksi !== null) {
+                    $hasActiveOrders = Pesanan::query()
+                        ->where('id_transaksi', $lockedTransaksi->id)
+                        ->where('status', '!=', 'dibatalkan')
+                        ->exists();
+
+                    if (! $hasActiveOrders) {
+                        $lockedTransaksi->update(['status' => 'dibatalkan']);
+                    }
+                }
+            }
 
             if ($newStatus === 'selesai' && $lockedPesanan->id_transaksi !== null) {
                 $lockedTransaksi = Transaksi::query()
@@ -146,6 +176,14 @@ class PesananController extends Controller
                 'menuPesanans.menu',
             ]);
         });
+
+        ActivityLogger::log(
+            'Ubah',
+            'Pesanan',
+            "Mengubah status pesanan {$updatedPesanan->nomor_antrean} menjadi {$newStatus}",
+            $user,
+            ['pesanan_id' => $updatedPesanan->id, 'status' => $newStatus]
+        );
 
         return response()->json([
             'success' => true,

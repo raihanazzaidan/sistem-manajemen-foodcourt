@@ -114,6 +114,7 @@ Route::middleware('auth:sanctum')->group(function () {
         // Pengaturan outlet, jam operasional, layanan, dan notifikasi.
         Route::get('penjual/operasional', [OperasionalController::class, 'index']);
         Route::put('penjual/operasional', [OperasionalController::class, 'update']);
+        Route::put('penjual/password', [StanController::class, 'updatePassword']);
 
         // Operasional Pesanan & Walk-In Stan
         Route::get('penjual/pesanan', [PesananController::class, 'index']);

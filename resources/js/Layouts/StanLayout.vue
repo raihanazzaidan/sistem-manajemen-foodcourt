@@ -3,7 +3,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Link, router, usePage } from '@inertiajs/vue3'
 import AdminIcon from '../Components/AdminIcon.vue'
-import { imageUrl, localDate, tenantRequest } from '../Utils/tenant'
+import { imageUrl, localDate, stanRequest } from '../Utils/stan'
 
 const page = usePage()
 const sidebarOpen = ref(false)
@@ -38,37 +38,37 @@ const navigation = [
         label: 'Dashboard',
         mobileLabel: 'Dashboard',
         icon: 'dashboard',
-        href: '/tenant/dashboard',
+        href: '/stan/dashboard',
     },
     {
         label: 'Pesanan',
         mobileLabel: 'Pesanan',
         icon: 'orders',
-        href: '/tenant/pesanan',
+        href: '/stan/pesanan',
     },
     {
         label: 'Kelola Menu',
         mobileLabel: 'Menu',
         icon: 'menu-items',
-        href: '/tenant/menu',
+        href: '/stan/menu',
     },
     {
         label: 'Riwayat Pesanan',
         mobileLabel: 'Riwayat',
         icon: 'history',
-        href: '/tenant/riwayat',
+        href: '/stan/riwayat',
     },
     {
         label: 'Pendapatan',
         mobileLabel: 'Dana',
         icon: 'wallet',
-        href: '/tenant/pendapatan',
+        href: '/stan/pendapatan',
     },
     {
         label: 'Pengaturan Toko',
         mobileLabel: 'Toko',
         icon: 'store-settings',
-        href: '/tenant/profil',
+        href: '/stan/profil',
     },
 ]
 
@@ -215,7 +215,7 @@ async function pollIncomingOrders() {
     if (!stan.value?.id) return
 
     try {
-        const payload = await tenantRequest(
+        const payload = await stanRequest(
             `/api/penjual/pesanan?tanggal=${encodeURIComponent(localDate())}`
         )
 
@@ -244,7 +244,7 @@ async function pollIncomingOrders() {
         incoming.forEach(notifyIncomingOrder)
 
         if (incoming.length > 0) {
-            window.dispatchEvent(new CustomEvent('tenant:orders-updated', { detail: { orders: incoming } }))
+            window.dispatchEvent(new CustomEvent('stan:orders-updated', { detail: { orders: incoming } }))
         }
     } catch {
         // Polling tidak mengganggu aktivitas halaman jika API gagal.
@@ -274,7 +274,7 @@ onMounted(async () => {
     document.addEventListener('keydown', handleKeydown)
 
     try {
-        const settings = await tenantRequest('/api/penjual/operasional')
+        const settings = await stanRequest('/api/penjual/operasional')
         notificationSoundEnabled.value = settings.data?.pengaturan?.suara_notif !== false
     } catch {
         notificationSoundEnabled.value = true
@@ -390,7 +390,7 @@ onBeforeUnmount(() => {
                             <Link
                                 v-for="item in notifications"
                                 :key="`${item.id}-${item.time}`"
-                                href="/tenant/pesanan"
+                                href="/stan/pesanan"
                                 class="flex items-center justify-between gap-3 px-4 py-3 transition hover:bg-[#f8fafc]"
                                 @click="notificationOpen = false"
                             >
@@ -427,7 +427,7 @@ onBeforeUnmount(() => {
 
 <!-- PROFIL TOKO -->
                 <Link
-                    href="/tenant/profil"
+                    href="/stan/profil"
                     aria-label="Pengaturan toko"
                     title="Pengaturan Toko"
                     class="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white text-xs font-bold text-[#0b3c6f] shadow-sm ring-2 ring-white/25 transition hover:ring-white sm:h-10 sm:w-10 sm:text-sm"
@@ -447,7 +447,7 @@ onBeforeUnmount(() => {
 <!-- TOAST PESANAN BARU -->
         <Link
             v-if="toastOrder"
-            href="/tenant/pesanan"
+            href="/stan/pesanan"
             class="fixed right-3 top-[84px] z-50 flex max-w-[calc(100vw-24px)] items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs shadow-lg sm:right-6 sm:top-[96px]"
         >
             <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-white">
@@ -511,7 +511,7 @@ onBeforeUnmount(() => {
             <main
                 class="min-w-0 h-full w-full flex-1 overflow-x-clip overflow-y-auto px-3 py-4 pb-[calc(76px+env(safe-area-inset-bottom))] transition-[margin] duration-200 ease-in-out sm:px-6 sm:py-7 sm:pb-8 lg:ml-[76px] lg:px-8 xl:px-9 lg:py-8 lg:pb-8 lg:peer-hover:ml-[270px]"
             >
-                <div class="tenant-content min-w-0 w-full max-w-full">
+                <div class="stan-content min-w-0 w-full max-w-full">
                     <slot />
                 </div>
             </main>
@@ -634,7 +634,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style>
-.tenant-content {
+.stan-content {
     min-width: 0;
     width: 100%;
     max-width: 100%;
@@ -642,67 +642,67 @@ onBeforeUnmount(() => {
     font-family: Inter, Arial, sans-serif;
 }
 
-.tenant-content input,
-.tenant-content select,
-.tenant-content textarea {
+.stan-content input,
+.stan-content select,
+.stan-content textarea {
     min-width: 0;
     max-width: 100%;
     font-family: inherit;
 }
 
-.tenant-content button,
-.tenant-content a {
+.stan-content button,
+.stan-content a {
     -webkit-tap-highlight-color: transparent;
 }
 
-.tenant-content button:focus-visible,
-.tenant-content a:focus-visible,
-.tenant-content input:focus-visible,
-.tenant-content select:focus-visible,
-.tenant-content textarea:focus-visible {
+.stan-content button:focus-visible,
+.stan-content a:focus-visible,
+.stan-content input:focus-visible,
+.stan-content select:focus-visible,
+.stan-content textarea:focus-visible {
     outline: 2px solid rgba(11, 60, 111, 0.28);
     outline-offset: 2px;
 }
 
-.tenant-content table {
+.stan-content table {
     width: 100%;
     border-collapse: collapse;
 }
 
-.tenant-content table thead th {
+.stan-content table thead th {
     font-weight: 700;
     letter-spacing: 0.025em;
 }
 
-.tenant-content table tbody tr {
+.stan-content table tbody tr {
     transition: background-color 0.15s ease;
 }
 
-.tenant-content .overflow-x-auto {
+.stan-content .overflow-x-auto {
     overscroll-behavior-x: contain;
 }
 
-.tenant-content img {
+.stan-content img {
     max-width: 100%;
 }
 
-.tenant-content * {
+.stan-content * {
     min-width: 0;
 }
 
-.tenant-content input,
-.tenant-content textarea,
-.tenant-content button {
+.stan-content input,
+.stan-content textarea,
+.stan-content button {
     max-width: 100%;
 }
 
 @media (max-width: 639px) {
-    .tenant-content {
+    .stan-content {
         overflow-wrap: anywhere;
     }
 
-    .tenant-content pre,
-    .tenant-content table {
+    .stan-content pre,
+    .stan-content table {
         max-width: 100%;
     }
 }

@@ -1,11 +1,11 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { Head } from '@inertiajs/vue3'
-import TenantLayout from '../../Layouts/TenantLayout.vue'
-import SelectMenu from '../../Components/Tenant/SelectMenu.vue'
-import { formatCurrency, formatDateTime, formatNumber, imageUrl, orderStatusClass, orderStatusLabel } from '../../Utils/tenant'
+import StanLayout from '../../Layouts/StanLayout.vue'
+import SelectMenu from '../../Components/Stan/SelectMenu.vue'
+import { formatCurrency, formatDateTime, formatNumber, imageUrl, localDate, orderStatusClass, orderStatusLabel } from '../../Utils/stan'
 
-defineOptions({ layout: TenantLayout })
+defineOptions({ layout: StanLayout })
 
 const props = defineProps({
     stan: { type: Object, default: null },
@@ -26,14 +26,15 @@ const cancelledOrders = computed(() => props.pesanans.filter(order => order.stat
 const totalRevenue = computed(() => completedOrders.value.reduce((total, order) => total + Number(order.total_harga || 0), 0))
 
 function inPeriod(order) {
-    const date = String(order.created_at || '').slice(0, 10)
+    const date = localDate(order.created_at)
+    if (!date) return false
     const now = new Date()
-    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+    const today = localDate(now)
     if (periodFilter.value === 'hari_ini') return date === today
     if (periodFilter.value === '7_hari') {
         const earliest = new Date(now)
         earliest.setDate(now.getDate() - 6)
-        return date >= `${earliest.getFullYear()}-${String(earliest.getMonth() + 1).padStart(2, '0')}-${String(earliest.getDate()).padStart(2, '0')}` && date <= today
+        return date >= localDate(earliest) && date <= today
     }
     if (periodFilter.value === 'bulan_ini') return date.slice(0, 7) === today.slice(0, 7)
     if (periodFilter.value === 'custom') return (!startDate.value || date >= startDate.value) && (!endDate.value || date <= endDate.value)

@@ -53,6 +53,16 @@ class PendapatanController extends Controller
             ->where('status_settlement', 'sudah_dicairkan')
             ->sum('total_harga'));
 
+        $walkInOrders = Pesanan::query()
+            ->where('id_stan', $stan->id)
+            ->where('tipe_pesanan', 'walk-in')
+            ->where('status', '!=', 'dibatalkan')
+            ->when($tanggalMulai !== null, fn (Builder $q): Builder => $q->whereDate('created_at', '>=', $tanggalMulai))
+            ->when($tanggalSelesai !== null, fn (Builder $q): Builder => $q->whereDate('created_at', '<=', $tanggalSelesai))
+            ->get(['id', 'total_harga']);
+
+        $totalWalkIn = (int) round((float) $walkInOrders->sum('total_harga'));
+
         $pesanans = (clone $baseQuery)
             ->with([
                 'transaksi:id,kode_transaksi,status_pembayaran,paid_at',
@@ -89,6 +99,9 @@ class PendapatanController extends Controller
                     'total_pendapatan' => $totalPendapatan,
                     'saldo_belum_dicairkan' => $saldoBelumDicairkan,
                     'saldo_sudah_dicairkan' => $saldoSudahDicairkan,
+                    'jumlah_walk_in' => $walkInOrders->count(),
+                    'total_walk_in' => $totalWalkIn,
+                    'total_omzet_gabungan' => $totalPendapatan + $totalWalkIn,
                 ],
                 'pesanans' => $pesanans,
                 'pengajuan_aktif' => $pengajuanAktif,

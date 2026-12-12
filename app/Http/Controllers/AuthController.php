@@ -142,7 +142,7 @@ class AuthController extends Controller
 
         return match ($user->role) {
             'admin' => redirect()->route('admin.dashboard'),
-            'penjual' => redirect()->route('tenant.dashboard'),
+            'penjual' => redirect()->route('stan.dashboard'),
             'mahasiswa' => redirect()->route('mahasiswa.home'),
             default => redirect('/'),
         };

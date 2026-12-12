@@ -68,7 +68,7 @@ class AdminDanTenantLengkapTest extends TestCase
 
         // Non-admin tidak menerima prop adminNotifications
         $this->actingAs($penjual)
-            ->get('/tenant/dashboard')
+            ->get('/stan/dashboard')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('adminNotifications', null)
@@ -176,7 +176,7 @@ class AdminDanTenantLengkapTest extends TestCase
 
         // 1. Pengumuman terkirim ke Tenant/Dashboard
         $this->actingAs($penjual)
-            ->get('/tenant/dashboard')
+            ->get('/stan/dashboard')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Tenant/Dashboard')

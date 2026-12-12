@@ -335,7 +335,7 @@ class OperasionalDanKetersediaanStanTest extends TestCase
         ]);
 
         $this->actingAs($penjual)
-            ->get('/tenant/pesanan')
+            ->get('/stan/pesanan')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Tenant/Pesanan')

@@ -1,8 +1,8 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Head } from '@inertiajs/vue3'
-import TenantLayout from '../../Layouts/TenantLayout.vue'
-import SelectMenu from '../../Components/Tenant/SelectMenu.vue'
+import StanLayout from '../../Layouts/StanLayout.vue'
+import SelectMenu from '../../Components/Stan/SelectMenu.vue'
 import {
     formatCurrency,
     formatDateTime,
@@ -11,10 +11,10 @@ import {
     localDate,
     orderStatusClass,
     orderStatusLabel,
-    tenantRequest,
-} from '../../Utils/tenant'
+    stanRequest,
+} from '../../Utils/stan'
 
-defineOptions({ layout: TenantLayout })
+defineOptions({ layout: StanLayout })
 
 const props = defineProps({
     stan: { type: Object, default: null },
@@ -24,9 +24,11 @@ const props = defineProps({
 
 const orders = ref([...props.pesanans])
 const menus = ref([])
+const ops = ref(null)
 const loading = ref(false)
 const savingWalkIn = ref(false)
 const updatingId = ref(null)
+const confirmAction = ref(null)
 const errorMessage = ref('')
 const walkInError = ref('')
 const successMessage = ref('')
@@ -177,7 +179,7 @@ async function loadOrders({ silent = false } = {}) {
     if (customDate.value) params.set('tanggal', customDate.value)
 
     try {
-        const payload = await tenantRequest(`/api/penjual/pesanan?${params.toString()}`)
+        const payload = await stanRequest(`/api/penjual/pesanan?${params.toString()}`)
         orders.value = Array.isArray(payload.data?.pesanans) ? payload.data.pesanans : []
     } catch (error) {
         if (!silent) errorMessage.value = error.message || 'Daftar pesanan gagal dimuat.'
@@ -190,10 +192,21 @@ async function loadMenus() {
     if (!props.stan?.id) return
 
     try {
-        const payload = await tenantRequest(`/api/menu?id_stan=${encodeURIComponent(props.stan.id)}`)
+        const payload = await stanRequest(`/api/menu?id_stan=${encodeURIComponent(props.stan.id)}`)
         menus.value = Array.isArray(payload.data) ? payload.data : []
     } catch (error) {
         errorMessage.value = error.message || 'Daftar menu gagal dimuat.'
+    }
+}
+
+async function loadOperational() {
+    if (!props.stan?.id) return
+
+    try {
+        const payload = await stanRequest('/api/penjual/operasional')
+        ops.value = payload.data?.pengaturan || null
+    } catch {
+        ops.value = null
     }
 }
 
@@ -223,19 +236,28 @@ async function resetFilters() {
     await loadOrders()
 }
 
+function requestOrderStatus(order, status) {
+    confirmAction.value = { id: order.id, status }
+}
+
+function cancelConfirmAction() {
+    confirmAction.value = null
+}
+
+function isConfirming(order, status) {
+    return confirmAction.value !== null
+        && Number(confirmAction.value.id) === Number(order.id)
+        && confirmAction.value.status === status
+}
+
 async function updateOrderStatus(order, status) {
-    const actionText = status === 'siap diambil'
-        ? 'menandai pesanan siap diambil'
-        : 'menyelesaikan pesanan'
-
-    if (!window.confirm(`Yakin ingin ${actionText} ${order.nomor_antrean || `#${order.id}`}?`)) return
-
+    confirmAction.value = null
     updatingId.value = order.id
     errorMessage.value = ''
     successMessage.value = ''
 
     try {
-        const payload = await tenantRequest(`/api/penjual/pesanan/${order.id}/status`, {
+        const payload = await stanRequest(`/api/penjual/pesanan/${order.id}/status`, {
             method: 'PATCH',
             body: { status },
         })
@@ -247,6 +269,9 @@ async function updateOrderStatus(order, status) {
         if (selectedOrder.value && Number(selectedOrder.value.id) === Number(updated.id)) {
             selectedOrder.value = updated
         }
+        if (status === 'dibatalkan') {
+            loadMenus()
+        }
         successMessage.value = payload.message || 'Status pesanan berhasil diperbarui.'
     } catch (error) {
         errorMessage.value = error.message || 'Status pesanan gagal diperbarui.'
@@ -256,9 +281,69 @@ async function updateOrderStatus(order, status) {
 }
 
 function openWalkInModal() {
+    const canTakeaway = ops.value ? ops.value.layanan_takeaway !== false : true
+    const canDinein = ops.value ? ops.value.layanan_dinein !== false : true
     walkInForm.value = createWalkInForm()
+    if (!canTakeaway && canDinein) {
+        walkInForm.value.tipe_order = 'dine-in'
+    }
     walkInError.value = ''
     showWalkInModal.value = true
+}
+
+function escapeHtml(text) {
+    return String(text ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+}
+
+function printOrderReceipt(order) {
+    if (!order) return
+    const items = itemList(order)
+    const rows = items.map(item => `
+        <tr>
+            <td style="padding:4px 0;">${escapeHtml(item.jumlah)}x ${escapeHtml(itemName(item))}${item.catatan ? `<div style="font-size:11px;color:#555;">Catatan: ${escapeHtml(item.catatan)}</div>` : ''}</td>
+            <td style="padding:4px 0;text-align:right;white-space:nowrap;">${escapeHtml(formatCurrency(itemSubtotal(item)))}</td>
+        </tr>
+    `).join('')
+
+    const html = `<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Struk ${escapeHtml(order.nomor_antrean || `#${order.id}`)}</title>
+<style>
+  body { font-family: Arial, sans-serif; width: 300px; margin: 16px auto; color: #111; font-size: 12px; }
+  h1 { font-size: 15px; margin: 0 0 4px; text-align: center; }
+  .meta { text-align: center; color: #555; font-size: 11px; margin-bottom: 10px; }
+  .line { border-top: 1px dashed #999; margin: 8px 0; }
+  table { width: 100%; border-collapse: collapse; }
+  .total { font-size: 14px; font-weight: bold; display: flex; justify-content: space-between; margin-top: 6px; }
+  @media print { body { margin: 0; } }
+</style>
+</head>
+<body>
+  <h1>${escapeHtml(props.stan?.nama_stan || 'Foodcourt UNESA')}</h1>
+  <div class="meta">${escapeHtml(order.nomor_antrean || `#${order.id}`)} · ${escapeHtml(order.tipe_pesanan === 'walk-in' ? 'Walk-In' : 'Online')}<br>${escapeHtml(formatDateTime(order.created_at))}</div>
+  <div class="line"></div>
+  <div><strong>Pelanggan:</strong> ${escapeHtml(buyerName(order))}</div>
+  <div><strong>Penyajian:</strong> ${escapeHtml(orderLocation(order))}</div>
+  <div class="line"></div>
+  <table>${rows}</table>
+  <div class="line"></div>
+  <div class="total"><span>Total</span><span>${escapeHtml(formatCurrency(order.total_harga))}</span></div>
+  <script>window.onload = function () { window.print(); };<\/script>
+</body>
+</html>`
+
+    const popup = window.open('', '_blank', 'width=380,height=600')
+    if (popup) {
+        popup.document.open()
+        popup.document.write(html)
+        popup.document.close()
+    }
 }
 
 function addWalkInItem() {
@@ -297,7 +382,7 @@ async function submitWalkIn() {
     successMessage.value = ''
 
     try {
-        const payload = await tenantRequest('/api/penjual/pesanan/walk-in', {
+        const payload = await stanRequest('/api/penjual/pesanan/walk-in', {
             method: 'POST',
             body: {
                 tipe_order: walkInForm.value.tipe_order,
@@ -331,14 +416,15 @@ function handleOrdersUpdated() {
 onMounted(() => {
     loadOrders()
     loadMenus()
-    window.addEventListener('tenant:orders-updated', handleOrdersUpdated)
+    loadOperational()
+    window.addEventListener('stan:orders-updated', handleOrdersUpdated)
     autoRefreshTimer = window.setInterval(() => {
         if (document.visibilityState === 'visible') loadOrders({ silent: true })
     }, 15000)
 })
 
 onBeforeUnmount(() => {
-    window.removeEventListener('tenant:orders-updated', handleOrdersUpdated)
+    window.removeEventListener('stan:orders-updated', handleOrdersUpdated)
     window.clearInterval(autoRefreshTimer)
 })
 </script>
@@ -480,16 +566,57 @@ onBeforeUnmount(() => {
                             Detail pesanan
                         </button>
 
-                        <button
-                            v-if="order.status === 'sedang diproses' || order.status === 'siap diambil'"
-                            type="button"
-                            :disabled="Number(updatingId) === Number(order.id)"
-                            class="h-9 rounded-lg px-3.5 text-xs font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-50 sm:px-4"
-                            :class="order.status === 'siap diambil' ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-[#0b3c6f] hover:bg-[#164d80]'"
-                            @click="updateOrderStatus(order, order.status === 'siap diambil' ? 'selesai' : 'siap diambil')"
-                        >
-                            {{ Number(updatingId) === Number(order.id) ? 'Memproses...' : (order.status === 'siap diambil' ? 'Selesaikan' : 'Siap diambil') }}
-                        </button>
+                        <div v-if="order.status === 'sedang diproses' || order.status === 'siap diambil'" class="flex flex-wrap items-center gap-2">
+                            <template v-if="order.status === 'sedang diproses'">
+                                <div v-if="isConfirming(order, 'dibatalkan')" class="flex items-center gap-1.5">
+                                    <button
+                                        type="button"
+                                        :disabled="Number(updatingId) === Number(order.id)"
+                                        class="h-9 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white transition hover:bg-rose-700 disabled:opacity-50"
+                                        @click="updateOrderStatus(order, 'dibatalkan')"
+                                    >
+                                        {{ Number(updatingId) === Number(order.id) ? 'Membatalkan...' : 'Ya, batalkan' }}
+                                    </button>
+                                    <button type="button" class="h-9 rounded-lg border border-[#dce4ee] px-2.5 text-xs font-semibold text-[#475569]" @click="cancelConfirmAction">
+                                        Batal
+                                    </button>
+                                </div>
+                                <button
+                                    v-else
+                                    type="button"
+                                    :disabled="Number(updatingId) === Number(order.id)"
+                                    class="h-9 rounded-lg border border-rose-200 px-3 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                                    @click="requestOrderStatus(order, 'dibatalkan')"
+                                >
+                                    Batalkan
+                                </button>
+                            </template>
+
+                            <template v-if="isConfirming(order, order.status === 'siap diambil' ? 'selesai' : 'siap diambil')">
+                                <button
+                                    type="button"
+                                    :disabled="Number(updatingId) === Number(order.id)"
+                                    class="h-9 rounded-lg px-3.5 text-xs font-semibold text-white transition disabled:opacity-50"
+                                    :class="order.status === 'siap diambil' ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-[#0b3c6f] hover:bg-[#164d80]'"
+                                    @click="updateOrderStatus(order, order.status === 'siap diambil' ? 'selesai' : 'siap diambil')"
+                                >
+                                    {{ Number(updatingId) === Number(order.id) ? 'Memproses...' : 'Yakin?' }}
+                                </button>
+                                <button type="button" class="h-9 rounded-lg border border-[#dce4ee] px-2.5 text-xs font-semibold text-[#475569]" @click="cancelConfirmAction">
+                                    Batal
+                                </button>
+                            </template>
+                            <button
+                                v-else
+                                type="button"
+                                :disabled="Number(updatingId) === Number(order.id)"
+                                class="h-9 rounded-lg px-3.5 text-xs font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-50 sm:px-4"
+                                :class="order.status === 'siap diambil' ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-[#0b3c6f] hover:bg-[#164d80]'"
+                                @click="requestOrderStatus(order, order.status === 'siap diambil' ? 'selesai' : 'siap diambil')"
+                            >
+                                {{ order.status === 'siap diambil' ? 'Selesaikan' : 'Siap diambil' }}
+                            </button>
+                        </div>
                     </div>
                 </article>
             </div>
@@ -589,8 +716,9 @@ onBeforeUnmount(() => {
                     </section>
                 </div>
 
-                <footer class="shrink-0 border-t border-[#e8edf3] bg-white p-4 sm:px-6">
-                    <button type="button" class="h-11 w-full rounded-lg bg-[#0b3c6f] text-sm font-semibold text-white transition hover:bg-[#164d80]" @click="selectedOrder = null">Tutup detail</button>
+                <footer class="grid shrink-0 grid-cols-2 gap-2 border-t border-[#e8edf3] bg-white p-4 sm:px-6">
+                    <button type="button" class="h-11 rounded-lg border border-[#dce4ee] text-sm font-semibold text-[#0b3c6f] transition hover:bg-[#f8fafc]" @click="printOrderReceipt(selectedOrder)">Cetak struk</button>
+                    <button type="button" class="h-11 rounded-lg bg-[#0b3c6f] text-sm font-semibold text-white transition hover:bg-[#164d80]" @click="selectedOrder = null">Tutup detail</button>
                 </footer>
             </section>
         </div>
@@ -607,11 +735,14 @@ onBeforeUnmount(() => {
                 </header>
 
                 <div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
+                    <p v-if="ops && ops.is_currently_open === false" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                        Outlet sedang di luar jam buka atau ditutup sementara. Pesanan Walk-In hanya dapat dicatat saat outlet buka.
+                    </p>
                     <div>
                         <label class="mb-1.5 block text-xs font-semibold text-[#334155]">Tipe pesanan</label>
                         <div class="grid grid-cols-2 gap-2">
-                            <button type="button" class="h-10 rounded-lg border text-xs font-semibold transition sm:text-sm" :class="walkInForm.tipe_order === 'take-away' ? 'border-[#0b3c6f] bg-[#edf3fa] text-[#0b3c6f]' : 'border-[#dce4ee] text-[#475569]'" @click="walkInForm.tipe_order = 'take-away'">Take-Away</button>
-                            <button type="button" class="h-10 rounded-lg border text-xs font-semibold transition sm:text-sm" :class="walkInForm.tipe_order === 'dine-in' ? 'border-[#0b3c6f] bg-[#edf3fa] text-[#0b3c6f]' : 'border-[#dce4ee] text-[#475569]'" @click="walkInForm.tipe_order = 'dine-in'">Dine-In</button>
+                            <button type="button" :disabled="ops && ops.layanan_takeaway === false" class="h-10 rounded-lg border text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 sm:text-sm" :class="walkInForm.tipe_order === 'take-away' ? 'border-[#0b3c6f] bg-[#edf3fa] text-[#0b3c6f]' : 'border-[#dce4ee] text-[#475569]'" @click="walkInForm.tipe_order = 'take-away'">Take-Away</button>
+                            <button type="button" :disabled="ops && ops.layanan_dinein === false" class="h-10 rounded-lg border text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 sm:text-sm" :class="walkInForm.tipe_order === 'dine-in' ? 'border-[#0b3c6f] bg-[#edf3fa] text-[#0b3c6f]' : 'border-[#dce4ee] text-[#475569]'" @click="walkInForm.tipe_order = 'dine-in'">Dine-In</button>
                         </div>
                     </div>
 

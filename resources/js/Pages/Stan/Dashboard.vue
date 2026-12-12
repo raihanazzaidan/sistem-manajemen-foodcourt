@@ -1,11 +1,11 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Head, Link } from '@inertiajs/vue3'
-import TenantLayout from '../../Layouts/TenantLayout.vue'
+import StanLayout from '../../Layouts/StanLayout.vue'
 import AdminIcon from '../../Components/AdminIcon.vue'
-import { formatCurrency, formatDateTime, formatNumber, imageUrl, localDate, orderStatusClass, orderStatusLabel, tenantRequest } from '../../Utils/tenant'
+import { formatCurrency, formatDateTime, formatNumber, imageUrl, localDate, orderStatusClass, orderStatusLabel, stanRequest } from '../../Utils/stan'
 
-defineOptions({ layout: TenantLayout })
+defineOptions({ layout: StanLayout })
 
 const props = defineProps({
     stan: { type: Object, default: null },
@@ -22,12 +22,14 @@ const income = ref({
     jumlah_pesanan_lunas: 0,
     jumlah_belum_dicairkan: 0,
     jumlah_sudah_dicairkan: 0,
+    jumlah_walk_in: 0,
+    total_walk_in: 0,
 })
 const operational = ref(null)
 const loading = ref(false)
 const errorMessage = ref('')
 
-const todayOrders = computed(() => orders.value.filter(order => String(order.created_at || '').slice(0, 10) === localDate()))
+const todayOrders = computed(() => orders.value.filter(order => localDate(order.created_at) === localDate()))
 const processingOrders = computed(() => todayOrders.value.filter(order => order.status === 'sedang diproses'))
 const readyOrders = computed(() => todayOrders.value.filter(order => order.status === 'siap diambil'))
 const completedOrders = computed(() => todayOrders.value.filter(order => order.status === 'selesai'))
@@ -42,9 +44,9 @@ async function loadDashboard({ silent = false } = {}) {
     }
     const today = localDate()
     const results = await Promise.allSettled([
-        tenantRequest(`/api/penjual/pesanan?tanggal=${today}`),
-        tenantRequest(`/api/penjual/pendapatan?tanggal_mulai=${today}&tanggal_selesai=${today}`),
-        tenantRequest('/api/penjual/operasional'),
+        stanRequest(`/api/penjual/pesanan?tanggal=${today}`),
+        stanRequest(`/api/penjual/pendapatan?tanggal_mulai=${today}&tanggal_selesai=${today}`),
+        stanRequest('/api/penjual/operasional'),
     ])
 
     if (results[0].status === 'fulfilled') {
@@ -62,6 +64,8 @@ async function loadDashboard({ silent = false } = {}) {
             jumlah_pesanan_lunas: Number(summary.jumlah_pesanan_lunas || 0),
             jumlah_belum_dicairkan: Number(summary.jumlah_belum_dicairkan || 0),
             jumlah_sudah_dicairkan: Number(summary.jumlah_sudah_dicairkan || 0),
+            jumlah_walk_in: Number(summary.jumlah_walk_in || 0),
+            total_walk_in: Number(summary.total_walk_in || 0),
         }
     }
 
@@ -77,14 +81,14 @@ function handleOrdersUpdated() {
 
 onMounted(() => {
     loadDashboard()
-    window.addEventListener('tenant:orders-updated', handleOrdersUpdated)
+    window.addEventListener('stan:orders-updated', handleOrdersUpdated)
     autoRefreshTimer = window.setInterval(() => {
         if (document.visibilityState === 'visible') loadDashboard({ silent: true })
     }, 15000)
 })
 
 onBeforeUnmount(() => {
-    window.removeEventListener('tenant:orders-updated', handleOrdersUpdated)
+    window.removeEventListener('stan:orders-updated', handleOrdersUpdated)
     window.clearInterval(autoRefreshTimer)
 })
 </script>
@@ -114,7 +118,7 @@ onBeforeUnmount(() => {
                 <button type="button" class="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#dce4ee] px-4 text-xs font-semibold text-[#1e3a5f] hover:bg-[#f8fafc] sm:w-auto sm:text-sm" :disabled="loading" @click="loadDashboard">
                     <AdminIcon name="refresh-cw" :size="15" /> {{ loading ? 'Memuat...' : 'Muat ulang' }}
                 </button>
-                <Link href="/tenant/profil" class="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#0b3c6f] px-4 text-xs font-semibold text-white hover:bg-[#164d80] sm:w-auto sm:text-sm">
+                <Link href="/stan/profil" class="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#0b3c6f] px-4 text-xs font-semibold text-white hover:bg-[#164d80] sm:w-auto sm:text-sm">
                     Pengaturan toko <span aria-hidden="true">→</span>
                 </Link>
             </div>
@@ -135,9 +139,9 @@ onBeforeUnmount(() => {
                 <p class="mt-1 text-[10px] text-[#66758a] sm:text-xs">{{ formatNumber(processingOrders.length) }} perlu disiapkan</p>
             </article>
             <article class="min-w-0 rounded-xl border border-[#dce4ee] bg-white p-3.5 shadow-sm sm:p-5">
-                <p class="text-[11px] font-medium text-[#66758a] sm:text-sm">Omzet Online Hari Ini</p>
-                <p class="mt-1 break-words text-lg font-bold tracking-tight text-[#0b3c6f] sm:text-2xl">{{ loading ? '—' : formatCurrency(income.total_pendapatan) }}</p>
-                <p class="mt-1 text-[10px] text-[#66758a] sm:text-xs">{{ formatNumber(income.jumlah_pesanan_lunas) }} transaksi lunas</p>
+                <p class="text-[11px] font-medium text-[#66758a] sm:text-sm">Omzet Hari Ini</p>
+                <p class="mt-1 break-words text-lg font-bold tracking-tight text-[#0b3c6f] sm:text-2xl">{{ loading ? '—' : formatCurrency(income.total_pendapatan + income.total_walk_in) }}</p>
+                <p class="mt-1 text-[10px] text-[#66758a] sm:text-xs">Online {{ formatCurrency(income.total_pendapatan) }} · Walk-In {{ formatCurrency(income.total_walk_in) }}</p>
             </article>
             <article class="min-w-0 rounded-xl border border-[#dce4ee] bg-white p-3.5 shadow-sm sm:p-5">
                 <p class="text-[11px] font-medium text-[#66758a] sm:text-sm">Belum Dicairkan</p>
@@ -155,17 +159,17 @@ onBeforeUnmount(() => {
             <article class="min-w-0 rounded-xl border border-[#dce4ee] bg-white p-3.5 shadow-sm sm:p-5">
                 <div class="mb-3 flex items-center justify-between gap-2">
                     <div><h3 class="text-sm font-bold text-[#111827] sm:text-base">Antrean Pesanan</h3><p class="mt-0.5 text-[11px] text-[#66758a]">Status pesanan hari ini</p></div>
-                    <Link href="/tenant/pesanan" class="shrink-0 text-xs font-semibold text-[#0b3c6f] hover:underline">Kelola →</Link>
+                    <Link href="/stan/pesanan" class="shrink-0 text-xs font-semibold text-[#0b3c6f] hover:underline">Kelola →</Link>
                 </div>
                 <div class="grid grid-cols-3 gap-2">
-                    <Link href="/tenant/pesanan" class="min-w-0 rounded-lg bg-[#f5f7fa] px-2 py-3 text-center transition hover:bg-[#edf3fa]"><p class="text-xl font-bold text-blue-700">{{ loading ? '—' : processingOrders.length }}</p><p class="mt-1 text-[10px] font-semibold text-[#475569] sm:text-xs">Diproses</p></Link>
-                    <Link href="/tenant/pesanan" class="min-w-0 rounded-lg bg-[#f5f7fa] px-2 py-3 text-center transition hover:bg-[#edf3fa]"><p class="text-xl font-bold text-violet-700">{{ loading ? '—' : readyOrders.length }}</p><p class="mt-1 text-[10px] font-semibold text-[#475569] sm:text-xs">Siap Ambil</p></Link>
-                    <Link href="/tenant/riwayat" class="min-w-0 rounded-lg bg-[#f5f7fa] px-2 py-3 text-center transition hover:bg-[#edf3fa]"><p class="text-xl font-bold text-emerald-700">{{ loading ? '—' : completedOrders.length }}</p><p class="mt-1 text-[10px] font-semibold text-[#475569] sm:text-xs">Selesai</p></Link>
+                    <Link href="/stan/pesanan" class="min-w-0 rounded-lg bg-[#f5f7fa] px-2 py-3 text-center transition hover:bg-[#edf3fa]"><p class="text-xl font-bold text-blue-700">{{ loading ? '—' : processingOrders.length }}</p><p class="mt-1 text-[10px] font-semibold text-[#475569] sm:text-xs">Diproses</p></Link>
+                    <Link href="/stan/pesanan" class="min-w-0 rounded-lg bg-[#f5f7fa] px-2 py-3 text-center transition hover:bg-[#edf3fa]"><p class="text-xl font-bold text-violet-700">{{ loading ? '—' : readyOrders.length }}</p><p class="mt-1 text-[10px] font-semibold text-[#475569] sm:text-xs">Siap Ambil</p></Link>
+                    <Link href="/stan/riwayat" class="min-w-0 rounded-lg bg-[#f5f7fa] px-2 py-3 text-center transition hover:bg-[#edf3fa]"><p class="text-xl font-bold text-emerald-700">{{ loading ? '—' : completedOrders.length }}</p><p class="mt-1 text-[10px] font-semibold text-[#475569] sm:text-xs">Selesai</p></Link>
                 </div>
             </article>
 
             <article class="min-w-0 rounded-xl border border-[#dce4ee] bg-white p-3.5 shadow-sm sm:p-5">
-                <div class="mb-3 flex items-center justify-between gap-2"><div><h3 class="text-sm font-bold text-[#111827] sm:text-base">Pengelolaan Toko</h3><p class="mt-0.5 text-[11px] text-[#66758a]">Pengaturan penting outlet</p></div><Link href="/tenant/profil" class="shrink-0 text-xs font-semibold text-[#0b3c6f] hover:underline">Buka pengaturan →</Link></div>
+                <div class="mb-3 flex items-center justify-between gap-2"><div><h3 class="text-sm font-bold text-[#111827] sm:text-base">Pengelolaan Toko</h3><p class="mt-0.5 text-[11px] text-[#66758a]">Pengaturan penting outlet</p></div><Link href="/stan/profil" class="shrink-0 text-xs font-semibold text-[#0b3c6f] hover:underline">Buka pengaturan →</Link></div>
                 <div class="grid grid-cols-2 gap-2">
                     <div class="rounded-lg bg-[#f5f7fa] p-3"><p class="text-[10px] text-[#66758a] sm:text-xs">Status toko</p><p class="mt-1 text-sm font-bold" :class="isOpen ? 'text-emerald-700' : 'text-slate-600'">{{ isOpen ? 'Beroperasi' : 'Tutup' }}</p></div>
                     <div class="rounded-lg bg-[#f5f7fa] p-3"><p class="text-[10px] text-[#66758a] sm:text-xs">Rekening pencairan</p><p class="mt-1 truncate text-sm font-bold text-[#0b3c6f]">{{ stan?.bank_account_status === 'terverifikasi' ? 'Terverifikasi' : 'Perlu dicek' }}</p></div>
@@ -176,12 +180,12 @@ onBeforeUnmount(() => {
         <section class="min-w-0 overflow-hidden rounded-xl border border-[#dce4ee] bg-white shadow-sm">
             <div class="flex items-center justify-between gap-2 border-b border-[#edf1f6] px-3.5 py-3 sm:px-5 sm:py-4">
                 <div><h3 class="text-sm font-bold text-[#111827] sm:text-base">Pesanan Terbaru</h3><p class="mt-0.5 text-[11px] text-[#66758a]">Aktivitas terbaru pada stan</p></div>
-                <Link href="/tenant/pesanan" class="shrink-0 text-xs font-semibold text-[#0b3c6f] hover:underline">Lihat semua</Link>
+                <Link href="/stan/pesanan" class="shrink-0 text-xs font-semibold text-[#0b3c6f] hover:underline">Lihat semua</Link>
             </div>
             <div v-if="loading && !recentOrders.length" class="px-4 py-10 text-center text-xs text-[#66758a]">Memuat data pesanan...</div>
             <div v-else-if="!recentOrders.length" class="px-4 py-10 text-center"><p class="text-sm font-semibold text-[#111827]">Belum ada pesanan</p><p class="mt-1 text-xs text-[#66758a]">Pesanan baru akan muncul di sini.</p></div>
             <div v-else class="divide-y divide-[#edf1f6]">
-                <Link v-for="order in recentOrders" :key="order.id" href="/tenant/pesanan" class="flex min-w-0 items-center justify-between gap-3 px-3.5 py-3 transition hover:bg-[#fafbfd] sm:px-5 sm:py-3.5">
+                <Link v-for="order in recentOrders" :key="order.id" href="/stan/pesanan" class="flex min-w-0 items-center justify-between gap-3 px-3.5 py-3 transition hover:bg-[#fafbfd] sm:px-5 sm:py-3.5">
                     <div class="min-w-0 flex-1"><div class="flex flex-wrap items-center gap-1.5"><span class="text-xs font-bold text-[#111827] sm:text-sm">{{ order.nomor_antrean || `#${order.id}` }}</span><span class="rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset" :class="orderStatusClass(order.status)">{{ orderStatusLabel(order.status) }}</span></div><p class="mt-1 truncate text-[11px] text-[#66758a]">{{ order.pembeli?.name || (order.tipe_pesanan === 'walk-in' ? 'Walk-In' : 'Pembeli') }} · {{ order.tipe_pesanan === 'walk-in' ? 'Walk-In' : 'Online' }}</p></div>
                     <div class="shrink-0 text-right"><p class="text-xs font-bold text-[#111827] sm:text-sm">{{ formatCurrency(order.total_harga) }}</p><p class="mt-0.5 text-[10px] text-[#8b99aa]">{{ formatDateTime(order.created_at) }}</p></div>
                 </Link>

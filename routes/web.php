@@ -152,7 +152,7 @@ Route::prefix('stan')
             'stan' => $request->user()->stan,
         ]))->name('profil');
 
-        Route::get('/pendapatan', fn (Request $request) => Inertia::render('Tenant/Pendapatan', [
+        Route::get('/pendapatan', fn (Request $request) => Inertia::render('Stan/Pendapatan', [
             'stan' => $request->user()->stan,
         ]))->name('pendapatan');
     });

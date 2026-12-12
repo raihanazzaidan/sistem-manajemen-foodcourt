@@ -74,7 +74,7 @@ class TenantFrontendBackendConnectionTest extends TestCase
         ]);
 
         $this->actingAs($penjual)
-            ->get('/tenant/dashboard')
+            ->get('/stan/dashboard')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Tenant/Dashboard')
@@ -83,7 +83,7 @@ class TenantFrontendBackendConnectionTest extends TestCase
             );
 
         $this->actingAs($penjual)
-            ->get('/tenant/pesanan')
+            ->get('/stan/pesanan')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Tenant/Pesanan')
@@ -93,7 +93,7 @@ class TenantFrontendBackendConnectionTest extends TestCase
             );
 
         $this->actingAs($penjual)
-            ->get('/tenant/menu')
+            ->get('/stan/menu')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Tenant/Menu')
@@ -103,7 +103,7 @@ class TenantFrontendBackendConnectionTest extends TestCase
             );
 
         $this->actingAs($penjual)
-            ->get('/tenant/riwayat')
+            ->get('/stan/riwayat')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Tenant/Riwayat')
@@ -113,15 +113,15 @@ class TenantFrontendBackendConnectionTest extends TestCase
             );
 
         $this->actingAs($penjual)
-            ->get('/tenant/pendapatan')
+            ->get('/stan/pendapatan')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('Tenant/Pendapatan')
+                ->component('Stan/Pendapatan')
                 ->where('stan.id', $stan->id)
             );
 
         $this->actingAs($penjual)
-            ->get('/tenant/profil')
+            ->get('/stan/profil')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Tenant/Profil')

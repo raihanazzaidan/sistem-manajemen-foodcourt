@@ -8,6 +8,7 @@ use App\Services\ActivityLogger;
 use App\Services\StanAvailabilityService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -213,6 +214,33 @@ class StanController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Stan berhasil dihapus.',
+        ]);
+    }
+
+    public function updatePassword(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'current_password' => ['required', 'string', 'current_password'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        $user->update([
+            'password' => Hash::make($validated['password']),
+        ]);
+
+        ActivityLogger::log(
+            'Ubah',
+            'Keamanan Akun',
+            "Memperbarui kata sandi akun {$user->email}",
+            $user,
+            ['user_id' => $user->id]
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Kata sandi akun penjual berhasil diperbarui.',
         ]);
     }
 }

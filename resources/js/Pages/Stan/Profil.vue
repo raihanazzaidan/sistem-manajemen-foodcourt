@@ -1,11 +1,11 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Head, usePage } from '@inertiajs/vue3'
-import TenantLayout from '../../Layouts/TenantLayout.vue'
-import SelectMenu from '../../Components/Tenant/SelectMenu.vue'
-import { imageUrl, localDate, tenantRequest } from '../../Utils/tenant'
+import { Head, router, usePage } from '@inertiajs/vue3'
+import StanLayout from '../../Layouts/StanLayout.vue'
+import SelectMenu from '../../Components/Stan/SelectMenu.vue'
+import { imageUrl, localDate, stanRequest } from '../../Utils/stan'
 
-defineOptions({ layout: TenantLayout })
+defineOptions({ layout: StanLayout })
 
 const props = defineProps({ stan: { type: Object, default: null } })
 const page = usePage()
@@ -16,6 +16,15 @@ const savingProfile = ref(false)
 const savingBank = ref(false)
 const savingOps = ref(false)
 const loadingOps = ref(false)
+const securityOpen = ref(false)
+const savingPassword = ref(false)
+const passwordError = ref('')
+const passwordSuccess = ref('')
+const passwordForm = ref({
+    current_password: '',
+    password: '',
+    password_confirmation: '',
+})
 const errorMessage = ref('')
 const successMessage = ref('')
 const selectedLogo = ref(null)
@@ -113,7 +122,7 @@ async function loadOperations() {
     if (!stan.value?.id) return
     loadingOps.value = true
     try {
-        const payload = await tenantRequest('/api/penjual/operasional')
+        const payload = await stanRequest('/api/penjual/operasional')
         const saved = payload.data?.pengaturan || {}
         const defaults = defaultOperations()
         ops.value = {
@@ -132,11 +141,37 @@ async function loadOperations() {
     }
 }
 
+function onLogoChange(event) {
+    const file = event.target.files?.[0]
+    if (!file) return
+
+    errorMessage.value = ''
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+        errorMessage.value = 'Gunakan foto logo JPG, PNG, atau WEBP.'
+        event.target.value = ''
+        selectedLogo.value = null
+        return
+    }
+    if (file.size > 2 * 1024 * 1024) {
+        errorMessage.value = 'Ukuran logo maksimal 2 MB.'
+        event.target.value = ''
+        selectedLogo.value = null
+        return
+    }
+    selectedLogo.value = file
+}
+
+function clearSelectedLogo() {
+    selectedLogo.value = null
+    if (fileInput.value) fileInput.value.value = ''
+}
+
 async function saveProfile() {
     errorMessage.value = ''
     successMessage.value = ''
     if (!stan.value?.id) { errorMessage.value = 'Data stan belum tersedia.'; return }
     if (!form.value.nama_stan.trim()) { errorMessage.value = 'Nama outlet wajib diisi.'; return }
+    if (selectedLogo.value && !['image/jpeg', 'image/png', 'image/webp'].includes(selectedLogo.value.type)) { errorMessage.value = 'Gunakan foto logo JPG, PNG, atau WEBP.'; return }
     if (selectedLogo.value && selectedLogo.value.size > 2 * 1024 * 1024) { errorMessage.value = 'Ukuran logo maksimal 2 MB.'; return }
 
     savingProfile.value = true
@@ -149,10 +184,10 @@ async function saveProfile() {
         body.append('phone', form.value.phone.trim())
         body.append('alamat', form.value.alamat.trim())
         if (selectedLogo.value) body.append('logo', selectedLogo.value)
-        const payload = await tenantRequest(`/api/stan/${stan.value.id}`, { method: 'POST', body })
+        const payload = await stanRequest(`/api/stan/${stan.value.id}`, { method: 'POST', body })
         applyStan(payload.data)
-        selectedLogo.value = null
-        if (fileInput.value) fileInput.value.value = ''
+        clearSelectedLogo()
+        router.reload({ only: ['auth', 'stan'] })
         successMessage.value = payload.message || 'Profil outlet berhasil diperbarui.'
     } catch (error) {
         errorMessage.value = error.message || 'Profil outlet gagal disimpan.'
@@ -177,7 +212,7 @@ async function saveBank() {
 
     savingBank.value = true
     try {
-        const payload = await tenantRequest(`/api/stan/${stan.value.id}`, {
+        const payload = await stanRequest(`/api/stan/${stan.value.id}`, {
             method: 'PUT',
             body: {
                 bank_name: values[0],
@@ -186,6 +221,7 @@ async function saveBank() {
             },
         })
         applyStan(payload.data)
+        router.reload({ only: ['auth', 'stan'] })
         successMessage.value = payload.message || 'Rekening dikirim untuk verifikasi administrator.'
     } catch (error) {
         errorMessage.value = error.message || 'Rekening gagal disimpan.'
@@ -209,7 +245,7 @@ async function saveOperations() {
     }
     savingOps.value = true
     try {
-        const payload = await tenantRequest('/api/penjual/operasional', { method: 'PUT', body: ops.value })
+        const payload = await stanRequest('/api/penjual/operasional', { method: 'PUT', body: ops.value })
         ops.value = { ...ops.value, ...(payload.data?.pengaturan || {}) }
         successMessage.value = payload.message || 'Pengaturan operasional berhasil disimpan.'
     } catch (error) {
@@ -251,6 +287,39 @@ function addSpecialSchedule() {
 
 function removeSpecialSchedule(index) {
     ops.value.jadwal_khusus.splice(index, 1)
+}
+
+async function savePassword() {
+    if (savingPassword.value) return
+    passwordError.value = ''
+    passwordSuccess.value = ''
+
+    if (!passwordForm.value.current_password || !passwordForm.value.password) {
+        passwordError.value = 'Lengkapi kata sandi saat ini dan kata sandi baru.'
+        return
+    }
+    if (passwordForm.value.password.length < 8) {
+        passwordError.value = 'Kata sandi baru minimal 8 karakter.'
+        return
+    }
+    if (passwordForm.value.password !== passwordForm.value.password_confirmation) {
+        passwordError.value = 'Konfirmasi kata sandi baru tidak cocok.'
+        return
+    }
+
+    savingPassword.value = true
+    try {
+        const payload = await stanRequest('/api/penjual/password', {
+            method: 'PUT',
+            body: { ...passwordForm.value },
+        })
+        passwordSuccess.value = payload.message || 'Kata sandi akun berhasil diperbarui.'
+        passwordForm.value = { current_password: '', password: '', password_confirmation: '' }
+    } catch (error) {
+        passwordError.value = error.message || 'Gagal memperbarui kata sandi.'
+    } finally {
+        savingPassword.value = false
+    }
 }
 
 function testNotificationSound() {
@@ -330,7 +399,7 @@ onMounted(loadOperations)
             <form class="space-y-5" @submit.prevent="saveProfile">
                 <div class="flex flex-col gap-3 border-b border-[#edf1f6] pb-4 sm:flex-row sm:items-start sm:justify-between">
                     <div><h3 class="text-base font-bold text-[#111827] sm:text-lg">Informasi outlet</h3><p class="mt-1 text-xs text-[#64748b] sm:text-sm">Informasi dasar yang membantu pelanggan mengenali dan menghubungi outlet.</p></div>
-                    <label class="inline-flex h-10 cursor-pointer items-center justify-center rounded-lg bg-[#edf3fa] px-4 text-xs font-semibold text-[#0b3c6f] hover:bg-[#dce8f6] sm:shrink-0 sm:text-sm">Ubah logo<input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only" @change="selectedLogo = $event.target.files?.[0] || null"></label>
+                    <label class="inline-flex h-10 cursor-pointer items-center justify-center rounded-lg bg-[#edf3fa] px-4 text-xs font-semibold text-[#0b3c6f] hover:bg-[#dce8f6] sm:shrink-0 sm:text-sm">Ubah logo<input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only" @change="onLogoChange"></label>
                 </div>
                 <div class="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
                     <label class="block min-w-0 text-xs font-semibold text-[#334155] sm:col-span-2 sm:text-sm">Nama outlet<input v-model="form.nama_stan" type="text" maxlength="255" required placeholder="Nama stan atau outlet" class="mt-1.5 h-11 w-full min-w-0 rounded-lg border border-[#dce4ee] px-3.5 text-sm font-normal outline-none focus:border-[#0b3c6f]"></label>
@@ -339,7 +408,10 @@ onMounted(loadOperations)
                     <label class="block min-w-0 text-xs font-semibold text-[#334155] sm:col-span-2 sm:text-sm">Alamat outlet<textarea v-model="form.alamat" rows="2" maxlength="1000" placeholder="Gedung, lantai, nomor stan, atau petunjuk lokasi di area Foodcourt UNESA" class="mt-1.5 w-full min-w-0 resize-y rounded-lg border border-[#dce4ee] px-3.5 py-2.5 text-sm font-normal outline-none focus:border-[#0b3c6f]"></textarea><span class="mt-1 block text-[10px] font-normal text-[#94a3b8]">Cantumkan lokasi yang mudah ditemukan pelanggan.</span></label>
                     <label class="block min-w-0 text-xs font-semibold text-[#334155] sm:col-span-2 sm:text-sm"><span class="flex justify-between gap-2"><span>Deskripsi outlet</span><span class="text-[10px] font-normal text-[#94a3b8]">{{ form.deskripsi.length }}/255</span></span><textarea v-model="form.deskripsi" rows="3" maxlength="255" placeholder="Ceritakan menu andalan atau keunggulan outlet..." class="mt-1.5 w-full min-w-0 resize-y rounded-lg border border-[#dce4ee] px-3.5 py-2.5 text-sm font-normal outline-none focus:border-[#0b3c6f]"></textarea></label>
                 </div>
-                <div v-if="selectedLogo" class="rounded-lg bg-[#edf3fa] px-3 py-2 text-xs text-[#0b3c6f]">Logo baru dipilih: {{ selectedLogo.name }} · {{ Math.ceil(selectedLogo.size / 1024) }} KB</div>
+                <div v-if="selectedLogo" class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#edf3fa] px-3 py-2 text-xs text-[#0b3c6f]">
+                    <span>Logo baru dipilih: {{ selectedLogo.name }} · {{ Math.ceil(selectedLogo.size / 1024) }} KB</span>
+                    <button type="button" class="font-semibold underline hover:text-[#164d80]" @click="clearSelectedLogo">Batal pilih</button>
+                </div>
                 <div class="flex flex-col-reverse gap-2 border-t border-[#edf1f6] pt-4 sm:flex-row sm:items-center sm:justify-between"><p class="text-[11px] text-[#64748b]">Status aktivasi outlet dikelola administrator.</p><button type="submit" :disabled="savingProfile || !stan" class="h-11 w-full rounded-lg bg-[#0b3c6f] px-6 text-sm font-semibold text-white transition hover:bg-[#164d80] disabled:opacity-50 sm:w-auto">{{ savingProfile ? 'Menyimpan...' : 'Simpan informasi outlet' }}</button></div>
             </form>
         </section>
@@ -414,7 +486,39 @@ onMounted(loadOperations)
                 <div class="flex flex-wrap items-center justify-between gap-2 py-3"><dt class="text-xs text-[#64748b]">Peran</dt><dd class="text-sm font-semibold capitalize text-[#111827]">{{ user.role || 'penjual' }}</dd></div>
                 <div class="flex flex-wrap items-center justify-between gap-2 py-3"><dt class="text-xs text-[#64748b]">Status outlet</dt><dd class="text-sm font-semibold" :class="stan?.status === 'aktif' ? 'text-emerald-700' : 'text-amber-700'">{{ stan?.status === 'aktif' ? 'Aktif' : 'Menunggu aktivasi' }}</dd></div>
             </dl>
-            <p class="rounded-lg bg-[#f8fafc] p-3 text-xs leading-5 text-[#64748b]">Perubahan email, kata sandi, dan hak akses dikelola melalui proses akun terpisah atau administrator.</p>
+            <div class="border-t border-[#edf1f6] pt-4">
+                <button type="button" class="flex w-full items-center justify-between gap-3 rounded-xl border border-[#dce4ee] px-4 py-3 text-left transition hover:bg-[#f8fafc]" @click="securityOpen = !securityOpen">
+                    <div>
+                        <p class="text-sm font-semibold text-[#111827]">Ubah kata sandi</p>
+                        <p class="mt-0.5 text-xs text-[#64748b]">Perbarui kata sandi akun pengelola outlet.</p>
+                    </div>
+                    <span class="text-xs font-semibold text-[#0b3c6f]">{{ securityOpen ? 'Tutup' : 'Buka' }}</span>
+                </button>
+
+                <form v-if="securityOpen" class="mt-3 space-y-3 rounded-xl bg-[#f8fafc] p-4" @submit.prevent="savePassword">
+                    <label class="block text-xs font-semibold text-[#334155]">
+                        Kata sandi saat ini
+                        <input v-model="passwordForm.current_password" type="password" autocomplete="current-password" class="mt-1.5 h-10 w-full rounded-lg border border-[#dce4ee] bg-white px-3 text-sm font-normal outline-none focus:border-[#0b3c6f]" placeholder="Masukkan kata sandi saat ini">
+                    </label>
+                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <label class="block text-xs font-semibold text-[#334155]">
+                            Kata sandi baru
+                            <input v-model="passwordForm.password" type="password" autocomplete="new-password" class="mt-1.5 h-10 w-full rounded-lg border border-[#dce4ee] bg-white px-3 text-sm font-normal outline-none focus:border-[#0b3c6f]" placeholder="Minimal 8 karakter">
+                        </label>
+                        <label class="block text-xs font-semibold text-[#334155]">
+                            Konfirmasi kata sandi baru
+                            <input v-model="passwordForm.password_confirmation" type="password" autocomplete="new-password" class="mt-1.5 h-10 w-full rounded-lg border border-[#dce4ee] bg-white px-3 text-sm font-normal outline-none focus:border-[#0b3c6f]" placeholder="Ulangi kata sandi baru">
+                        </label>
+                    </div>
+                    <p v-if="passwordError" class="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{{ passwordError }}</p>
+                    <p v-if="passwordSuccess" class="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700">{{ passwordSuccess }}</p>
+                    <div class="flex justify-end">
+                        <button type="submit" :disabled="savingPassword" class="h-10 rounded-lg bg-[#0b3c6f] px-5 text-xs font-semibold text-white transition hover:bg-[#164d80] disabled:opacity-50">
+                            {{ savingPassword ? 'Menyimpan...' : 'Perbarui kata sandi' }}
+                        </button>
+                    </div>
+                </form>
+            </div>
         </section>
     </div>
 </template>
