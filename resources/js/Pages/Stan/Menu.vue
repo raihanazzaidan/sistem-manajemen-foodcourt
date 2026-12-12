@@ -1,8 +1,8 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Head } from '@inertiajs/vue3'
-import StanLayout from '../../Layouts/StanLayout.vue'
-import SelectMenu from '../../Components/Stan/SelectMenu.vue'
+import StanLayout from '../../Layouts/TenantLayout.vue'
+import SelectMenu from '../../Components/Tenant/SelectMenu.vue'
 import { formatCurrency, formatNumber, imageUrl, tenantRequest } from '../../Utils/tenant.js'
 
 defineOptions({ layout: StanLayout })
