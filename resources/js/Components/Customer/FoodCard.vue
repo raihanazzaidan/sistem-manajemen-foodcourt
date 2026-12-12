@@ -1,0 +1,44 @@
+<script setup>
+import { formatRupiah } from '../../Utils/customer'
+import CustomerIcon from './CustomerIcon.vue'
+
+defineProps({
+    menu: { type: Object, required: true },
+    compact: { type: Boolean, default: false },
+})
+
+const emit = defineEmits(['select', 'add'])
+</script>
+
+<template>
+    <article class="group flex min-w-0 gap-3 rounded-xl border border-[#e5eaf1] bg-white p-3 transition hover:border-[#c8d7e8] hover:shadow-sm sm:gap-4 sm:p-3.5" :class="compact ? 'flex-row items-center' : 'flex-col'">
+        <button v-if="compact" type="button" class="relative h-[92px] w-[108px] shrink-0 overflow-hidden rounded-lg bg-[#edf3fa] text-left sm:h-[112px] sm:w-[132px]" @click="emit('select', menu)">
+            <img :src="menu.foto" :alt="menu.nama_menu" loading="lazy" class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]">
+            <span v-if="menu.tag" class="absolute left-1.5 top-1.5 max-w-[calc(100%-12px)] truncate rounded-full bg-white/95 px-2 py-1 text-[10px] font-bold text-[#8a5a09] shadow-sm">{{ menu.tag }}</span>
+        </button>
+
+        <button v-else type="button" class="relative aspect-[5/3] w-full overflow-hidden rounded-lg bg-[#edf3fa] text-left" @click="emit('select', menu)">
+            <img :src="menu.foto" :alt="menu.nama_menu" loading="lazy" class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]">
+            <span v-if="menu.tag" class="absolute left-2 top-2 max-w-[calc(100%-16px)] truncate rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-bold text-[#8a5a09] shadow-sm">{{ menu.tag }}</span>
+        </button>
+
+        <div class="flex min-w-0 flex-1 flex-col justify-between gap-2 self-stretch">
+            <button type="button" class="min-w-0 text-left" @click="emit('select', menu)">
+                <span class="block truncate text-sm font-bold text-[#172033] sm:text-[15px]">{{ menu.nama_menu }}</span>
+                <span class="mt-1 line-clamp-2 block text-xs leading-5 text-[#66758a]">{{ menu.deskripsi }}</span>
+            </button>
+
+            <div class="flex flex-wrap items-end justify-between gap-2">
+                <div class="min-w-0">
+                    <p class="text-sm font-extrabold text-[#0b3c6f] sm:text-[15px]">{{ formatRupiah(menu.harga) }}</p>
+                    <p v-if="menu.harga_normal" class="mt-0.5 text-[11px] text-[#9aa4b2] line-through">{{ formatRupiah(menu.harga_normal) }}</p>
+                    <p class="mt-1 text-[11px] font-medium" :class="menu.stok > 0 ? 'text-emerald-700' : 'text-rose-600'">{{ menu.stok > 0 ? `Tersedia ${menu.stok}` : 'Stok habis' }}</p>
+                </div>
+
+                <button type="button" class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#0b3c6f] px-3.5 text-xs font-semibold text-white transition hover:bg-[#164d80] disabled:cursor-not-allowed disabled:bg-slate-300 sm:h-10 sm:px-4 sm:text-[13px]" :disabled="menu.stok <= 0" @click="emit('add', menu)">
+                    <CustomerIcon name="plus" :size="15" /> Tambah
+                </button>
+            </div>
+        </div>
+    </article>
+</template>
