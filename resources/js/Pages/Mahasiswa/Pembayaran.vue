@@ -174,154 +174,284 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <Head title="Pembayaran · Foodcourt UNESA" />
+    <Head title="Pembayaran · Foodcourt UNESA"/>
 
-    <div class="mx-auto max-w-5xl space-y-5">
-        <div>
-            <p class="text-xs font-semibold uppercase tracking-[0.12em] text-[#8a640e]">Pembayaran</p>
-            <h1 class="mt-1 text-xl font-bold text-[#172033] sm:text-2xl">Selesaikan pembayaran</h1>
-            <p class="mt-1 text-xs text-[#66758a] sm:text-sm">
-                {{ order?.payment_url ? 'Lanjutkan pembayaran melalui halaman iPaymu untuk menyelesaikan pesananmu.' : 'Scan QRIS di bawah ini untuk menyelesaikan pesananmu.' }}
-            </p>
-        </div>
+    <div class="w-full min-w-0 space-y-5 sm:space-y-6">
+        <!-- HEADER HALAMAN -->
+        <header class="flex flex-wrap items-end justify-between gap-3">
+            <div class="min-w-0">
+                <p class="text-xs font-bold uppercase tracking-[0.15em] text-[#a47718]">Pembayaran</p>
+                <h1 class="mt-1 text-2xl font-extrabold tracking-tight text-[#172033] sm:text-3xl">Selesaikan pembayaran</h1>
+            </div>
 
-        <section v-if="loading" class="rounded-xl border border-[#dce4ee] bg-white px-4 py-14 text-center text-xs text-[#66758a]">
+            <span v-if="order" class="inline-flex shrink-0 items-center gap-2 rounded-full px-3.5 py-2 text-xs font-bold uppercase tracking-wide" :class="paymentStatus === 'paid' ? 'bg-emerald-50 text-emerald-700' : paymentStatus === 'pending' ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'">
+                <span class="h-2 w-2 rounded-full" :class="paymentStatus === 'paid' ? 'bg-emerald-500' : paymentStatus === 'pending' ? 'bg-amber-500' : 'bg-rose-500'"></span>
+                {{ paymentStatus }}
+            </span>
+        </header>
+
+        <!-- LOADING -->
+        <section v-if="loading" class="rounded-2xl border border-[#dce4ee] bg-white px-5 py-16 text-center text-sm text-[#66758a] shadow-sm">
             Memuat detail pembayaran QRIS...
         </section>
 
-        <div v-else-if="order" class="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-            <section class="rounded-xl border border-[#dce4ee] bg-white p-4 shadow-sm sm:p-6">
-                <div class="flex items-center justify-between border-b border-[#edf1f6] pb-4">
-                    <div>
-                        <p class="text-xs font-semibold text-[#172033]">QRIS Foodcourt UNESA</p>
-                        <p class="mt-1 text-[11px] text-[#66758a]">Kode transaksi: {{ order.kode_transaksi }}</p>
+        <!-- LAYOUT UTAMA: PEMBAYARAN DAN RINGKASAN -->
+        <div v-else-if="order" class="grid w-full min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.12fr)_minmax(360px,0.88fr)] xl:gap-5">
+
+            <!-- KOLOM PEMBAYARAN -->
+            <section class="min-w-0 overflow-hidden rounded-2xl border border-[#dce4ee] bg-white shadow-sm">
+
+                <!-- HEADER TRANSAKSI -->
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#edf1f6] px-4 py-4 sm:px-5">
+                    <div class="flex min-w-0 items-center gap-3">
+                        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#edf3fa] text-[#0b3c6f]">
+                            <span class="text-lg font-extrabold">Q</span>
+                        </span>
+                        <div class="min-w-0">
+                            <h2 class="text-sm font-extrabold text-[#172033] sm:text-base">QRIS Foodcourt UNESA</h2>
+                            <p class="mt-0.5 break-all text-xs text-[#66758a]">{{ order.kode_transaksi }}</p>
+                        </div>
                     </div>
-                    <span class="rounded-full px-3 py-1 text-[10px] font-bold uppercase" :class="paymentStatus === 'paid' ? 'bg-emerald-50 text-emerald-700' : paymentStatus === 'pending' ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'">
-                        {{ paymentStatus }}
+                </div>
+
+                <div class="space-y-4 p-4 sm:p-5">
+
+                    <!-- STATUS EXPIRED / CANCELLED -->
+                    <div v-if="isTerminalFailure" class="rounded-xl border border-rose-200 bg-rose-50 p-5 text-center">
+                        <h3 class="text-base font-bold text-rose-800">
+                            {{ paymentStatus === 'expired' ? 'Waktu pembayaran telah habis' : 'Pembayaran dibatalkan' }}
+                        </h3>
+                        <p class="mx-auto mt-2 max-w-xl text-sm leading-6 text-rose-700">
+                            Transaksi ini telah dibatalkan dan stok menu sudah dikembalikan. Silakan buat pesanan baru jika masih ingin memesan.
+                        </p>
+                        <Link href="/mahasiswa/menu" class="mt-4 inline-flex h-10 items-center justify-center rounded-lg bg-[#0b3c6f] px-5 text-sm font-bold text-white transition hover:bg-[#164d80]">
+                            Pesan ulang di menu
+                        </Link>
+                    </div>
+
+                    <template v-else>
+                        <!-- NOMINAL DAN METODE PEMBAYARAN -->
+                        <div class="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-[#0b3c6f] px-4 py-4 text-white sm:px-5">
+                            <div>
+                                <p class="text-xs font-medium text-[#d7e2ef]">Total yang harus dibayar</p>
+                                <p class="mt-1 text-2xl font-extrabold tracking-tight sm:text-[30px]">{{ formatRupiah(order.total_bayar) }}</p>
+                            </div>
+
+                            <div class="flex items-center gap-2.5 border-l border-white/20 pl-4 sm:pl-5">
+                                <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-[#f6c453]">
+                                    <span class="text-sm font-extrabold">Q</span>
+                                </span>
+                                <div>
+                                    <p class="text-[10px] text-[#d7e2ef] sm:text-xs">Metode pembayaran</p>
+                                    <p class="mt-0.5 text-xs font-bold text-white sm:text-sm">iPaymu · QRIS</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- IPAYMU REDIRECT -->
+                        <div v-if="order.payment_url" class="rounded-xl border border-[#dce4ee] bg-[#f8fafc] p-4 sm:p-5">
+                            <div class="flex items-start gap-3">
+                                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#eaf1f8] text-[#0b3c6f]">
+                                    <span class="text-base font-extrabold">Q</span>
+                                </span>
+                                <div class="min-w-0">
+                                    <h3 class="text-sm font-extrabold text-[#172033] sm:text-base">Lanjutkan ke pembayaran iPaymu</h3>
+                                    <p class="mt-1 text-xs leading-5 text-[#66758a] sm:text-sm">
+                                        Buka halaman iPaymu melalui tombol berikut, lalu pilih QRIS dan selesaikan pembayaran.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <a
+                                :href="order.payment_url"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0b3c6f] px-5 text-sm font-bold text-white shadow-sm transition hover:bg-[#164d80] sm:h-12"
+                            >
+                                Bayar Sekarang <span aria-hidden="true">→</span>
+                            </a>
+
+                            <!-- WAKTU PEMBAYARAN -->
+                            <div class="mt-4 grid grid-cols-2 divide-x divide-[#dce4ee] rounded-lg border border-[#e1e7ef] bg-white">
+                                <div class="min-w-0 px-3 py-3 sm:px-4">
+                                    <p class="text-[10px] font-medium text-[#8b99aa] sm:text-xs">Batas pembayaran</p>
+                                    <p class="mt-1 text-xs font-bold text-[#172033] sm:text-sm">{{ expiresLabel }}</p>
+                                </div>
+                                <div class="min-w-0 px-3 py-3 sm:px-4">
+                                    <p class="text-[10px] font-medium text-[#8b99aa] sm:text-xs">Sisa waktu</p>
+                                    <p class="mt-1 text-xs font-extrabold text-amber-700 sm:text-sm">{{ remainingLabel || '-' }}</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- QRIS LANGSUNG -->
+                        <div v-else class="rounded-xl border border-[#dce4ee] bg-[#f8fafc] p-4 text-center sm:p-5">
+                            <h3 class="text-base font-extrabold text-[#172033]">Scan QRIS untuk membayar</h3>
+                            <p class="mt-1 text-xs text-[#66758a] sm:text-sm">Gunakan aplikasi e-wallet atau mobile banking.</p>
+
+                            <div class="mx-auto mt-4 flex min-h-[240px] w-full max-w-[300px] items-center justify-center rounded-xl border border-[#e1e7ef] bg-white p-3">
+                                <img
+                                    v-if="order.qr_url && !qrUrlFailed"
+                                    :src="order.qr_url"
+                                    alt="QRIS Pembayaran"
+                                    class="aspect-square w-full max-w-[270px] object-contain"
+                                    @error="qrUrlFailed = true"
+                                >
+                                <div v-else-if="order.qr_string" class="w-full rounded-lg bg-[#f8fafc] p-3 text-left">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <p class="text-xs font-bold text-[#172033]">QR String QRIS</p>
+                                        <button type="button" class="text-xs font-bold text-[#0b3c6f] hover:underline" @click="copyQrString">
+                                            {{ copiedQr ? 'Tersalin' : 'Salin' }}
+                                        </button>
+                                    </div>
+                                    <p class="mt-2 break-all font-mono text-[11px] leading-5 text-[#66758a]">{{ order.qr_string }}</p>
+                                </div>
+                                <p v-else class="text-sm text-[#66758a]">Kode QRIS belum tersedia.</p>
+                            </div>
+
+                            <p class="mt-3 text-xs text-[#66758a]">Batas pembayaran: {{ expiresLabel }}</p>
+                            <p v-if="remainingLabel" class="mt-1 text-xs font-bold text-amber-700">{{ remainingLabel }}</p>
+
+                            <a
+                                v-if="order.qr_url && !qrUrlFailed"
+                                :href="order.qr_url"
+                                :download="`QRIS-${order.kode_transaksi}.png`"
+                                target="_blank"
+                                rel="noopener"
+                                class="mt-3 inline-flex h-9 items-center justify-center rounded-lg border border-[#dce4ee] bg-white px-4 text-xs font-semibold text-[#0b3c6f] transition hover:bg-[#edf3fa]"
+                            >
+                                Simpan gambar QRIS
+                            </a>
+
+                            <p class="mx-auto mt-3 max-w-md text-xs leading-5 text-[#66758a]">
+                                Simpan kode QRIS, buka aplikasi e-wallet atau mobile banking, lalu gunakan fitur pindai QRIS dari galeri.
+                            </p>
+                        </div>
+                    </template>
+
+                    <!-- ERROR / INSTRUKSI TAMBAHAN -->
+                    <p v-if="errorMessage" class="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs leading-5 text-rose-700">
+                        {{ errorMessage }}
+                    </p>
+                    <p v-if="!isTerminalFailure && paymentInstructions" class="rounded-lg border border-[#dce4ee] bg-[#f8fafc] px-3.5 py-2.5 text-xs leading-5 text-[#475569]">
+                        {{ paymentInstructions }}
+                    </p>
+
+                    <!-- AKSI STATUS -->
+                    <template v-if="!isTerminalFailure">
+                        <div class="border-t border-[#edf1f6] pt-4">
+                            <button
+                                type="button"
+                                class="flex h-10 w-full items-center justify-center rounded-lg border border-[#0b3c6f] bg-white px-4 text-xs font-bold text-[#0b3c6f] transition hover:bg-[#edf3fa] disabled:cursor-not-allowed disabled:opacity-50 sm:h-11 sm:text-sm"
+                                :disabled="checking || cancelling || paymentStatus !== 'pending'"
+                                @click="checkStatus(false)"
+                            >
+                                {{ checking ? 'Memeriksa status...' : 'Cek status pembayaran' }}
+                            </button>
+                            <p class="mt-2 text-center text-[10px] text-[#8b99aa] sm:text-xs">
+                                Status pembayaran diperiksa otomatis setiap 5 detik.
+                            </p>
+                        </div>
+
+                        <!-- PEMBATALAN -->
+                        <div v-if="paymentStatus === 'pending'" class="border-t border-[#edf1f6] pt-3 text-center">
+                            <div v-if="confirmCancel" class="space-y-3 rounded-lg border border-rose-200 bg-rose-50 p-4">
+                                <p class="text-xs font-semibold text-rose-800">
+                                    Batalkan pesanan ini dan kembalikan stok menu?
+                                </p>
+                                <div class="flex flex-wrap justify-center gap-2">
+                                    <button type="button" class="h-9 rounded-lg bg-rose-600 px-4 text-xs font-bold text-white transition hover:bg-rose-700 disabled:opacity-50" :disabled="cancelling" @click="cancelOrder">
+                                        {{ cancelling ? 'Membatalkan...' : 'Ya, batalkan' }}
+                                    </button>
+                                    <button type="button" class="h-9 rounded-lg border border-[#dce4ee] bg-white px-4 text-xs font-semibold text-[#475569]" :disabled="cancelling" @click="confirmCancel = false">
+                                        Kembali
+                                    </button>
+                                </div>
+                            </div>
+                            <button v-else type="button" class="text-xs font-semibold text-rose-600 transition hover:text-rose-800 hover:underline" @click="confirmCancel = true">
+                                Batalkan pesanan
+                            </button>
+                        </div>
+                    </template>
+                </div>
+            </section>
+
+            <!-- KOLOM RINGKASAN PESANAN -->
+            <aside class="min-w-0 overflow-hidden rounded-2xl border border-[#dce4ee] bg-white shadow-sm lg:sticky lg:top-5">
+                <div class="flex items-center justify-between gap-3 border-b border-[#edf1f6] px-4 py-4 sm:px-5">
+                    <div>
+                        <h2 class="text-base font-extrabold text-[#172033] sm:text-lg">Ringkasan pesanan</h2>
+                        <p class="mt-0.5 text-xs text-[#66758a]">Periksa kembali menu yang dipesan</p>
+                    </div>
+                    <span class="shrink-0 rounded-lg bg-[#edf3fa] px-3 py-1.5 text-xs font-bold text-[#0b3c6f]">
+                        {{ (order.pesanans || []).length }} stan
                     </span>
                 </div>
 
-                <div v-if="isTerminalFailure" class="mt-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-center">
-                    <p class="text-sm font-bold text-rose-800">
-                        {{ paymentStatus === 'expired' ? 'Waktu pembayaran QRIS telah habis' : 'Pembayaran dibatalkan' }}
-                    </p>
-                    <p class="mt-1 text-xs leading-5 text-rose-700">
-                        Transaksi ini telah dibatalkan secara otomatis dan stok menu sudah dikembalikan. Silakan buat pesanan baru jika masih ingin memesan.
-                    </p>
-                    <Link href="/mahasiswa/menu" class="mt-3 inline-flex h-10 items-center justify-center rounded-lg bg-[#0b3c6f] px-4 text-xs font-semibold text-white hover:bg-[#164d80]">
-                        Pesan ulang di menu
-                    </Link>
-                </div>
-
-                <div v-else-if="order.payment_url" class="mx-auto mt-5 max-w-md rounded-2xl border border-[#e5eaf1] bg-[#f8fafc] p-5 text-center">
-                    <p class="text-sm font-bold text-[#172033]">Pembayaran via Halaman iPaymu</p>
-                    <p class="mt-1.5 text-xs leading-5 text-[#66758a]">
-                        Klik tombol di bawah untuk membuka halaman pembayaran iPaymu (QRIS) di tab baru. Status pesanan akan diperbarui otomatis setelah pembayaran berhasil.
-                    </p>
-                    <a
-                        :href="order.payment_url"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="mt-4 inline-flex h-12 w-full items-center justify-center rounded-xl bg-[#0b3c6f] px-5 text-sm font-bold text-white shadow-sm transition hover:bg-[#164d80]"
-                    >
-                        Bayar Sekarang
-                    </a>
-                    <p class="mt-3 text-[11px] text-[#66758a]">Batas bayar: {{ expiresLabel }}</p>
-                    <p v-if="remainingLabel" class="mt-1.5 inline-block rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
-                        {{ remainingLabel }}
-                    </p>
-                </div>
-
-                <div v-else class="mx-auto mt-5 max-w-[300px] rounded-2xl border border-[#e5eaf1] bg-white p-4 text-center">
-                    <img v-if="order.qr_url && !qrUrlFailed" :src="order.qr_url" alt="QRIS Pembayaran" class="mx-auto aspect-square w-full max-w-[230px] rounded-lg object-contain" @error="qrUrlFailed = true">
-                    <div v-else-if="order.qr_string" class="rounded-lg bg-[#f8fafc] p-3 text-left">
-                        <div class="flex items-center justify-between gap-2">
-                            <p class="text-[11px] font-semibold text-[#172033]">QR String QRIS</p>
-                            <button type="button" class="text-[10px] font-semibold text-[#0b3c6f] hover:underline" @click="copyQrString">
-                                {{ copiedQr ? 'Tersalin' : 'Salin' }}
-                            </button>
-                        </div>
-                        <p class="mt-1.5 break-all font-mono text-[10px] text-[#66758a]">{{ order.qr_string }}</p>
-                    </div>
-                    <p class="mt-3 text-sm font-extrabold tracking-[0.18em] text-[#172033]">QRIS</p>
-                    <p class="mt-1 text-[10px] text-[#66758a]">Batas bayar: {{ expiresLabel }}</p>
-                    <p v-if="remainingLabel" class="mt-1.5 inline-block rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
-                        {{ remainingLabel }}
-                    </p>
-                    <a
-                        v-if="order.qr_url && !qrUrlFailed"
-                        :href="order.qr_url"
-                        :download="`QRIS-${order.kode_transaksi}.png`"
-                        target="_blank"
-                        rel="noopener"
-                        class="mt-3 inline-flex h-8 items-center justify-center rounded-lg border border-[#dce4ee] bg-[#f8fafc] px-3 text-[11px] font-semibold text-[#0b3c6f] transition hover:bg-[#edf3fa]"
-                    >
-                        Simpan / buka gambar QRIS
-                    </a>
-                </div>
-
-                <div v-if="!isTerminalFailure && !order.payment_url" class="mt-4 rounded-xl border border-[#e5eaf1] bg-[#fafbfd] p-3 text-xs text-[#475569]">
-                    <p class="font-bold text-[#172033]">Bayar dari HP yang sama?</p>
-                    <p class="mt-1 text-[11px] leading-5 text-[#66758a]">
-                        1. Simpan atau screenshot kode QRIS di atas. 2. Buka aplikasi e-wallet/m-banking lalu pilih fitur pindai dari galeri. 3. Status pesanan akan otomatis diperbarui setelah pembayaran berhasil.
-                    </p>
-                </div>
-
-                <p v-if="errorMessage" class="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{{ errorMessage }}</p>
-
-                <template v-if="!isTerminalFailure">
-                    <p v-if="paymentInstructions" class="mt-4 rounded-lg border border-[#dce4ee] bg-[#f8fafc] px-3 py-2.5 text-xs leading-5 text-[#475569]">
-                        {{ paymentInstructions }}
-                    </p>
-                    <button type="button" class="mt-4 h-11 w-full rounded-lg bg-[#0b3c6f] text-xs font-semibold text-white hover:bg-[#164d80] disabled:bg-slate-300" :disabled="checking || cancelling || paymentStatus !== 'pending'" @click="checkStatus(false)">
-                        {{ checking ? 'Memeriksa status...' : 'Cek status pembayaran' }}
-                    </button>
-                    <p class="mt-2 text-center text-[10px] text-[#8b99aa]">Status pembayaran diperiksa otomatis setiap 5 detik.</p>
-
-                    <div v-if="paymentStatus === 'pending'" class="mt-4 border-t border-[#edf1f6] pt-4 text-center">
-                        <div v-if="confirmCancel" class="space-y-2 rounded-lg border border-rose-200 bg-rose-50 p-3">
-                            <p class="text-xs font-medium text-rose-800">Batalkan pesanan ini dan kembalikan stok menu?</p>
-                            <div class="flex justify-center gap-2">
-                                <button type="button" class="h-9 rounded-lg bg-rose-600 px-3.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50" :disabled="cancelling" @click="cancelOrder">
-                                    {{ cancelling ? 'Membatalkan...' : 'Ya, batalkan' }}
-                                </button>
-                                <button type="button" class="h-9 rounded-lg border border-[#dce4ee] bg-white px-3.5 text-xs font-semibold text-[#475569]" :disabled="cancelling" @click="confirmCancel = false">
-                                    Kembali
-                                </button>
+                <!-- DAFTAR MENU -->
+                <div class="space-y-4 p-4 sm:p-5">
+                    <section v-for="pesanan in order.pesanans || []" :key="pesanan.id" class="space-y-3">
+                        <div class="flex items-start gap-2.5">
+                            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#edf3fa] text-sm font-extrabold text-[#0b3c6f]">S</span>
+                            <div class="min-w-0 flex-1">
+                                <h3 class="text-sm font-bold leading-5 text-[#0b3c6f]">
+                                    {{ pesanan.stan?.nama_stan || 'Tenant' }}
+                                </h3>
+                                <p class="mt-0.5 text-xs text-[#66758a]">
+                                    Nomor antrean: {{ pesanan.nomor_antrean }}
+                                </p>
                             </div>
                         </div>
-                        <button v-else type="button" class="text-xs font-semibold text-rose-600 hover:underline" @click="confirmCancel = true">
-                            Batalkan pesanan
-                        </button>
-                    </div>
-                </template>
-            </section>
 
-            <aside class="rounded-xl border border-[#dce4ee] bg-white p-4 shadow-sm sm:p-5">
-                <h2 class="text-sm font-bold text-[#172033]">Ringkasan transaksi</h2>
-                <div class="mt-3 space-y-2 border-b border-[#edf1f6] pb-3">
-                    <div v-for="pesanan in order.pesanans || []" :key="pesanan.id" class="text-xs">
-                        <p class="font-semibold text-[#0b3c6f]">{{ pesanan.stan?.nama_stan || 'Tenant' }} ({{ pesanan.nomor_antrean }})</p>
-                        <div v-for="item in pesanan.menu_pesanans || []" :key="item.id" class="mt-1 flex justify-between text-[#66758a]">
-                            <span>{{ item.jumlah }}× {{ item.nama_menu }}</span>
-                            <span>{{ formatRupiah(item.harga * item.jumlah) }}</span>
+                        <div class="divide-y divide-[#e9eef4] rounded-xl bg-[#f8fafc] px-3.5">
+                            <div v-for="item in pesanan.menu_pesanans || []" :key="item.id" class="flex items-start justify-between gap-3 py-3">
+                                <div class="min-w-0 flex-1">
+                                    <p class="text-sm font-semibold leading-5 text-[#172033]">{{ item.nama_menu }}</p>
+                                    <p class="mt-1 text-xs text-[#66758a]">{{ item.jumlah }} × {{ formatRupiah(item.harga) }}</p>
+                                </div>
+                                <p class="shrink-0 text-sm font-bold text-[#172033]">
+                                    {{ formatRupiah(item.harga * item.jumlah) }}
+                                </p>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- TOTAL -->
+                    <div class="space-y-3 border-t border-dashed border-[#dce4ee] pt-4">
+                        <div class="flex items-center justify-between gap-3 text-sm">
+                            <span class="text-[#66758a]">Subtotal pesanan</span>
+                            <span class="font-semibold text-[#172033]">{{ formatRupiah(order.total_bayar) }}</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 rounded-xl bg-[#0b3c6f] px-4 py-3.5 text-white">
+                            <span class="text-xs font-semibold text-[#d7e2ef] sm:text-sm">Total pembayaran</span>
+                            <span class="text-lg font-extrabold sm:text-xl">{{ formatRupiah(order.total_bayar) }}</span>
                         </div>
                     </div>
+
+                    <!-- KODE TRANSAKSI -->
+                    <div class="rounded-lg border border-[#e1e7ef] px-3.5 py-3">
+                        <p class="text-[10px] font-semibold uppercase tracking-wide text-[#8b99aa]">Kode transaksi</p>
+                        <p class="mt-1.5 break-all text-xs font-bold text-[#475569]">{{ order.kode_transaksi }}</p>
+                    </div>
+
+                    <!-- STATUS PESANAN -->
+                    <Link
+                        :href="`/mahasiswa/status-pesanan/${encodeURIComponent(order.kode_transaksi)}`"
+                        class="flex h-10 w-full items-center justify-center rounded-lg border border-[#dce4ee] bg-white px-4 text-xs font-bold text-[#0b3c6f] transition hover:bg-[#f5f7fa] sm:h-11 sm:text-sm"
+                    >
+                        Lihat status pesanan
+                    </Link>
                 </div>
-                <div class="mt-3 flex justify-between text-sm font-bold text-[#172033]">
-                    <span>Total</span>
-                    <span class="text-[#0b3c6f]">{{ formatRupiah(order.total_bayar) }}</span>
-                </div>
-                <Link :href="`/mahasiswa/status-pesanan/${encodeURIComponent(order.kode_transaksi)}`" class="mt-4 flex h-10 w-full items-center justify-center rounded-lg border border-[#dce4ee] text-xs font-semibold text-[#0b3c6f] hover:bg-[#f5f7fa]">
-                    Lihat status pesanan
-                </Link>
             </aside>
         </div>
 
-        <section v-else class="rounded-xl border border-dashed border-[#cbd5e1] bg-white px-4 py-14 text-center">
-            <p class="text-sm font-semibold text-[#172033]">Transaksi tidak ditemukan</p>
-            <p class="mt-1 text-xs text-[#66758a]">{{ errorMessage || 'Buat pesanan terlebih dahulu dari keranjang.' }}</p>
-            <Link href="/mahasiswa/menu" class="mt-4 inline-flex h-10 items-center rounded-lg bg-[#0b3c6f] px-4 text-xs font-semibold text-white">
+        <!-- TRANSAKSI TIDAK DITEMUKAN -->
+        <section v-else class="rounded-2xl border border-dashed border-[#cbd5e1] bg-white px-5 py-14 text-center">
+            <p class="text-base font-bold text-[#172033]">Transaksi tidak ditemukan</p>
+            <p class="mt-1 text-sm text-[#66758a]">
+                {{ errorMessage || 'Buat pesanan terlebih dahulu dari keranjang.' }}
+            </p>
+            <Link href="/mahasiswa/menu" class="mt-4 inline-flex h-10 items-center rounded-lg bg-[#0b3c6f] px-5 text-sm font-bold text-white transition hover:bg-[#164d80]">
                 Jelajahi menu
             </Link>
         </section>

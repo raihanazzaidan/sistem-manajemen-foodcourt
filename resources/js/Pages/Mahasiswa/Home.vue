@@ -1,5 +1,8 @@
+
 <script setup>
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import Lenis from 'lenis'
+import 'lenis/dist/lenis.css'
 import { Head, Link, router } from '@inertiajs/vue3'
 import MahasiswaLayout from '../../Layouts/MahasiswaLayout.vue'
 import MahasiswaIcon from '../../Components/Mahasiswa/MahasiswaIcon.vue'
@@ -21,6 +24,79 @@ const activeCategory = ref('Semua')
 const activeQuickFilter = ref('all')
 const toast = ref('')
 let toastTimer = null
+let lenisInstance = null
+let revealObserver = null
+
+// Satu observer untuk seluruh elemen yang menggunakan v-reveal.
+function getRevealObserver() {
+    if (revealObserver || !('IntersectionObserver' in window)) return revealObserver
+
+    const content = document.querySelector('.mahasiswa-content')
+    const scrollWrapper = content?.parentElement || null
+
+    revealObserver = new IntersectionObserver(entries => {
+        entries.forEach(entry => {
+            if (!entry.isIntersecting) return
+            entry.target.classList.add('is-revealed')
+            revealObserver?.unobserve(entry.target)
+        })
+    }, {
+        root: scrollWrapper,
+        threshold: 0.12,
+        rootMargin: '0px 0px -40px 0px',
+    })
+
+    return revealObserver
+}
+
+// Directive animasi scroll reveal.
+const vReveal = {
+    mounted(el, binding) {
+        const delay = Math.min(Math.max(Number(binding.value) || 0, 0), 450)
+
+        el.classList.add('scroll-reveal')
+        el.style.setProperty('--reveal-delay', `${delay}ms`)
+
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) {
+            el.classList.add('is-revealed')
+            return
+        }
+
+        const observer = getRevealObserver()
+        observer?.observe(el)
+        el._revealObserver = observer
+    },
+
+    updated(el, binding) {
+        const delay = Math.min(Math.max(Number(binding.value) || 0, 0), 450)
+        el.style.setProperty('--reveal-delay', `${delay}ms`)
+    },
+
+    unmounted(el) {
+        el._revealObserver?.unobserve(el)
+        delete el._revealObserver
+    },
+}
+
+// Lenis dipasang pada area scroll internal MahasiswaLayout.
+function initLenisScroll() {
+    const content = document.querySelector('.mahasiswa-content')
+    const wrapper = content?.parentElement
+
+    if (!wrapper || !content) return
+
+    lenisInstance = new Lenis({
+        wrapper,
+        content,
+        eventsTarget: wrapper,
+        smoothWheel: true,
+        lerp: 0.085,
+        wheelMultiplier: 0.9,
+        syncTouch: false,
+        autoRaf: true,
+        anchors: true,
+    })
+}
 
 const quickFilters = [
     { id: 'all', label: 'Semua menu' },
@@ -68,6 +144,7 @@ const isFiltering = computed(() =>
 const totalAvailableMenus = computed(() =>
     normalizedAllMenus.value.filter(menu => menu.stok > 0).length
 )
+
 const lowestPrice = computed(() => {
     const prices = normalizedAllMenus.value.map(menu => Number(menu.harga)).filter(Boolean)
     return prices.length ? Math.min(...prices) : 0
@@ -75,7 +152,6 @@ const lowestPrice = computed(() => {
 
 function matchesMenu(menu, tenant) {
     const keyword = search.value.trim().toLowerCase()
-
     const categoryMatch = activeCategory.value === 'Semua' || menu.kategori === activeCategory.value
 
     const filterMatch = activeQuickFilter.value === 'all'
@@ -162,21 +238,40 @@ function resetFilters() {
     activeQuickFilter.value = 'all'
 }
 
-onBeforeUnmount(() => window.clearTimeout(toastTimer))
+onMounted(() => {
+    initLenisScroll()
+})
+
+onBeforeUnmount(() => {
+    window.clearTimeout(toastTimer)
+    lenisInstance?.destroy()
+    lenisInstance = null
+    revealObserver?.disconnect()
+    revealObserver = null
+})
 </script>
 
 <template>
     <Head title="Beranda Mahasiswa · Foodcourt UNESA"/>
 
-    <div class="space-y-5 sm:space-y-6 lg:space-y-7">
+    <div class="space-y-6 sm:space-y-7 lg:space-y-8">
 
-        <!-- LOKASI -->
-        <div class="flex flex-wrap items-center justify-between gap-3">
+        <!-- BANNER KULINER UNESA -->
+        <section v-reveal class="w-full overflow-hidden rounded-2xl shadow-sm">
+            <img
+                src="/images/banner.fc.png"
+                alt="Foodcourt Universitas Negeri Surabaya"
+                fetchpriority="high"
+                class="block h-auto w-full"
+            >
+        </section>
+
+        <!-- LOKASI PEMESANAN -->
+        <div v-reveal="70" class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex min-w-0 items-center gap-2.5">
                 <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#eaf1f8] text-[#0b3c6f]">
                     <MahasiswaIcon name="map-pin" :size="19"/>
                 </span>
-
                 <div class="min-w-0">
                     <p class="text-xs leading-4 text-[#66758a]">Lokasi pemesanan</p>
                     <p class="truncate text-sm font-bold text-[#172033] sm:text-[15px]">Foodcourt UNESA</p>
@@ -189,73 +284,38 @@ onBeforeUnmount(() => window.clearTimeout(toastTimer))
             </span>
         </div>
 
-        <!-- BANNER PROMOSI ALA GOFOOD -->
-        <section class="relative pb-6 sm:pb-7">
-            <div class="relative isolate flex min-h-[205px] overflow-hidden rounded-xl bg-[#0b3c6f] text-white shadow-sm sm:min-h-[245px] lg:min-h-[278px] xl:min-h-[292px]">
-
-                <div class="absolute inset-0 -z-30 bg-[linear-gradient(110deg,#082f59_0%,#0b3c6f_52%,#174e7f_100%)]"></div>
-
-                <div class="absolute inset-y-0 right-0 -z-20 w-[62%] sm:w-[56%] lg:w-[54%]">
-                    <div class="h-full w-full bg-[radial-gradient(circle_at_70%_35%,rgba(246,196,83,0.28),transparent_60%),linear-gradient(135deg,#0b3c6f_0%,#15538f_55%,#0a2e55_100%)]"></div>
-                    <div class="absolute inset-0 bg-gradient-to-r from-[#0b3c6f] via-[#0b3c6f]/65 to-transparent"></div>
-                </div>
-
-                <div class="relative z-10 flex w-full max-w-[660px] flex-col items-start justify-center px-4 py-6 sm:px-7 sm:py-8 lg:px-10">
-                    <span class="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[10px] font-bold tracking-[0.12em] text-[#f8d98e] sm:text-xs">
-                        <MahasiswaIcon name="star" :size="13"/> FOODCOURT UNESA
-                    </span>
-
-                    <h1 class="mt-3 max-w-[390px] text-[25px] font-extrabold leading-[1.12] tracking-tight text-white sm:mt-4 sm:text-[32px] lg:text-[38px]">
-                        Makan enak, dekat dari kelasmu.
-                    </h1>
-
-                    <p class="mt-2 max-w-[380px] text-[13px] leading-5 text-[#e4edf7] sm:text-sm sm:leading-6">
-                        Temukan pilihan makanan dan minuman dari tenant Foodcourt UNESA. Pilih menu favorit, pesan, lalu nikmati.
-                    </p>
-
-                    <Link href="/mahasiswa/menu" class="mt-4 inline-flex h-10 items-center gap-2 rounded-lg bg-[#f6c453] px-4 text-[13px] font-bold text-[#172033] transition hover:bg-[#ffda80] sm:mt-5 sm:h-11 sm:px-5 sm:text-sm">
-                        Jelajahi menu
-                        <MahasiswaIcon name="chevron-right" :size="16"/>
-                    </Link>
-                </div>
-
-                <div class="absolute right-4 top-4 hidden rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-right backdrop-blur-sm sm:block">
-                    <p class="text-[10px] font-semibold uppercase tracking-wider text-[#d7e2ef]">Harga pilihan mulai</p>
-                    <p class="mt-0.5 text-xl font-extrabold text-white">{{ formatRupiah(lowestPrice) }}</p>
-                </div>
-            </div>
-
-            <!-- SEARCH MENYATU DENGAN BANNER -->
-            <label class="absolute bottom-0 left-1/2 flex h-12 w-[calc(100%-28px)] max-w-[650px] -translate-x-1/2 translate-y-1/2 items-center gap-3 rounded-full border border-[#d9e0e8] bg-white px-4 shadow-lg transition focus-within:border-[#0b3c6f] sm:h-[52px] sm:px-5">
-                <MahasiswaIcon name="search" :size="20" class="text-[#64748b]"/>
+        <!-- PENCARIAN MENU -->
+        <section v-reveal="110" class="flex justify-center">
+            <label class="flex h-12 w-full max-w-[950px] items-center gap-3 rounded-full border border-[#d9e0e8] bg-white px-5 shadow-sm transition focus-within:border-[#0b3c6f] focus-within:shadow-md sm:h-[56px] sm:px-6">
+                <MahasiswaIcon name="search" :size="20" class="shrink-0 text-[#64748b]"/>
                 <input v-model="search" type="search" placeholder="Cari menu atau nama tenant..." class="min-w-0 flex-1 bg-transparent text-[13px] text-[#172033] outline-none placeholder:text-[#94a3b8] sm:text-sm">
-
                 <button v-if="search" type="button" class="rounded-full p-1.5 text-[#64748b] transition hover:bg-[#f1f5f9]" aria-label="Hapus pencarian" @click="search = ''">
                     <MahasiswaIcon name="close" :size="16"/>
                 </button>
             </label>
         </section>
 
-        <!-- RINGKASAN STATISTIK & PENGUMUMAN -->
-        <section v-if="!search.trim()" class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div class="rounded-xl border border-[#e1e7ef] bg-white p-3.5 shadow-sm">
+        <!-- RINGKASAN STATISTIK -->
+        <section v-if="!search.trim()" v-reveal="150" class="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+            <div class="flex min-h-[84px] flex-col justify-center rounded-xl border border-[#e1e7ef] bg-white px-4 py-3.5 shadow-sm sm:px-5">
                 <p class="text-[11px] font-semibold uppercase tracking-wide text-[#66758a]">Pesanan Aktif</p>
                 <p class="mt-1 text-xl font-extrabold text-[#0b3c6f]">{{ Number(stats.activeOrders || 0) }}</p>
             </div>
-            <div class="rounded-xl border border-[#e1e7ef] bg-white p-3.5 shadow-sm">
+            <div class="flex min-h-[84px] flex-col justify-center rounded-xl border border-[#e1e7ef] bg-white px-4 py-3.5 shadow-sm sm:px-5">
                 <p class="text-[11px] font-semibold uppercase tracking-wide text-[#66758a]">Pesanan Selesai</p>
                 <p class="mt-1 text-xl font-extrabold text-emerald-700">{{ Number(stats.completedOrders || 0) }}</p>
             </div>
-            <div class="rounded-xl border border-[#e1e7ef] bg-white p-3.5 shadow-sm">
+            <div class="flex min-h-[84px] flex-col justify-center rounded-xl border border-[#e1e7ef] bg-white px-4 py-3.5 shadow-sm sm:px-5">
                 <p class="text-[11px] font-semibold uppercase tracking-wide text-[#66758a]">Total Belanja</p>
                 <p class="mt-1 text-xl font-extrabold text-[#172033]">{{ formatRupiah(stats.totalSpent || 0) }}</p>
             </div>
         </section>
 
-        <section v-if="!search.trim() && announcements.length" class="space-y-2.5">
+        <!-- PENGUMUMAN -->
+        <section v-if="!search.trim() && announcements.length" v-reveal="180" class="space-y-2.5">
             <h2 class="text-sm font-bold text-[#172033] sm:text-base">Pengumuman Foodcourt</h2>
             <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
-                <article v-for="item in announcements" :key="item.id" class="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
+                <article v-for="(item, index) in announcements" :key="item.id" v-reveal="index * 60" class="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
                     <p class="text-[11px] font-semibold text-amber-800">{{ item.periode }}</p>
                     <h3 class="mt-1 text-sm font-bold text-[#172033]">{{ item.judul }}</h3>
                     <p class="mt-1 line-clamp-2 text-xs leading-5 text-[#475569]">{{ item.isi }}</p>
@@ -263,11 +323,13 @@ onBeforeUnmount(() => window.clearTimeout(toastTimer))
             </div>
         </section>
 
-        <section v-if="!search.trim() && recentOrders.length" class="space-y-2.5">
+        <!-- PESANAN TERAKHIR -->
+        <section v-if="!search.trim() && recentOrders.length" v-reveal="190" class="space-y-2.5">
             <div class="flex items-center justify-between gap-2">
                 <h2 class="text-sm font-bold text-[#172033] sm:text-base">Pesanan Terakhir</h2>
                 <Link href="/mahasiswa/riwayat-pesanan" class="text-xs font-semibold text-[#0b3c6f] hover:underline">Lihat semua</Link>
             </div>
+
             <div class="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
                 <button v-for="order in recentOrders.slice(0, 3)" :key="order.id" type="button" class="flex items-center justify-between gap-3 rounded-xl border border-[#e1e7ef] bg-white p-3.5 text-left transition hover:border-[#b8c9dc] hover:shadow-sm" @click="router.visit(order.status === 'menunggu pembayaran' ? `/mahasiswa/pembayaran?order=${encodeURIComponent(order.kode_transaksi)}` : `/mahasiswa/status-pesanan/${encodeURIComponent(order.kode_transaksi)}`)">
                     <div class="min-w-0 flex-1">
@@ -283,11 +345,10 @@ onBeforeUnmount(() => window.clearTimeout(toastTimer))
         </section>
 
         <!-- FILTER HORIZONTAL -->
-        <section class="space-y-3 pt-1 sm:pt-2">
+        <section v-reveal="160" class="space-y-3 pt-1 sm:pt-2">
             <div class="flex items-center justify-between gap-3">
                 <div>
                     <h2 class="text-base font-bold text-[#172033] sm:text-lg">Menu hemat dan pilihan favorit</h2>
-                    <p class="mt-0.5 text-xs text-[#66758a] sm:text-[13px]">Atur pilihan berdasarkan jenis menu, harga, dan popularitas.</p>
                 </div>
 
                 <button type="button" class="inline-flex h-9 shrink-0 items-center gap-2 rounded-full border border-[#e1e7ef] bg-white px-3.5 text-xs font-semibold text-[#475569] transition hover:bg-[#f8fafc] sm:h-10 sm:text-[13px]" @click="resetFilters">
@@ -303,17 +364,16 @@ onBeforeUnmount(() => window.clearTimeout(toastTimer))
         </section>
 
         <!-- KATEGORI KULINER -->
-        <section v-if="!search.trim()" class="space-y-4 rounded-xl border border-[#e1e7ef] bg-white px-4 py-5 shadow-sm sm:px-5 sm:py-6">
+        <section v-if="!search.trim()" v-reveal="190" class="space-y-4 rounded-xl border border-[#e1e7ef] bg-white px-4 py-5 shadow-sm sm:px-5 sm:py-6">
             <div class="flex items-center justify-between gap-3">
                 <div>
                     <h2 class="text-lg font-bold text-[#172033] sm:text-xl">Kategori makanan</h2>
-                    <p class="mt-1 text-sm text-[#66758a]">Pilih jenis kuliner yang ingin kamu nikmati.</p>
                 </div>
                 <Link href="/mahasiswa/menu" class="shrink-0 text-sm font-semibold text-[#0b3c6f] hover:underline">Lihat semua</Link>
             </div>
 
             <div class="flex gap-5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-8 lg:gap-10">
-                <button v-for="category in menuCategories" :key="category.id" type="button" class="group flex w-[88px] shrink-0 flex-col items-center gap-2.5 text-center sm:w-[100px]" @click="selectCategory(category.id)">
+                <button v-for="(category, index) in menuCategories" :key="category.id" v-reveal="index * 55" type="button" class="group flex w-[88px] shrink-0 flex-col items-center gap-2.5 text-center sm:w-[100px]" @click="selectCategory(category.id)">
                     <span class="relative flex h-[76px] w-[76px] items-center justify-center overflow-hidden rounded-full border-2 bg-white p-0.5 transition sm:h-[86px] sm:w-[86px]" :class="activeCategory === category.id ? 'border-[#0b3c6f] shadow-[0_0_0_4px_rgba(11,60,111,.10)]' : 'border-[#e5eaf1] group-hover:border-[#b8c9dc]'">
                         <img :src="categoryImage(category.id)" :alt="category.label" loading="lazy" class="h-full w-full rounded-full object-cover">
                     </span>
@@ -326,7 +386,7 @@ onBeforeUnmount(() => window.clearTimeout(toastTimer))
         </section>
 
         <!-- MENU REKOMENDASI -->
-        <section v-if="featuredMenus.length" class="space-y-3.5">
+        <section v-if="featuredMenus.length" v-reveal="210" class="space-y-3.5">
             <div class="flex items-end justify-between gap-3">
                 <div>
                     <h2 class="text-base font-bold text-[#172033] sm:text-lg">Rekomendasi untukmu</h2>
@@ -336,7 +396,7 @@ onBeforeUnmount(() => window.clearTimeout(toastTimer))
             </div>
 
             <div class="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4 2xl:grid-cols-5">
-                <article v-for="item in featuredMenus" :key="item.id" class="group min-w-0 overflow-hidden rounded-xl border border-[#e5eaf1] bg-white transition hover:border-[#c8d7e8] hover:shadow-md">
+                <article v-for="(item, index) in featuredMenus" :key="item.id" v-reveal="index * 65" class="group min-w-0 overflow-hidden rounded-xl border border-[#e5eaf1] bg-white transition hover:border-[#c8d7e8] hover:shadow-md">
                     <button type="button" class="relative block aspect-[1.18/1] w-full overflow-hidden bg-[#edf3fa] text-left" @click="selectMenu(item)">
                         <img :src="item.foto" :alt="item.nama_menu" loading="lazy" class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]">
                         <span class="absolute left-2 top-2 max-w-[calc(100%-16px)] truncate rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-bold text-[#0b3c6f] shadow-sm">{{ item.kategori }}</span>
@@ -371,18 +431,17 @@ onBeforeUnmount(() => window.clearTimeout(toastTimer))
             </div>
         </section>
 
-        <!-- KATALOG DIKELOMPOKKAN PER TENANT -->
-        <section class="space-y-4 sm:space-y-5">
+        <!-- KATALOG TENANT -->
+        <section v-reveal="180" class="space-y-4 sm:space-y-5">
             <div class="flex flex-wrap items-end justify-between gap-2">
                 <div>
                     <h2 class="text-base font-bold text-[#172033] sm:text-lg">Jelajahi menu berdasarkan tenant</h2>
-                    <p class="mt-0.5 text-xs text-[#66758a] sm:text-[13px]">Pilih tenant untuk melihat seluruh menu yang tersedia di setiap stan.</p>
                 </div>
                 <Link href="/mahasiswa/menu" class="shrink-0 text-xs font-semibold text-[#0b3c6f] hover:underline sm:text-[13px]">Semua tenant <span aria-hidden="true">→</span></Link>
             </div>
 
             <div v-if="visibleTenants.length" class="space-y-5 sm:space-y-6">
-                <section v-for="tenant in visibleTenants" :key="tenant.id" class="min-w-0 overflow-hidden rounded-xl border border-[#e1e7ef] bg-white">
+                <section v-for="(tenant, index) in visibleTenants" :key="tenant.id" v-reveal="index * 70" class="min-w-0 overflow-hidden rounded-xl border border-[#e1e7ef] bg-white">
 
                     <!-- HEADER TENANT -->
                     <div class="flex min-w-0 items-center gap-3 border-b border-[#edf1f6] px-3.5 py-3.5 sm:px-4 sm:py-4">
@@ -426,7 +485,7 @@ onBeforeUnmount(() => window.clearTimeout(toastTimer))
         </section>
 
         <!-- CTA KERANJANG -->
-        <section class="flex flex-col gap-3 rounded-xl border border-[#dce4ee] bg-white px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-5">
+        <section v-reveal="220" class="flex flex-col gap-3 rounded-xl border border-[#dce4ee] bg-white px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-5">
             <div>
                 <p class="text-sm font-bold text-[#172033] sm:text-base">Sudah menemukan makanan favorit?</p>
                 <p class="mt-1 text-xs text-[#66758a] sm:text-[13px]">Lanjutkan pilihanmu melalui keranjang dan tentukan metode pemesanan.</p>
@@ -444,6 +503,42 @@ onBeforeUnmount(() => window.clearTimeout(toastTimer))
 </template>
 
 <style scoped>
-.toast-enter-active, .toast-leave-active { transition: opacity .18s ease, transform .18s ease; }
-.toast-enter-from, .toast-leave-to { opacity: 0; transform: translate(-50%, 8px); }
+.toast-enter-active, .toast-leave-active {
+    transition: opacity .18s ease, transform .18s ease;
+}
+
+.toast-enter-from, .toast-leave-to {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+}
+
+/* Scroll reveal */
+.scroll-reveal {
+    opacity: 0;
+    transform: translate3d(0, 26px, 0) scale(.99);
+    filter: blur(2px);
+    transition:
+        opacity 700ms cubic-bezier(.22, 1, .36, 1),
+        transform 700ms cubic-bezier(.22, 1, .36, 1),
+        filter 700ms cubic-bezier(.22, 1, .36, 1);
+    transition-delay: var(--reveal-delay, 0ms);
+    will-change: opacity, transform, filter;
+}
+
+.scroll-reveal.is-revealed {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .scroll-reveal,
+    .scroll-reveal.is-revealed {
+        opacity: 1;
+        transform: none;
+        filter: none;
+        transition: none;
+        will-change: auto;
+    }
+}
 </style>

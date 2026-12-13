@@ -18,6 +18,7 @@ const studentInitials = computed(() => studentName.value.split(/\s+/).map(word =
 const studentNumber = computed(() => user.value.mahasiswa?.nim || '')
 const cartCount = computed(() => mahasiswaStore.itemCount)
 const cartSubtotal = computed(() => mahasiswaStore.subtotal)
+
 const showFloatingCart = computed(() => {
     if (cartCount.value <= 0) return false
     const hiddenPrefixes = ['/mahasiswa/cart', '/mahasiswa/checkout', '/mahasiswa/pembayaran']
@@ -45,6 +46,7 @@ const notificationPrefs = computed(() => {
 
 async function loadNotifications() {
     const prefs = notificationPrefs.value
+
     if (!prefs.orderUpdates && !prefs.announcements) {
         notifications.value = []
         return
@@ -64,6 +66,7 @@ async function loadNotifications() {
                 .slice(0, 4)
                 .forEach(trx => {
                     const ready = (trx.pesanans || []).some(p => p.status === 'siap diambil')
+
                     items.push({
                         id: `trx-${trx.id}`,
                         title: trx.status_pembayaran === 'pending'
@@ -197,6 +200,7 @@ onBeforeUnmount(() => {
                                 <p class="mt-1 line-clamp-2 text-xs leading-5 text-[#66758a]">{{ item.description }}</p>
                             </Link>
                         </div>
+
                         <p v-else class="px-4 py-6 text-center text-xs text-[#66758a]">Belum ada notifikasi baru.</p>
                     </div>
                 </div>
@@ -212,6 +216,7 @@ onBeforeUnmount(() => {
                             <p class="truncate text-sm font-bold">{{ studentName }}</p>
                             <p class="mt-0.5 truncate text-xs text-[#66758a]">{{ user.email || 'Akun Mahasiswa' }}</p>
                         </div>
+
                         <Link href="/mahasiswa/profil" class="block px-4 py-2.5 text-sm font-medium transition hover:bg-[#f5f7fa]" @click="closeOverlays">Profil Mahasiswa</Link>
                         <button type="button" class="block w-full px-4 py-2.5 text-left text-sm font-medium text-rose-600 transition hover:bg-rose-50" @click="logout">Keluar dari akun</button>
                     </div>
@@ -228,6 +233,7 @@ onBeforeUnmount(() => {
                     <span class="flex h-6 w-6 shrink-0 items-center justify-center text-white">
                         <MahasiswaIcon name="store" :size="22"/>
                     </span>
+
                     <span class="min-w-0 max-w-0 overflow-hidden opacity-0 transition-[max-width,opacity] duration-200 group-hover:max-w-[190px] group-hover:opacity-100">
                         <span class="block whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.12em] text-[#b9cde2]">Menu Mahasiswa</span>
                         <span class="mt-1 block whitespace-nowrap text-[11px] leading-4 text-[#d7e2ef]">Foodcourt UNESA</span>
@@ -239,6 +245,7 @@ onBeforeUnmount(() => {
                         <span class="flex h-6 w-6 shrink-0 items-center justify-center">
                             <MahasiswaIcon :name="item.icon" :size="22"/>
                         </span>
+
                         <span class="flex min-w-0 max-w-0 items-center justify-between gap-2 overflow-hidden whitespace-nowrap opacity-0 transition-[max-width,opacity] duration-200 group-hover:max-w-[190px] group-hover:opacity-100">
                             <span class="truncate">{{ item.label }}</span>
                             <span v-if="item.count && cartCount" class="shrink-0 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-bold text-[#172033]">{{ cartCount }}</span>
@@ -247,20 +254,16 @@ onBeforeUnmount(() => {
                     </Link>
                 </nav>
 
+                <!-- TOMBOL LOGOUT -->
                 <div class="mt-auto pt-6">
-                    <div class="mb-3 grid grid-cols-[24px_0fr] items-center justify-center gap-0 overflow-hidden rounded-lg bg-white/10 px-2 py-3 transition-all duration-200 group-hover:grid-cols-[24px_1fr] group-hover:justify-start group-hover:gap-3 group-hover:px-3">
-                        <span class="flex h-6 w-6 shrink-0 items-center justify-center text-white">
-                            <MahasiswaIcon name="store" :size="21"/>
-                        </span>
-                        <span class="min-w-0 max-w-0 overflow-hidden opacity-0 transition-[max-width,opacity] duration-200 group-hover:max-w-[190px] group-hover:opacity-100">
-                            <span class="block whitespace-nowrap text-xs font-semibold text-white">Butuh bantuan?</span>
-                            <span class="mt-1 block whitespace-nowrap text-[10px] leading-4 text-[#d7e2ef]">Hubungi pengelola Foodcourt UNESA.</span>
-                        </span>
-                    </div>
-
                     <button type="button" class="grid min-h-[52px] w-full grid-cols-[24px_0fr] items-center justify-center gap-0 overflow-hidden rounded-lg px-2 text-[15px] font-semibold text-white transition-all duration-200 hover:bg-[#164d80] group-hover:grid-cols-[24px_1fr] group-hover:justify-start group-hover:gap-3 group-hover:px-3" @click="logout">
-                        <span class="flex h-6 w-6 shrink-0 items-center justify-center"><MahasiswaIcon name="logout" :size="22"/></span>
-                        <span class="min-w-0 max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-[max-width,opacity] duration-200 group-hover:max-w-[190px] group-hover:opacity-100">Keluar dari akun</span>
+                        <span class="flex h-6 w-6 shrink-0 items-center justify-center">
+                            <MahasiswaIcon name="logout" :size="22"/>
+                        </span>
+
+                        <span class="min-w-0 max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-[max-width,opacity] duration-200 group-hover:max-w-[190px] group-hover:opacity-100">
+                            Keluar dari akun
+                        </span>
                     </button>
                 </div>
             </aside>
@@ -272,24 +275,25 @@ onBeforeUnmount(() => {
                 </div>
             </main>
         </div>
+<!-- FLOATING CART BAR -->
+<div v-if="showFloatingCart" class="fixed inset-x-3 bottom-4 z-40 sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-auto lg:right-8 lg:bottom-7">
+    <Link href="/mahasiswa/cart" class="flex min-w-0 items-center justify-between gap-4 rounded-xl bg-[#0b3c6f] px-4 py-3 text-white shadow-xl ring-1 ring-white/15 transition hover:bg-[#164d80] sm:min-w-[260px] sm:gap-5 sm:px-5 sm:py-4 lg:min-w-[310px] lg:gap-6 lg:rounded-2xl lg:px-6 lg:py-5">
+        <div class="flex items-center gap-3 lg:gap-4">
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#f6c453] text-sm font-extrabold text-[#172033] sm:h-10 sm:w-10 lg:h-12 lg:w-12 lg:rounded-xl lg:text-base">
+                {{ cartCount }}
+            </span>
 
-        <!-- FLOATING CART BAR -->
-        <div v-if="showFloatingCart" class="fixed inset-x-3 bottom-4 z-40 sm:inset-x-auto sm:right-6 sm:w-auto">
-            <Link href="/mahasiswa/cart" class="flex items-center justify-between gap-4 rounded-xl bg-[#0b3c6f] px-4 py-3 text-white shadow-xl ring-1 ring-white/15 transition hover:bg-[#164d80]">
-                <div class="flex items-center gap-3">
-                    <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#f6c453] text-xs font-extrabold text-[#172033]">
-                        {{ cartCount }}
-                    </span>
-                    <div class="leading-tight">
-                        <p class="text-[11px] text-[#d7e2ef]">Keranjang belanja</p>
-                        <p class="text-sm font-bold text-white">{{ formatRupiah(cartSubtotal) }}</p>
-                    </div>
-                </div>
-                <span class="inline-flex items-center gap-1 text-xs font-bold text-[#f6c453]">
-                    Lihat <MahasiswaIcon name="chevron-right" :size="15"/>
-                </span>
-            </Link>
+            <div class="leading-tight">
+                <p class="text-xs text-[#d7e2ef] lg:text-sm">Keranjang belanja</p>
+                <p class="mt-1 text-sm font-bold text-white sm:text-base lg:text-lg">{{ formatRupiah(cartSubtotal) }}</p>
+            </div>
         </div>
+
+        <span class="inline-flex shrink-0 items-center gap-1.5 text-sm font-bold text-[#f6c453] lg:text-base">
+            Lihat <MahasiswaIcon name="chevron-right" :size="18"/>
+        </span>
+    </Link>
+</div>
 
         <!-- DRAWER TABLET DAN MOBILE -->
         <div v-if="sidebarOpen" class="fixed inset-0 z-[60] lg:hidden">
@@ -299,11 +303,13 @@ onBeforeUnmount(() => {
                 <div class="mb-5 flex items-center justify-between gap-3 border-b border-white/15 pb-4">
                     <div class="flex min-w-0 items-center gap-3">
                         <img src="/images/unesa.png" alt="Logo UNESA" class="h-10 w-10 shrink-0 object-contain">
+
                         <div class="min-w-0">
                             <p class="text-sm font-bold text-white">FOODCOURT UNESA</p>
                             <p class="mt-0.5 text-[10px] tracking-wide text-[#d7e2ef]">PORTAL MAHASISWA</p>
                         </div>
                     </div>
+
                     <button type="button" class="shrink-0 rounded-lg p-2 text-white transition hover:bg-white/10" aria-label="Tutup navigasi" @click="closeOverlays">
                         <MahasiswaIcon name="close" :size="22"/>
                     </button>
