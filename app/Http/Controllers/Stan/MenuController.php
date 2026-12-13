@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Stan;
 use App\Http\Controllers\Controller;
 use App\Models\Menu;
 use App\Services\ActivityLogger;
+use App\Services\WebpImageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -12,6 +13,10 @@ use Illuminate\Validation\Rule;
 
 class MenuController extends Controller
 {
+    public function __construct(
+        protected WebpImageService $webpImageService
+    ) {}
+
     public function index(Request $request): JsonResponse
     {
         $user = $request->user('sanctum') ?? $request->user();
@@ -73,11 +78,17 @@ class MenuController extends Controller
             'harga' => ['required', 'integer', 'min:0'],
             'stok' => ['required', 'integer', 'min:0'],
             'kategori' => ['required', Rule::in(['makanan', 'minuman', 'add on'])],
-            'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif,bmp,avif', 'max:5120'],
         ]);
 
         if ($request->hasFile('foto')) {
-            $validated['foto'] = $request->file('foto')->store('menus', 'public');
+            $validated['foto'] = $this->webpImageService->storeAsWebp(
+                file: $request->file('foto'),
+                directory: 'menus',
+                quality: 82,
+                maxDimension: 1400,
+                fieldName: 'foto'
+            );
         }
 
         $menu = Menu::create($validated);
@@ -135,7 +146,7 @@ class MenuController extends Controller
             'harga' => ['sometimes', 'required', 'integer', 'min:0'],
             'stok' => ['sometimes', 'required', 'integer', 'min:0'],
             'kategori' => ['sometimes', 'required', Rule::in(['makanan', 'minuman', 'add on'])],
-            'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif,bmp,avif', 'max:5120'],
         ]);
 
         if ($user->role !== 'admin') {
@@ -147,7 +158,13 @@ class MenuController extends Controller
                 Storage::disk('public')->delete($menu->foto);
             }
 
-            $validated['foto'] = $request->file('foto')->store('menus', 'public');
+            $validated['foto'] = $this->webpImageService->storeAsWebp(
+                file: $request->file('foto'),
+                directory: 'menus',
+                quality: 82,
+                maxDimension: 1400,
+                fieldName: 'foto'
+            );
         } else {
             unset($validated['foto']);
         }

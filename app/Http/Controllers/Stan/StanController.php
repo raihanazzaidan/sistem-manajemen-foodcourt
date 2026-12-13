@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Stan;
 use App\Services\ActivityLogger;
 use App\Services\StanAvailabilityService;
+use App\Services\WebpImageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -15,6 +16,10 @@ use Illuminate\Validation\ValidationException;
 
 class StanController extends Controller
 {
+    public function __construct(
+        protected WebpImageService $webpImageService
+    ) {}
+
     public function index(Request $request, StanAvailabilityService $availabilityService): JsonResponse
     {
         $stans = Stan::with(['user', 'pengaturanOperasional'])
@@ -51,7 +56,7 @@ class StanController extends Controller
             'phone' => ['nullable', 'string', 'max:30'],
             'alamat' => ['nullable', 'string', 'max:1000'],
             'status' => ['nullable', Rule::in(['aktif', 'nonaktif'])],
-            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif,bmp,avif', 'max:5120'],
             'bank_name' => ['nullable', 'string', 'max:100'],
             'bank_account_name' => ['nullable', 'string', 'max:255'],
             'bank_account_number' => ['nullable', 'string', 'max:50'],
@@ -65,8 +70,15 @@ class StanController extends Controller
             $validated['status'] = 'nonaktif';
         }
 
+        // Cukup 1 blok upload logo tanpa pengecekan $stan->logo
         if ($request->hasFile('logo')) {
-            $validated['logo'] = $request->file('logo')->store('stans', 'public');
+            $validated['logo'] = $this->webpImageService->storeAsWebp(
+                file: $request->file('logo'),
+                directory: 'stans',
+                quality: 85,
+                maxDimension: 800,
+                fieldName: 'logo'
+            );
         }
 
         $stan = Stan::create($validated);
@@ -127,68 +139,24 @@ class StanController extends Controller
             'phone' => ['nullable', 'string', 'max:30'],
             'alamat' => ['nullable', 'string', 'max:1000'],
             'status' => ['sometimes', 'required', Rule::in(['aktif', 'nonaktif'])],
-            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif,bmp,avif', 'max:5120'],
             'bank_name' => ['nullable', 'string', 'max:100'],
             'bank_account_name' => ['nullable', 'string', 'max:255'],
             'bank_account_number' => ['nullable', 'string', 'max:50'],
         ]);
 
-        if ($user->role !== 'admin') {
-            unset($validated['id_user'], $validated['status']);
-        }
-
-        if ($request->has('phone')) {
-            $validated['phone'] = trim((string) ($validated['phone'] ?? '')) ?: null;
-        }
-
-        if ($request->hasAny(['bank_name', 'bank_account_name', 'bank_account_number'])) {
-            $bankName = trim((string) ($request->input('bank_name', $stan->bank_name) ?? ''));
-            $bankAccountName = trim((string) ($request->input('bank_account_name', $stan->bank_account_name) ?? ''));
-            $bankAccountNumber = trim((string) ($request->input('bank_account_number', $stan->bank_account_number) ?? ''));
-
-            if ($request->has('bank_name') && $request->has('bank_account_name') && $request->has('bank_account_number')) {
-                $bankName = trim((string) ($validated['bank_name'] ?? ''));
-                $bankAccountName = trim((string) ($validated['bank_account_name'] ?? ''));
-                $bankAccountNumber = trim((string) ($validated['bank_account_number'] ?? ''));
-            }
-
-            $hasAnyBankField = $bankName !== '' || $bankAccountName !== '' || $bankAccountNumber !== '';
-            $hasCompleteBank = $bankName !== '' && $bankAccountName !== '' && $bankAccountNumber !== '';
-
-            if ($hasAnyBankField && ! $hasCompleteBank) {
-                throw ValidationException::withMessages([
-                    'bank_name' => ['Lengkapi nama bank, nama pemilik rekening, dan nomor rekening pencairan.'],
-                ]);
-            }
-
-            $bankChanged = $bankName !== (string) ($stan->bank_name ?? '')
-                || $bankAccountName !== (string) ($stan->bank_account_name ?? '')
-                || $bankAccountNumber !== (string) ($stan->bank_account_number ?? '');
-
-            unset($validated['bank_name'], $validated['bank_account_name'], $validated['bank_account_number']);
-
-            if ($hasCompleteBank && ($bankChanged || $stan->bank_account_status === 'revisi' || $stan->bank_account_status === 'belum_diisi')) {
-                $validated['bank_name'] = $bankName;
-                $validated['bank_account_name'] = $bankAccountName;
-                $validated['bank_account_number'] = $bankAccountNumber;
-                $validated['bank_account_status'] = 'menunggu';
-                $validated['bank_account_note'] = null;
-                $validated['bank_account_verified_at'] = null;
-            } elseif (! $hasAnyBankField && $bankChanged) {
-                $validated['bank_name'] = null;
-                $validated['bank_account_name'] = null;
-                $validated['bank_account_number'] = null;
-                $validated['bank_account_status'] = 'belum_diisi';
-                $validated['bank_account_note'] = null;
-                $validated['bank_account_verified_at'] = null;
-            }
-        }
-
         if ($request->hasFile('logo')) {
-            if ($stan->logo) {
+            if ($stan->logo && Storage::disk('public')->exists($stan->logo)) {
                 Storage::disk('public')->delete($stan->logo);
             }
-            $validated['logo'] = $request->file('logo')->store('stans', 'public');
+
+            $validated['logo'] = $this->webpImageService->storeAsWebp(
+                file: $request->file('logo'),
+                directory: 'stans',
+                quality: 85,
+                maxDimension: 800,
+                fieldName: 'logo'
+            );
         } else {
             unset($validated['logo']);
         }
