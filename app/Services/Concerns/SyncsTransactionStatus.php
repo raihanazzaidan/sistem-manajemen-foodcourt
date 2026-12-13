@@ -59,6 +59,30 @@ trait SyncsTransactionStatus
                 $this->cancelPendingOrdersAndRestoreStock($lockedTransaksi, 'expired');
             } elseif ($internalStatus === 'cancelled' && $lockedTransaksi->status_pembayaran === 'pending') {
                 $this->cancelPendingOrdersAndRestoreStock($lockedTransaksi, 'cancelled');
+            } elseif ($internalStatus === 'refunded' && $lockedTransaksi->status_pembayaran !== 'refunded') {
+                $activePesanans = Pesanan::query()
+                    ->with('menuPesanans')
+                    ->where('id_transaksi', $lockedTransaksi->id)
+                    ->where('status', '!=', 'dibatalkan')
+                    ->lockForUpdate()
+                    ->get();
+
+                foreach ($activePesanans as $pesanan) {
+                    foreach ($pesanan->menuPesanans as $item) {
+                        if ($item->id_menu !== null) {
+                            Menu::query()
+                                ->whereKey($item->id_menu)
+                                ->increment('stok', $item->jumlah);
+                        }
+                    }
+
+                    $pesanan->update(['status' => 'dibatalkan']);
+                }
+
+                $lockedTransaksi->update([
+                    'status_pembayaran' => 'refunded',
+                    'status' => 'dibatalkan',
+                ]);
             }
 
             return $lockedTransaksi->fresh([

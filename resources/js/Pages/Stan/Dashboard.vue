@@ -44,9 +44,9 @@ async function loadDashboard({ silent = false } = {}) {
     }
     const today = localDate()
     const results = await Promise.allSettled([
-        stanRequest(`/api/penjual/pesanan?tanggal=${today}`),
-        stanRequest(`/api/penjual/pendapatan?tanggal_mulai=${today}&tanggal_selesai=${today}`),
-        stanRequest('/api/penjual/operasional'),
+        stanRequest(`/api/stan/pesanan?tanggal=${today}`),
+        stanRequest(`/api/stan/pendapatan?tanggal_mulai=${today}&tanggal_selesai=${today}`),
+        stanRequest('/api/stan/operasional'),
     ])
 
     if (results[0].status === 'fulfilled') {

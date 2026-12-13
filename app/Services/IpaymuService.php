@@ -52,7 +52,7 @@ class IpaymuService implements PaymentGateway
     public function signature(string $method, string $bodyJson): string
     {
         $bodyHash = strtolower(hash('sha256', $bodyJson));
-        $stringToSign = strtoupper($method).':'.$this->va().':'.$bodyHash.':'.$this->apiKey();
+        $stringToSign = strtoupper($method) . ':' . $this->va() . ':' . $bodyHash . ':' . $this->apiKey();
 
         return hash_hmac('sha256', $stringToSign, $this->apiKey());
     }
@@ -80,7 +80,7 @@ class IpaymuService implements PaymentGateway
             'timestamp' => $timestamp,
         ])->timeout(20);
 
-        $url = $this->baseUrl().$endpoint;
+        $url = $this->baseUrl() . $endpoint;
 
         /** @var Response $response */
         $response = match ($upperMethod) {
@@ -154,13 +154,13 @@ class IpaymuService implements PaymentGateway
         $configuredReturnUrl = trim((string) config('services.ipaymu.return_url', ''));
         $configuredCancelUrl = trim((string) config('services.ipaymu.cancel_url', ''));
 
-        $defaultPembayaranUrl = url('/mahasiswa/pembayaran?order='.urlencode($transaksi->kode_transaksi));
+        $defaultPembayaranUrl = url('/mahasiswa/pembayaran?order=' . urlencode($transaksi->kode_transaksi));
         $notifyUrl = $configuredNotifyUrl !== '' ? $configuredNotifyUrl : route('webhooks.ipaymu');
         $returnUrl = $configuredReturnUrl !== ''
-            ? $configuredReturnUrl.(str_contains($configuredReturnUrl, '?') ? '&' : '?').'order='.urlencode($transaksi->kode_transaksi)
+            ? $configuredReturnUrl . (str_contains($configuredReturnUrl, '?') ? '&' : '?') . 'order=' . urlencode($transaksi->kode_transaksi)
             : $defaultPembayaranUrl;
         $cancelUrl = $configuredCancelUrl !== ''
-            ? $configuredCancelUrl.(str_contains($configuredCancelUrl, '?') ? '&' : '?').'order='.urlencode($transaksi->kode_transaksi)
+            ? $configuredCancelUrl . (str_contains($configuredCancelUrl, '?') ? '&' : '?') . 'order=' . urlencode($transaksi->kode_transaksi)
             : $defaultPembayaranUrl;
 
         $payload = [
@@ -195,6 +195,21 @@ class IpaymuService implements PaymentGateway
             'session_id' => $sessionId,
             'expires_at' => now()->addMinutes($expiryMinutes),
             'raw' => $body,
+        ];
+    }
+
+    /**
+     * iPaymu tidak menyediakan endpoint automated refund API publik untuk QRIS;
+     * refund dilakukan melalui dashboard merchant iPaymu setelah persetujuan admin.
+     *
+     * @return array<string, mixed>
+     */
+    public function refundTransaction(Transaksi $transaksi, int $amount, string $reason = ''): array
+    {
+        return [
+            'supported' => false,
+            'manual_required' => true,
+            'message' => 'Persetujuan internal berhasil. Proses pengembalian dana iPaymu dilakukan melalui dashboard merchant iPaymu.',
         ];
     }
 

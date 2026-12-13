@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Controllers\Penjual;
+namespace App\Http\Controllers\Stan;
 
 use App\Http\Controllers\Controller;
 use App\Models\PengaturanStan;
@@ -95,7 +95,7 @@ class OperasionalController extends Controller
 
         $existingSpecialKeys = collect(
             PengaturanStan::query()->where('id_stan', $stan->id)->value('jadwal_khusus') ?? []
-        )->map(fn (array $item): string => implode('|', [
+        )->map(fn(array $item): string => implode('|', [
             (string) ($item['judul'] ?? ''),
             (string) ($item['tanggal_mulai'] ?? ''),
             (string) ($item['tanggal_selesai'] ?? ''),

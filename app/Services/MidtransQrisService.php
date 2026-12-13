@@ -106,7 +106,7 @@ class MidtransQrisService implements PaymentGateway
             ->acceptJson()
             ->asJson()
             ->timeout(20)
-            ->post($this->baseUrl().'/v2/charge', $payload);
+            ->post($this->baseUrl() . '/v2/charge', $payload);
 
         /** @var array<string, mixed> $body */
         $body = $response->json() ?? [];
@@ -121,7 +121,7 @@ class MidtransQrisService implements PaymentGateway
 
             $activeKey = $this->serverKey();
             $maskedKey = mb_strlen($activeKey) > 14
-                ? mb_substr($activeKey, 0, 14).'...'.mb_substr($activeKey, -4)
+                ? mb_substr($activeKey, 0, 14) . '...' . mb_substr($activeKey, -4)
                 : 'key-pendek';
 
             throw new RuntimeException("Midtrans Error ({$statusCode}) [key={$maskedKey}, url={$this->baseUrl()}]: {$statusMessage}");
@@ -142,6 +142,48 @@ class MidtransQrisService implements PaymentGateway
     }
 
     /**
+     * Mengajukan refund ke Midtrans Core API (/v2/{order_id}/refund).
+     *
+     * @return array<string, mixed>
+     */
+    public function refundTransaction(Transaksi $transaksi, int $amount, string $reason = ''): array
+    {
+        if (blank($transaksi->midtrans_transaction_id) && blank($transaksi->payment_reference)) {
+            return [
+                'supported' => false,
+                'manual_required' => false,
+                'message' => 'Transaksi tidak memiliki referensi gateway eksternal; status internal diperbarui.',
+            ];
+        }
+
+        $payload = [
+            'amount' => $amount,
+            'reason' => $reason !== '' ? mb_substr($reason, 0, 250) : 'Refund disetujui oleh admin foodcourt',
+        ];
+
+        $response = Http::withBasicAuth($this->serverKey(), '')
+            ->acceptJson()
+            ->asJson()
+            ->timeout(20)
+            ->post($this->baseUrl() . "/v2/{$transaksi->kode_transaksi}/refund", $payload);
+
+        /** @var array<string, mixed> $body */
+        $body = $response->json() ?? [];
+        $statusCode = (string) ($body['status_code'] ?? $response->status());
+
+        if (! $response->successful() || ! in_array($statusCode, ['200', '201', '412'], true)) {
+            $statusMessage = (string) ($body['status_message'] ?? 'Gagal memproses refund ke Midtrans.');
+            throw new RuntimeException("Midtrans Refund Error ({$statusCode}): {$statusMessage}");
+        }
+
+        return [
+            'supported' => true,
+            'manual_required' => false,
+            'raw' => $body,
+        ];
+    }
+
+    /**
      * Mengambil status transaksi terkini langsung dari Midtrans (/v2/{order_id}/status).
      *
      * @return array<string, mixed>
@@ -151,7 +193,7 @@ class MidtransQrisService implements PaymentGateway
         $response = Http::withBasicAuth($this->serverKey(), '')
             ->acceptJson()
             ->timeout(15)
-            ->get($this->baseUrl()."/v2/{$kodeTransaksi}/status");
+            ->get($this->baseUrl() . "/v2/{$kodeTransaksi}/status");
 
         /** @var array<string, mixed> $body */
         $body = $response->json() ?? [];
@@ -181,7 +223,7 @@ class MidtransQrisService implements PaymentGateway
             return false;
         }
 
-        $expectedSignature = hash('sha512', $orderId.$statusCode.$grossAmount.$this->serverKey());
+        $expectedSignature = hash('sha512', $orderId . $statusCode . $grossAmount . $this->serverKey());
 
         return hash_equals($expectedSignature, $signatureKey);
     }
@@ -206,6 +248,10 @@ class MidtransQrisService implements PaymentGateway
 
         if (in_array($transactionStatus, ['cancel', 'deny', 'failure'], true)) {
             return 'cancelled';
+        }
+
+        if ($transactionStatus === 'refund') {
+            return 'refunded';
         }
 
         return 'pending';

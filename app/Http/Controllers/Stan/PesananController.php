@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Controllers\Penjual;
+namespace App\Http\Controllers\Stan;
 
 use App\Http\Controllers\Controller;
 use App\Models\Meja;
@@ -57,15 +57,15 @@ class PesananController extends Controller
             ->where('id_stan', $stan->id)
             ->when(
                 ! isset($validated['status']),
-                fn (Builder $query): Builder => $query->whereNotIn('status', ['menunggu pembayaran', 'dibatalkan'])
+                fn(Builder $query): Builder => $query->whereNotIn('status', ['menunggu pembayaran', 'dibatalkan'])
             )
             ->when(
                 isset($validated['status']) && $validated['status'] !== 'semua',
-                fn (Builder $query): Builder => $query->where('status', $validated['status'])
+                fn(Builder $query): Builder => $query->where('status', $validated['status'])
             )
-            ->when(isset($validated['tipe_order']), fn (Builder $query): Builder => $query->where('tipe_order', $validated['tipe_order']))
-            ->when(isset($validated['tipe_pesanan']), fn (Builder $query): Builder => $query->where('tipe_pesanan', $validated['tipe_pesanan']))
-            ->when(isset($validated['tanggal']), fn (Builder $query): Builder => $query->whereDate('created_at', $validated['tanggal']))
+            ->when(isset($validated['tipe_order']), fn(Builder $query): Builder => $query->where('tipe_order', $validated['tipe_order']))
+            ->when(isset($validated['tipe_pesanan']), fn(Builder $query): Builder => $query->where('tipe_pesanan', $validated['tipe_pesanan']))
+            ->when(isset($validated['tanggal']), fn(Builder $query): Builder => $query->whereDate('created_at', $validated['tanggal']))
             ->oldest()
             ->get();
 
@@ -215,7 +215,7 @@ class PesananController extends Controller
         $validated = $request->validate([
             'tipe_order' => ['required', Rule::in(['dine-in', 'take-away'])],
             'id_meja' => [
-                Rule::requiredIf(fn (): bool => $request->input('tipe_order') === 'dine-in'),
+                Rule::requiredIf(fn(): bool => $request->input('tipe_order') === 'dine-in'),
                 'nullable',
                 'integer',
                 'exists:mejas,id',

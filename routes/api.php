@@ -12,11 +12,11 @@ use App\Http\Controllers\Mahasiswa\KeranjangController;
 use App\Http\Controllers\Mahasiswa\ProfilController;
 use App\Http\Controllers\MejaController;
 use App\Http\Controllers\MidtransWebhookController;
-use App\Http\Controllers\Penjual\MenuController;
-use App\Http\Controllers\Penjual\OperasionalController;
-use App\Http\Controllers\Penjual\PendapatanController;
-use App\Http\Controllers\Penjual\PesananController;
-use App\Http\Controllers\Penjual\StanController;
+use App\Http\Controllers\Stan\MenuController;
+use App\Http\Controllers\Stan\OperasionalController;
+use App\Http\Controllers\Stan\PendapatanController;
+use App\Http\Controllers\Stan\PesananController;
+use App\Http\Controllers\Stan\StanController;
 use App\Models\Pengumuman;
 use Illuminate\Support\Facades\Route;
 
@@ -32,7 +32,7 @@ Route::post('webhooks/ipaymu', IpaymuWebhookController::class)->name('webhooks.i
 
 // Route Katalog Publik (Bisa dilihat tanpa login)
 Route::get('stan', [StanController::class, 'index']);
-Route::get('stan/{stan}', [StanController::class, 'show']);
+Route::get('stan/{stan}', [StanController::class, 'show'])->whereNumber('stan');
 Route::get('menu', [MenuController::class, 'index']);
 Route::get('menu/{menu}', [MenuController::class, 'show']);
 Route::get('meja', [MejaController::class, 'index']);
@@ -77,7 +77,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Khusus Admin
     Route::middleware('role:admin')->group(function () {
         Route::apiResource('user', UserController::class);
-        Route::delete('stan/{stan}', [StanController::class, 'destroy']);
+        Route::delete('stan/{stan}', [StanController::class, 'destroy'])->whereNumber('stan');
 
         // Rekap Pendapatan & Pencairan Dana (Settlement) per Stan
         Route::get('admin/settlement', [SettlementController::class, 'index']);
@@ -109,24 +109,21 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('admin/pembayaran/log-aktivitas', [PembayaranController::class, 'activities']);
     });
 
-    // Khusus Penjual & Admin
+    // Khusus Stan & Admin
     Route::middleware('role:penjual,admin')->group(function () {
         Route::post('stan', [StanController::class, 'store']);
-        Route::put('stan/{stan}', [StanController::class, 'update']);
+        Route::put('stan/{stan}', [StanController::class, 'update'])->whereNumber('stan');
         Route::apiResource('menu', MenuController::class)->except(['index', 'show']);
 
-        // Pengaturan outlet, jam operasional, layanan, dan notifikasi.
-        Route::get('penjual/operasional', [OperasionalController::class, 'index']);
-        Route::put('penjual/operasional', [OperasionalController::class, 'update']);
-        Route::put('penjual/password', [StanController::class, 'updatePassword']);
+        Route::get('stan/operasional', [OperasionalController::class, 'index']);
+        Route::put('stan/operasional', [OperasionalController::class, 'update']);
+        Route::put('stan/password', [StanController::class, 'updatePassword']);
 
-        // Operasional Pesanan & Walk-In Stan
-        Route::get('penjual/pesanan', [PesananController::class, 'index']);
-        Route::post('penjual/pesanan/walk-in', [PesananController::class, 'storeWalkIn']);
-        Route::match(['put', 'patch'], 'penjual/pesanan/{pesanan}/status', [PesananController::class, 'updateStatus']);
+        Route::get('stan/pesanan', [PesananController::class, 'index']);
+        Route::post('stan/pesanan/walk-in', [PesananController::class, 'storeWalkIn']);
+        Route::match(['put', 'patch'], 'stan/pesanan/{pesanan}/status', [PesananController::class, 'updateStatus']);
 
-        // Rekap Pendapatan & Status Settlement Stan milik Penjual
-        Route::get('penjual/pendapatan', [PendapatanController::class, 'index']);
-        Route::post('penjual/pendapatan/ajukan-pencairan', [PendapatanController::class, 'storeWithdrawalRequest']);
+        Route::get('stan/pendapatan', [PendapatanController::class, 'index']);
+        Route::post('stan/pendapatan/ajukan-pencairan', [PendapatanController::class, 'storeWithdrawalRequest']);
     });
 });
