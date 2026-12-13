@@ -1,6 +1,9 @@
+
 <script setup>
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
+import Lenis from 'lenis'
+import 'lenis/dist/lenis.css'
 import MahasiswaLayout from '../../Layouts/MahasiswaLayout.vue'
 import MahasiswaIcon from '../../Components/Mahasiswa/MahasiswaIcon.vue'
 import FoodCard from '../../Components/Mahasiswa/FoodCard.vue'
@@ -21,6 +24,8 @@ const onlyOpen = ref(false)
 const onlyAvailable = ref(false)
 const toast = ref('')
 let toastTimer = null
+let lenis = null
+let revealObserver = null
 
 const normalizedTenants = computed(() =>
     (props.stans || []).map(stan => {
@@ -74,7 +79,84 @@ function resetAllFilters() {
     onlyAvailable.value = false
 }
 
-onBeforeUnmount(() => window.clearTimeout(toastTimer))
+function getRevealObserver() {
+    if (revealObserver) return revealObserver
+    if (!('IntersectionObserver' in window)) return null
+
+    const content = document.querySelector('.mahasiswa-content')
+    const wrapper = content?.parentElement || null
+
+    revealObserver = new IntersectionObserver((entries, observer) => {
+        entries.forEach(entry => {
+            if (!entry.isIntersecting) return
+            entry.target.classList.add('is-visible')
+            observer.unobserve(entry.target)
+        })
+    }, {
+        root: wrapper,
+        rootMargin: '0px 0px -40px 0px',
+        threshold: 0.06,
+    })
+
+    return revealObserver
+}
+
+const vReveal = {
+    mounted(el, binding) {
+        el.classList.add('scroll-reveal')
+
+        const index = Math.min(Math.max(Number(binding.value) || 0, 0), 8)
+        el.style.setProperty('--reveal-delay', `${index * 65}ms`)
+
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+        if (reducedMotion) {
+            el.classList.add('is-visible')
+            return
+        }
+
+        const observer = getRevealObserver()
+
+        if (!observer) {
+            el.classList.add('is-visible')
+            return
+        }
+
+        observer.observe(el)
+    },
+    beforeUnmount(el) {
+        revealObserver?.unobserve(el)
+    },
+}
+
+onMounted(() => {
+    const content = document.querySelector('.mahasiswa-content')
+    const wrapper = content?.parentElement
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    if (wrapper && content && !reducedMotion) {
+        lenis = new Lenis({
+            wrapper,
+            content,
+            eventsTarget: wrapper,
+            smoothWheel: true,
+            lerp: 0.085,
+            wheelMultiplier: 0.9,
+            syncTouch: false,
+            anchors: true,
+            autoRaf: true,
+        })
+    }
+})
+
+onBeforeUnmount(() => {
+    window.clearTimeout(toastTimer)
+    lenis?.destroy()
+    revealObserver?.disconnect()
+    lenis = null
+    revealObserver = null
+})
 
 function showToast(message) {
     toast.value = message
@@ -105,7 +187,7 @@ function openMenu(menu) {
 
     <div class="space-y-5">
         <!-- HEADER HALAMAN -->
-        <div class="flex flex-wrap items-end justify-between gap-3">
+        <div v-reveal="0" class="flex flex-wrap items-end justify-between gap-3">
             <div>
                 <p class="text-xs font-semibold uppercase tracking-[0.12em] text-[#8a640e]">Foodcourt UNESA</p>
                 <h1 class="mt-1 text-xl font-bold text-[#172033] sm:text-2xl">Jelajahi tenant</h1>
@@ -120,7 +202,7 @@ function openMenu(menu) {
         </div>
 
         <!-- PENCARIAN DAN FILTER -->
-        <section class="rounded-xl border border-[#dce4ee] bg-white p-3.5 shadow-sm sm:p-4">
+        <section v-reveal="1" class="rounded-xl border border-[#dce4ee] bg-white p-3.5 shadow-sm sm:p-4">
             <div class="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(220px,1.5fr)_1fr_1fr]">
                 <label class="flex h-10 items-center gap-2 rounded-lg border border-[#dce4ee] bg-[#fafbfd] px-3">
                     <MahasiswaIcon name="search" :size="17" class="text-[#66758a]"/>
@@ -166,10 +248,9 @@ function openMenu(menu) {
 
         <!-- DAFTAR TENANT -->
         <div v-if="groupedTenants.length" class="space-y-7">
-            <section v-for="tenant in groupedTenants" :key="tenant.id" class="space-y-3">
-
+            <section v-for="(tenant, tenantIndex) in groupedTenants" :key="tenant.id" v-reveal="tenantIndex" class="space-y-3">
                 <div class="flex items-center gap-3 rounded-xl border border-[#e1e7ef] bg-white p-3.5 sm:p-4">
-                    <img :src="tenant.logo" :alt="tenant.nama_stan" class="h-12 w-12 shrink-0 rounded-lg object-cover sm:h-14 sm:w-14">
+                    <img :src="tenant.logo" :alt="tenant.nama_stan" loading="lazy" decoding="async" class="h-12 w-12 shrink-0 rounded-lg object-cover sm:h-14 sm:w-14">
 
                     <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-2">
@@ -190,13 +271,15 @@ function openMenu(menu) {
                 </div>
 
                 <div class="space-y-2.5">
-                    <FoodCard v-for="menu in tenant.menus" :key="menu.id" :menu="menu" :tenant-open="tenant.is_open" :cart-quantity="mahasiswaStore.getCartQuantity(menu.id)" compact @select="openMenu" @add="addMenu($event, tenant)"/>
+                    <div v-for="(menu, menuIndex) in tenant.menus" :key="menu.id" v-reveal="menuIndex">
+                        <FoodCard :menu="menu" :tenant-open="tenant.is_open" :cart-quantity="mahasiswaStore.getCartQuantity(menu.id)" compact @select="openMenu" @add="addMenu($event, tenant)"/>
+                    </div>
                 </div>
             </section>
         </div>
 
         <!-- EMPTY STATE -->
-        <div v-else class="rounded-xl border border-dashed border-[#cbd5e1] bg-white px-4 py-14 text-center">
+        <div v-else v-reveal class="rounded-xl border border-dashed border-[#cbd5e1] bg-white px-4 py-14 text-center">
             <MahasiswaIcon name="search" :size="28" class="mx-auto text-[#94a3b8]"/>
             <p class="mt-3 text-sm font-semibold text-[#172033]">Menu tidak ditemukan</p>
             <p class="mt-1 text-xs text-[#66758a]">Coba ubah filter atau kata kunci pencarian.</p>
@@ -210,3 +293,34 @@ function openMenu(menu) {
         {{ toast }}
     </div>
 </template>
+
+<style>
+.scroll-reveal {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0) scale(0.985);
+    filter: blur(3px);
+    transition:
+        opacity 600ms cubic-bezier(0.22, 1, 0.36, 1),
+        transform 600ms cubic-bezier(0.22, 1, 0.36, 1),
+        filter 600ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition-delay: var(--reveal-delay, 0ms);
+    will-change: opacity, transform;
+}
+
+.scroll-reveal.is-visible {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .scroll-reveal,
+    .scroll-reveal.is-visible {
+        opacity: 1;
+        transform: none;
+        filter: none;
+        transition: none;
+        will-change: auto;
+    }
+}
+</style>
