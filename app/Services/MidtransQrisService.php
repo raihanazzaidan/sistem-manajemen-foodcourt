@@ -2,16 +2,19 @@
 
 namespace App\Services;
 
-use App\Models\Menu;
-use App\Models\Pesanan;
+use App\Contracts\PaymentGateway;
 use App\Models\Transaksi;
+use App\Services\Concerns\SyncsTransactionStatus;
 use Carbon\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
-class MidtransQrisService
+class MidtransQrisService implements PaymentGateway
 {
+    use SyncsTransactionStatus {
+        syncTransactionStatus as protected syncInternalTransactionStatus;
+    }
+
     public function baseUrl(): string
     {
         $isProduction = filter_var(config('services.midtrans.is_production', false), FILTER_VALIDATE_BOOLEAN);
@@ -30,6 +33,22 @@ class MidtransQrisService
         }
 
         return $serverKey;
+    }
+
+    /**
+     * Membuat pembayaran melalui gateway Midtrans QRIS.
+     *
+     * @return array{
+     *     midtrans_transaction_id: ?string,
+     *     qr_string: ?string,
+     *     qr_url: ?string,
+     *     expires_at: Carbon,
+     *     raw: array<string, mixed>
+     * }
+     */
+    public function createPayment(Transaksi $transaksi, int $expiryMinutes = 15): array
+    {
+        return $this->createQrisCharge($transaksi, $expiryMinutes);
     }
 
     /**
@@ -168,85 +187,47 @@ class MidtransQrisService
     }
 
     /**
-     * Menyinkronkan status Transaksi dan seluruh Pesanan multi-stan berdasarkan payload Midtrans.
+     * Memetakan status transaksi Midtrans ke status internal.
      *
      * @param  array<string, mixed>  $payload
      */
-    public function syncTransactionStatus(Transaksi $transaksi, array $payload): Transaksi
+    public function normalizeStatus(array $payload): string
     {
         $transactionStatus = (string) ($payload['transaction_status'] ?? '');
         $fraudStatus = (string) ($payload['fraud_status'] ?? 'accept');
 
-        return DB::transaction(function () use ($transaksi, $payload, $transactionStatus, $fraudStatus): Transaksi {
-            /** @var Transaksi $lockedTransaksi */
-            $lockedTransaksi = Transaksi::query()
-                ->whereKey($transaksi->id)
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            $isPaid = $transactionStatus === 'settlement'
-                || ($transactionStatus === 'capture' && $fraudStatus === 'accept');
-
-            if ($isPaid && $lockedTransaksi->status_pembayaran !== 'paid') {
-                $paidAt = isset($payload['settlement_time'])
-                    ? Carbon::parse((string) $payload['settlement_time'])
-                    : now();
-
-                $lockedTransaksi->update([
-                    'status_pembayaran' => 'paid',
-                    'status' => 'sedang diproses',
-                    'paid_at' => $paidAt,
-                    'midtrans_transaction_id' => $payload['transaction_id'] ?? $lockedTransaksi->midtrans_transaction_id,
-                ]);
-
-                Pesanan::query()
-                    ->where('id_transaksi', $lockedTransaksi->id)
-                    ->where('status', 'menunggu pembayaran')
-                    ->update([
-                        'status' => 'sedang diproses',
-                    ]);
-            } elseif ($transactionStatus === 'expire' && $lockedTransaksi->status_pembayaran === 'pending') {
-                $this->cancelPendingOrdersAndRestoreStock($lockedTransaksi, 'expired');
-            } elseif (in_array($transactionStatus, ['cancel', 'deny', 'failure'], true) && $lockedTransaksi->status_pembayaran === 'pending') {
-                $this->cancelPendingOrdersAndRestoreStock($lockedTransaksi, 'cancelled');
-            }
-
-            return $lockedTransaksi->fresh([
-                'pembeli',
-                'pesanans.stan',
-                'pesanans.meja',
-                'pesanans.menuPesanans',
-            ]);
-        });
-    }
-
-    public function cancelPendingOrdersAndRestoreStock(Transaksi $lockedTransaksi, string $newPaymentStatus): void
-    {
-        $pendingPesanans = Pesanan::query()
-            ->with('menuPesanans')
-            ->where('id_transaksi', $lockedTransaksi->id)
-            ->where('status', 'menunggu pembayaran')
-            ->lockForUpdate()
-            ->get();
-
-        foreach ($pendingPesanans as $pesanan) {
-            foreach ($pesanan->menuPesanans as $item) {
-                if ($item->id_menu !== null) {
-                    Menu::query()
-                        ->whereKey($item->id_menu)
-                        ->increment('stok', $item->jumlah);
-                }
-            }
-
-            $pesanan->update([
-                'status' => 'dibatalkan',
-            ]);
+        if ($transactionStatus === 'settlement' || ($transactionStatus === 'capture' && $fraudStatus === 'accept')) {
+            return 'paid';
         }
 
-        $lockedTransaksi->update([
-            'status_pembayaran' => $newPaymentStatus,
-            'status' => 'dibatalkan',
-        ]);
+        if ($transactionStatus === 'expire') {
+            return 'expired';
+        }
+
+        if (in_array($transactionStatus, ['cancel', 'deny', 'failure'], true)) {
+            return 'cancelled';
+        }
+
+        return 'pending';
+    }
+
+    /**
+     * Menyinkronkan status Transaksi dan seluruh Pesanan multi-stan berdasarkan status internal
+     * atau payload mentah Midtrans (untuk kompatibilitas MidtransWebhookController).
+     *
+     * @param  string|array<string, mixed>  $statusOrPayload
+     * @param  array<string, mixed>  $context
+     */
+    public function syncTransactionStatus(Transaksi $transaksi, string|array $statusOrPayload, array $context = []): Transaksi
+    {
+        if (is_array($statusOrPayload)) {
+            $internalStatus = $this->normalizeStatus($statusOrPayload);
+            $mergedContext = array_merge($statusOrPayload, $context);
+
+            return $this->syncInternalTransactionStatus($transaksi, $internalStatus, $mergedContext);
+        }
+
+        return $this->syncInternalTransactionStatus($transaksi, $statusOrPayload, $context);
     }
 
     /**

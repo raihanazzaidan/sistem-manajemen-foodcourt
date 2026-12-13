@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Mahasiswa;
 
+use App\Contracts\PaymentGateway;
 use App\Http\Controllers\Controller;
 use App\Models\ItemKeranjang;
 use App\Models\Keranjang;
@@ -12,7 +13,6 @@ use App\Models\Pesanan;
 use App\Models\Refund;
 use App\Models\Transaksi;
 use App\Services\ActivityLogger;
-use App\Services\MidtransQrisService;
 use App\Services\StanAvailabilityService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,7 +25,7 @@ use RuntimeException;
 class CheckoutController extends Controller
 {
     public function __construct(
-        protected MidtransQrisService $midtransQrisService
+        protected PaymentGateway $paymentGateway
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -202,18 +202,22 @@ class CheckoutController extends Controller
                     }
                 }
 
-                $qrisCharge = $this->midtransQrisService->createQrisCharge($transaksi, $expiryMinutes);
+                $activeGateway = strtolower(trim((string) config('services.payment_gateway', 'midtrans')));
+                $paymentCharge = $this->paymentGateway->createPayment($transaksi, $expiryMinutes);
 
                 $transaksi->update([
-                    'midtrans_transaction_id' => $qrisCharge['midtrans_transaction_id'],
-                    'qr_string' => $qrisCharge['qr_string'],
-                    'qr_url' => $qrisCharge['qr_url'],
-                    'expires_at' => $qrisCharge['expires_at'],
+                    'payment_gateway' => $activeGateway,
+                    'payment_url' => $paymentCharge['payment_url'] ?? null,
+                    'payment_reference' => $paymentCharge['payment_reference'] ?? ($paymentCharge['session_id'] ?? null),
+                    'midtrans_transaction_id' => $paymentCharge['midtrans_transaction_id'] ?? null,
+                    'qr_string' => $paymentCharge['qr_string'] ?? null,
+                    'qr_url' => $paymentCharge['qr_url'] ?? null,
+                    'expires_at' => $paymentCharge['expires_at'] ?? $initialExpiresAt,
                 ]);
 
                 Pesanan::query()
                     ->where('id_transaksi', $transaksi->id)
-                    ->update(['expires_at' => $qrisCharge['expires_at']]);
+                    ->update(['expires_at' => $paymentCharge['expires_at'] ?? $initialExpiresAt]);
 
                 if ($usingDatabaseCart && $keranjang !== null) {
                     $keranjang->items()->delete();
@@ -233,9 +237,14 @@ class CheckoutController extends Controller
             ], 502);
         }
 
+        $activeGateway = strtolower(trim((string) config('services.payment_gateway', 'midtrans')));
+        $successMessage = $activeGateway === 'ipaymu'
+            ? 'Checkout berhasil. Silakan lanjutkan pembayaran melalui halaman iPaymu.'
+            : 'Checkout berhasil. Silakan scan QRIS untuk menyelesaikan pembayaran.';
+
         return response()->json([
             'success' => true,
-            'message' => 'Checkout berhasil. Silakan scan QRIS untuk menyelesaikan pembayaran.',
+            'message' => $successMessage,
             'data' => $transaksi,
         ], 201);
     }
@@ -261,8 +270,9 @@ class CheckoutController extends Controller
         if ($transaksi->status_pembayaran === 'pending') {
             $syncError = null;
             try {
-                $midtransStatus = $this->midtransQrisService->fetchTransactionStatus($transaksi->kode_transaksi);
-                $transaksi = $this->midtransQrisService->syncTransactionStatus($transaksi, $midtransStatus);
+                $gatewayStatus = $this->paymentGateway->fetchTransactionStatus($transaksi->kode_transaksi);
+                $internalStatus = $this->paymentGateway->normalizeStatus($gatewayStatus);
+                $transaksi = $this->paymentGateway->syncTransactionStatus($transaksi, $internalStatus, $gatewayStatus);
             } catch (RuntimeException $e) {
                 $syncError = $e;
             }
@@ -282,7 +292,7 @@ class CheckoutController extends Controller
                         ->firstOrFail();
 
                     if ($lockedTransaksi->status_pembayaran === 'pending') {
-                        $this->midtransQrisService->cancelPendingOrdersAndRestoreStock($lockedTransaksi, 'expired');
+                        $this->paymentGateway->cancelPendingOrdersAndRestoreStock($lockedTransaksi, 'expired');
                     }
 
                     return $lockedTransaksi->fresh([
@@ -338,7 +348,7 @@ class CheckoutController extends Controller
                 ->firstOrFail();
 
             if ($lockedTransaksi->status_pembayaran === 'pending') {
-                $this->midtransQrisService->cancelPendingOrdersAndRestoreStock($lockedTransaksi, 'cancelled');
+                $this->paymentGateway->cancelPendingOrdersAndRestoreStock($lockedTransaksi, 'cancelled');
             }
 
             return $lockedTransaksi->fresh([

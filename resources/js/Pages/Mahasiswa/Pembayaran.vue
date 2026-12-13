@@ -180,7 +180,9 @@ onBeforeUnmount(() => {
         <div>
             <p class="text-xs font-semibold uppercase tracking-[0.12em] text-[#8a640e]">Pembayaran</p>
             <h1 class="mt-1 text-xl font-bold text-[#172033] sm:text-2xl">Selesaikan pembayaran</h1>
-            <p class="mt-1 text-xs text-[#66758a] sm:text-sm">Scan QRIS di bawah ini untuk menyelesaikan pesananmu.</p>
+            <p class="mt-1 text-xs text-[#66758a] sm:text-sm">
+                {{ order?.payment_url ? 'Lanjutkan pembayaran melalui halaman iPaymu untuk menyelesaikan pesananmu.' : 'Scan QRIS di bawah ini untuk menyelesaikan pesananmu.' }}
+            </p>
         </div>
 
         <section v-if="loading" class="rounded-xl border border-[#dce4ee] bg-white px-4 py-14 text-center text-xs text-[#66758a]">
@@ -211,11 +213,30 @@ onBeforeUnmount(() => {
                     </Link>
                 </div>
 
+                <div v-else-if="order.payment_url" class="mx-auto mt-5 max-w-md rounded-2xl border border-[#e5eaf1] bg-[#f8fafc] p-5 text-center">
+                    <p class="text-sm font-bold text-[#172033]">Pembayaran via Halaman iPaymu</p>
+                    <p class="mt-1.5 text-xs leading-5 text-[#66758a]">
+                        Klik tombol di bawah untuk membuka halaman pembayaran iPaymu (QRIS) di tab baru. Status pesanan akan diperbarui otomatis setelah pembayaran berhasil.
+                    </p>
+                    <a
+                        :href="order.payment_url"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="mt-4 inline-flex h-12 w-full items-center justify-center rounded-xl bg-[#0b3c6f] px-5 text-sm font-bold text-white shadow-sm transition hover:bg-[#164d80]"
+                    >
+                        Bayar Sekarang
+                    </a>
+                    <p class="mt-3 text-[11px] text-[#66758a]">Batas bayar: {{ expiresLabel }}</p>
+                    <p v-if="remainingLabel" class="mt-1.5 inline-block rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+                        {{ remainingLabel }}
+                    </p>
+                </div>
+
                 <div v-else class="mx-auto mt-5 max-w-[300px] rounded-2xl border border-[#e5eaf1] bg-white p-4 text-center">
                     <img v-if="order.qr_url && !qrUrlFailed" :src="order.qr_url" alt="QRIS Pembayaran" class="mx-auto aspect-square w-full max-w-[230px] rounded-lg object-contain" @error="qrUrlFailed = true">
                     <div v-else-if="order.qr_string" class="rounded-lg bg-[#f8fafc] p-3 text-left">
                         <div class="flex items-center justify-between gap-2">
-                            <p class="text-[11px] font-semibold text-[#172033]">QR String Midtrans</p>
+                            <p class="text-[11px] font-semibold text-[#172033]">QR String QRIS</p>
                             <button type="button" class="text-[10px] font-semibold text-[#0b3c6f] hover:underline" @click="copyQrString">
                                 {{ copiedQr ? 'Tersalin' : 'Salin' }}
                             </button>
@@ -239,7 +260,7 @@ onBeforeUnmount(() => {
                     </a>
                 </div>
 
-                <div v-if="!isTerminalFailure" class="mt-4 rounded-xl border border-[#e5eaf1] bg-[#fafbfd] p-3 text-xs text-[#475569]">
+                <div v-if="!isTerminalFailure && !order.payment_url" class="mt-4 rounded-xl border border-[#e5eaf1] bg-[#fafbfd] p-3 text-xs text-[#475569]">
                     <p class="font-bold text-[#172033]">Bayar dari HP yang sama?</p>
                     <p class="mt-1 text-[11px] leading-5 text-[#66758a]">
                         1. Simpan atau screenshot kode QRIS di atas. 2. Buka aplikasi e-wallet/m-banking lalu pilih fitur pindai dari galeri. 3. Status pesanan akan otomatis diperbarui setelah pembayaran berhasil.

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Contracts\PaymentGateway;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\PengaturanPembayaran;
@@ -9,7 +10,6 @@ use App\Models\Refund;
 use App\Models\Transaksi;
 use App\Models\WebhookLog;
 use App\Services\ActivityLogger;
-use App\Services\MidtransQrisService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,7 +18,7 @@ use Throwable;
 class PembayaranController extends Controller
 {
     public function __construct(
-        protected MidtransQrisService $midtransQrisService
+        protected PaymentGateway $paymentGateway
     ) {}
 
     /**
@@ -54,11 +54,16 @@ class PembayaranController extends Controller
             'payment_timeout_minutes.gte' => 'Batas waktu pembayaran tidak boleh lebih singkat dari masa berlaku QRIS.',
         ]);
 
-        $serverKeyConfigured = trim((string) config('services.midtrans.server_key', '')) !== '';
-        if ($validated['qris_enabled'] && ! $serverKeyConfigured) {
+        $activeGateway = strtolower(trim((string) config('services.payment_gateway', 'midtrans')));
+        $providerLabel = $activeGateway === 'ipaymu' ? 'iPaymu' : 'Midtrans';
+        $gatewayConfigured = $activeGateway === 'ipaymu'
+            ? trim((string) config('services.ipaymu.va', '')) !== '' && trim((string) config('services.ipaymu.api_key', '')) !== ''
+            : trim((string) config('services.midtrans.server_key', '')) !== '';
+
+        if ($validated['qris_enabled'] && ! $gatewayConfigured) {
             return response()->json([
                 'success' => false,
-                'message' => 'Server Key Midtrans belum dikonfigurasi. QRIS belum dapat diaktifkan.',
+                'message' => "Konfigurasi {$providerLabel} belum lengkap. QRIS belum dapat diaktifkan.",
             ], 422);
         }
 
@@ -161,8 +166,9 @@ class PembayaranController extends Controller
     public function syncTransaction(Request $request, Transaksi $transaksi): JsonResponse
     {
         try {
-            $midtransPayload = $this->midtransQrisService->fetchTransactionStatus($transaksi->kode_transaksi);
-            $updated = $this->midtransQrisService->syncTransactionStatus($transaksi, $midtransPayload);
+            $gatewayPayload = $this->paymentGateway->fetchTransactionStatus($transaksi->kode_transaksi);
+            $internalStatus = $this->paymentGateway->normalizeStatus($gatewayPayload);
+            $updated = $this->paymentGateway->syncTransactionStatus($transaksi, $internalStatus, $gatewayPayload);
         } catch (Throwable $e) {
             return response()->json([
                 'success' => false,
@@ -417,11 +423,33 @@ class PembayaranController extends Controller
      */
     protected function integrationStatus(PengaturanPembayaran $settings): array
     {
+        $activeGateway = strtolower(trim((string) config('services.payment_gateway', 'midtrans')));
+        $latestWebhook = WebhookLog::query()->latest('received_at')->first();
+
+        if ($activeGateway === 'ipaymu') {
+            $isProduction = filter_var(config('services.ipaymu.is_production', false), FILTER_VALIDATE_BOOLEAN);
+            $va = trim((string) config('services.ipaymu.va', ''));
+            $apiKey = trim((string) config('services.ipaymu.api_key', ''));
+            $configured = $va !== '' && $apiKey !== '';
+
+            return [
+                'provider' => 'iPaymu',
+                'mode' => $isProduction ? 'Production' : 'Sandbox',
+                'merchant_id' => $va,
+                'configured' => $configured,
+                'server_key_configured' => $configured,
+                'client_key_configured' => $configured,
+                'webhook_url' => route('webhooks.ipaymu'),
+                'webhook_status' => $latestWebhook ? $latestWebhook->processing_status : 'Belum diketahui',
+                'last_webhook_at' => $latestWebhook?->received_at?->toIso8601String(),
+                'last_sync_at' => $settings->last_sync_at?->toIso8601String(),
+            ];
+        }
+
         $isProduction = filter_var(config('services.midtrans.is_production', false), FILTER_VALIDATE_BOOLEAN);
         $serverKeyConfigured = trim((string) config('services.midtrans.server_key', '')) !== '';
         $clientKeyConfigured = trim((string) config('services.midtrans.client_key', '')) !== '';
         $merchantId = trim((string) config('services.midtrans.merchant_id', ''));
-        $latestWebhook = WebhookLog::query()->latest('received_at')->first();
 
         return [
             'provider' => 'Midtrans',

@@ -28,7 +28,7 @@ const timeoutOptions = [{ label: '15 Menit', value: 15 }, { label: '30 Menit', v
 const attemptOptions = [{ label: '1 Kali', value: 1 }, { label: '2 Kali', value: 2 }, { label: '3 Kali', value: 3 }]
 
 // DATA INTEGRASI
-const integration = ref({ provider: 'Midtrans', mode: '-', merchant_id: '', configured: false, server_key_configured: false, client_key_configured: false, webhook_url: '', webhook_status: 'Belum diketahui', last_webhook_at: null, last_sync_at: null })
+const integration = ref({ provider: '-', mode: '-', merchant_id: '', configured: false, server_key_configured: false, client_key_configured: false, webhook_url: '', webhook_status: 'Belum diketahui', last_webhook_at: null, last_sync_at: null })
 const webhookLogs = ref([])
 
 // DATA TRANSAKSI
@@ -139,7 +139,7 @@ async function saveSettings() {
         return
     }
     if (settings.value.qris_enabled && !integration.value.server_key_configured) {
-        errors.value.settings = 'Server Key Midtrans belum dikonfigurasi. QRIS belum dapat diaktifkan.'
+        errors.value.settings = `Konfigurasi ${integration.value.provider || 'Payment Gateway'} belum lengkap. QRIS belum dapat diaktifkan.`
         return
     }
     if (originalSettings.value?.qris_enabled && !settings.value.qris_enabled) {
@@ -186,7 +186,7 @@ async function loadTransactions() {
 // MEMERIKSA STATUS TRANSAKSI KE GATEWAY
 async function syncTransaction(transaction) {
     if (!transaction?.id || syncingId.value !== null) return
-    const confirmed = window.confirm(`Periksa ulang status transaksi ${transaction.kode_transaksi || transaction.id} ke Midtrans?`)
+    const confirmed = window.confirm(`Periksa ulang status transaksi ${transaction.kode_transaksi || transaction.id} ke ${integration.value.provider || 'gateway'}?`)
     if (!confirmed) return
     syncingId.value = transaction.id
     try {
@@ -309,7 +309,7 @@ onMounted(loadSettings)
                         <path d="M2 10h20M6 15h4"/>
                     </svg>
                 </div>
-                <div><h3 class="font-bold text-[#111827]">Midtrans Payment Gateway</h3></div>
+                <div><h3 class="font-bold text-[#111827]">{{ integration.provider && integration.provider !== '-' ? `${integration.provider} Payment Gateway` : 'Payment Gateway' }}</h3></div>
             </div>
             <span class="rounded-full px-3 py-1.5 text-xs font-semibold" :class="integrationReady ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'">{{ integrationReady ? 'Konfigurasi tersedia' : 'Perlu pemeriksaan' }}</span>
         </section>
@@ -510,9 +510,9 @@ onMounted(loadSettings)
         <section v-else-if="activeTab === 'integrasi'" class="space-y-5">
             <section v-if="errors.integration" class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{{ errors.integration }}</section>
             <section class="overflow-hidden rounded-xl border border-[#dce4ee] bg-white shadow-sm">
-                <div class="border-b border-[#edf1f6] px-5 py-4 sm:px-6"><h3 class="font-bold text-[#111827]">Informasi Integrasi Midtrans</h3></div>
+                <div class="border-b border-[#edf1f6] px-5 py-4 sm:px-6"><h3 class="font-bold text-[#111827]">Informasi Integrasi {{ integration.provider && integration.provider !== '-' ? integration.provider : 'Payment Gateway' }}</h3></div>
                 <div class="grid grid-cols-1 gap-6 p-5 sm:grid-cols-2 sm:p-6">
-                    <div><p class="text-xs text-gray-500">Payment Gateway</p><p class="mt-1 text-sm font-semibold text-[#111827]">{{ integration.provider || 'Midtrans' }}</p></div>
+                    <div><p class="text-xs text-gray-500">Payment Gateway</p><p class="mt-1 text-sm font-semibold text-[#111827]">{{ integration.provider || '-' }}</p></div>
                     <div><p class="text-xs text-gray-500">Mode Integrasi</p><p class="mt-1 text-sm font-semibold" :class="integration.mode === 'Production' ? 'text-emerald-700' : 'text-amber-600'">{{ integration.mode || '-' }}</p></div>
                     <div><p class="text-xs text-gray-500">Merchant ID</p><p class="mt-1 break-all text-sm font-semibold text-[#111827]">{{ integration.merchant_id || 'Belum dikonfigurasi' }}</p></div>
                     <div><p class="text-xs text-gray-500">Server Key</p><p class="mt-1 text-sm font-semibold" :class="integration.server_key_configured ? 'text-emerald-700' : 'text-red-600'">{{ integration.server_key_configured ? 'Terkonfigurasi' : 'Belum dikonfigurasi' }}</p></div>

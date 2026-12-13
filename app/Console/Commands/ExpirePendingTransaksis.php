@@ -2,9 +2,9 @@
 
 namespace App\Console\Commands;
 
+use App\Contracts\PaymentGateway;
 use App\Models\PengaturanPembayaran;
 use App\Models\Transaksi;
-use App\Services\MidtransQrisService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -27,7 +27,7 @@ class ExpirePendingTransaksis extends Command
     /**
      * Execute the console command.
      */
-    public function handle(MidtransQrisService $midtransQrisService): int
+    public function handle(PaymentGateway $paymentGateway): int
     {
         if (! PengaturanPembayaran::current()->auto_cancel_expired) {
             $this->info('Pembatalan otomatis transaksi kedaluwarsa sedang dinonaktifkan.');
@@ -44,7 +44,7 @@ class ExpirePendingTransaksis extends Command
         $expiredCount = 0;
 
         foreach ($expiredIds as $transaksiId) {
-            $wasExpired = DB::transaction(function () use ($transaksiId, $midtransQrisService): bool {
+            $wasExpired = DB::transaction(function () use ($transaksiId, $paymentGateway): bool {
                 $lockedTransaksi = Transaksi::query()
                     ->whereKey($transaksiId)
                     ->lockForUpdate()
@@ -59,7 +59,7 @@ class ExpirePendingTransaksis extends Command
                     return false;
                 }
 
-                $midtransQrisService->cancelPendingOrdersAndRestoreStock($lockedTransaksi, 'expired');
+                $paymentGateway->cancelPendingOrdersAndRestoreStock($lockedTransaksi, 'expired');
 
                 return true;
             });

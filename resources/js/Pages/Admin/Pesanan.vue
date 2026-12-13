@@ -429,7 +429,7 @@ function resetFilter() {
                         <div>
                             <p class="text-sm font-bold text-[#0b3c6f]">QRIS Dinamis</p>
                         </div>
-                        <span class="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">Midtrans</span>
+                        <span class="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold uppercase text-blue-700">{{ selectedTransaction.payment_gateway || 'midtrans' }}</span>
                     </div>
 
                     <div class="grid grid-cols-1 gap-4 border-t border-[#edf1f6] pt-4 sm:grid-cols-2">
@@ -449,8 +449,8 @@ function resetFilter() {
                         </div>
 
                         <div>
-                            <p class="text-xs text-gray-500">Transaction ID</p>
-                            <p class="mt-1 break-all text-sm font-semibold text-[#111827]">{{ selectedTransaction.midtrans_transaction_id || '-' }}</p>
+                            <p class="text-xs text-gray-500">Referensi Gateway</p>
+                            <p class="mt-1 break-all text-sm font-semibold text-[#111827]">{{ selectedTransaction.payment_reference || selectedTransaction.midtrans_transaction_id || '-' }}</p>
                         </div>
 
                         <div>

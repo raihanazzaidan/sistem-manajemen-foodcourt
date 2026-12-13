@@ -35,11 +35,22 @@ return [
         ],
     ],
 
+    'payment_gateway' => env('PAYMENT_GATEWAY', 'midtrans'),
+
     'midtrans' => [
         'merchant_id' => env('MIDTRANS_MERCHANT_ID'),
         'server_key' => env('MIDTRANS_SERVER_KEY'),
         'client_key' => env('MIDTRANS_CLIENT_KEY'),
         'is_production' => env('MIDTRANS_IS_PRODUCTION', false),
+    ],
+
+    'ipaymu' => [
+        'va' => env('IPAYMU_VA'),
+        'api_key' => env('IPAYMU_API_KEY'),
+        'is_production' => env('IPAYMU_IS_PRODUCTION', false),
+        'notify_url' => env('IPAYMU_NOTIFY_URL'),
+        'return_url' => env('IPAYMU_RETURN_URL'),
+        'cancel_url' => env('IPAYMU_CANCEL_URL'),
     ],
 
     'google' => [

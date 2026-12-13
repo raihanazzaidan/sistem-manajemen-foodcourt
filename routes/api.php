@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\PemulihanController;
 use App\Http\Controllers\Admin\SettlementController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\IpaymuWebhookController;
 use App\Http\Controllers\Mahasiswa\CheckoutController;
 use App\Http\Controllers\Mahasiswa\KeranjangController;
 use App\Http\Controllers\Mahasiswa\ProfilController;
@@ -25,6 +26,9 @@ Route::post('login', [AuthController::class, 'login']);
 
 // Route Webhook Midtrans (Publik, divalidasi dengan SHA-512 signature_key)
 Route::post('webhooks/midtrans', MidtransWebhookController::class)->name('webhooks.midtrans');
+
+// Route Webhook iPaymu (Publik, divalidasi dengan HMAC-SHA256 X-Signature & konfirmasi ulang ke iPaymu)
+Route::post('webhooks/ipaymu', IpaymuWebhookController::class)->name('webhooks.ipaymu');
 
 // Route Katalog Publik (Bisa dilihat tanpa login)
 Route::get('stan', [StanController::class, 'index']);
