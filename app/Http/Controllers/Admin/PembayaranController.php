@@ -9,10 +9,13 @@ use App\Models\PengaturanPembayaran;
 use App\Models\Refund;
 use App\Models\Transaksi;
 use App\Models\WebhookLog;
+use App\Models\Menu;
+use App\Models\Pesanan;
 use App\Services\ActivityLogger;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use illuminate\Support\Facades\DB;
 use Throwable;
 
 class PembayaranController extends Controller
@@ -120,6 +123,7 @@ class PembayaranController extends Controller
                 'settlement' => 'paid',
                 'expire' => 'expired',
                 'cancel' => 'cancelled',
+                'refund' => 'refunded',
                 default => $status,
             };
             $query->where('status_pembayaran', $mappedStatus);
@@ -233,7 +237,7 @@ class PembayaranController extends Controller
             $query->whereDate('created_at', '<=', $endDate);
         }
 
-        $items = $query->take(100)->get()->map(fn (Refund $refund): array => [
+        $items = $query->take(100)->get()->map(fn(Refund $refund): array => [
             'id' => $refund->id,
             'kode_transaksi' => $refund->kode_transaksi,
             'nama_pembeli' => $refund->pembeli?->name ?? '-',
@@ -272,11 +276,85 @@ class PembayaranController extends Controller
             ], 422);
         }
 
-        $refund->update([
-            'status' => 'approved',
-            'processed_by' => $request->user()->id,
-            'processed_at' => now(),
-        ]);
+        $refund->loadMissing('transaksi');
+        $gatewayResult = ['manual_required' => false];
+
+        if ($refund->transaksi !== null && $refund->transaksi->status_pembayaran === 'paid') {
+            try {
+                $gatewayResult = $this->paymentGateway->refundTransaction(
+                    $refund->transaksi,
+                    (int) $refund->nominal,
+                    (string) $refund->alasan
+                );
+            } catch (Throwable $e) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $e->getMessage(),
+                ], 422);
+            }
+        }
+
+        DB::transaction(function () use ($request, $refund): void {
+            /** @var Refund $lockedRefund */
+            $lockedRefund = Refund::query()
+                ->whereKey($refund->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $lockedRefund->update([
+                'status' => 'approved',
+                'processed_by' => $request->user()->id,
+                'processed_at' => now(),
+            ]);
+
+            /** @var Transaksi|null $lockedTransaksi */
+            $lockedTransaksi = Transaksi::query()
+                ->whereKey($lockedRefund->id_transaksi)
+                ->lockForUpdate()
+                ->first();
+
+            if ($lockedTransaksi === null) {
+                return;
+            }
+
+            $targetOrdersQuery = Pesanan::query()
+                ->with('menuPesanans')
+                ->where('id_transaksi', $lockedTransaksi->id)
+                ->where('status', '!=', 'dibatalkan')
+                ->lockForUpdate();
+
+            if ($lockedRefund->id_stan !== null) {
+                $targetOrdersQuery->where('id_stan', (int) $lockedRefund->id_stan);
+            }
+
+            $targetOrders = $targetOrdersQuery->get();
+
+            foreach ($targetOrders as $pesanan) {
+                foreach ($pesanan->menuPesanans as $item) {
+                    if ($item->id_menu !== null) {
+                        Menu::query()
+                            ->whereKey($item->id_menu)
+                            ->increment('stok', $item->jumlah);
+                    }
+                }
+
+                $pesanan->update([
+                    'status' => 'dibatalkan',
+                ]);
+            }
+
+            $hasRemainingActiveOrders = Pesanan::query()
+                ->where('id_transaksi', $lockedTransaksi->id)
+                ->where('status', '!=', 'dibatalkan')
+                ->exists();
+
+            if (! $hasRemainingActiveOrders) {
+                $lockedTransaksi->update([
+                    'status_pembayaran' => 'refunded',
+                    'status' => 'dibatalkan',
+                ]);
+            }
+        });
 
         ActivityLogger::log(
             'Ubah',
@@ -286,9 +364,13 @@ class PembayaranController extends Controller
             ['module' => 'pembayaran', 'kategori' => 'refund', 'refund_id' => $refund->id]
         );
 
+        $message = ($gatewayResult['manual_required'] ?? false)
+            ? "Permintaan refund {$refund->kode_transaksi} disetujui. Silakan lanjutkan transfer refund pada dashboard iPaymu."
+            : "Permintaan refund {$refund->kode_transaksi} berhasil disetujui.";
+
         return response()->json([
             'success' => true,
-            'message' => "Permintaan refund {$refund->kode_transaksi} berhasil disetujui.",
+            'message' => $message,
             'data' => $refund->fresh(),
         ]);
     }
@@ -348,7 +430,7 @@ class PembayaranController extends Controller
             ->latest('received_at')
             ->take(50)
             ->get()
-            ->map(fn (WebhookLog $log): array => [
+            ->map(fn(WebhookLog $log): array => [
                 'id' => $log->id,
                 'received_at' => $log->received_at?->toIso8601String(),
                 'event' => $log->event,
@@ -400,7 +482,7 @@ class PembayaranController extends Controller
             $query->whereDate('created_at', '<=', $endDate);
         }
 
-        $items = $query->take(100)->get()->map(fn (ActivityLog $log): array => [
+        $items = $query->take(100)->get()->map(fn(ActivityLog $log): array => [
             'id' => $log->id,
             'pengguna' => $log->pengguna,
             'aktivitas' => $log->aktivitas,
@@ -430,7 +512,7 @@ class PembayaranController extends Controller
         }
 
         return $pesanans->contains(
-            fn ($pesanan): bool => in_array($pesanan->status, ['siap diambil', 'selesai'], true)
+            fn($pesanan): bool => in_array($pesanan->status, ['siap diambil', 'selesai'], true)
         );
     }
 

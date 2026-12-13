@@ -47,4 +47,11 @@ interface PaymentGateway
      * Membatalkan pesanan pending dan mengembalikan stok menu.
      */
     public function cancelPendingOrdersAndRestoreStock(Transaksi $lockedTransaksi, string $newPaymentStatus): void;
+
+    /**
+     * Memproses pengembalian dana (refund) pada payment gateway aktif.
+     *
+     * @return array<string, mixed>
+     */
+    public function refundTransaction(Transaksi $transaksi, int $amount, string $reason = ''): array;
 }

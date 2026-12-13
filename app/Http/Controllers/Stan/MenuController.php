@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Controllers\Penjual;
+namespace App\Http\Controllers\Stan;
 
 use App\Http\Controllers\Controller;
 use App\Models\Menu;
@@ -25,10 +25,10 @@ class MenuController extends Controller
         $menus = Menu::with('stan')
             ->when(
                 ! $isAdmin && ! $isOwnerQuery,
-                fn ($q) => $q->whereHas('stan', fn ($stanQuery) => $stanQuery->where('status', 'aktif'))
+                fn($q) => $q->whereHas('stan', fn($stanQuery) => $stanQuery->where('status', 'aktif'))
             )
-            ->when($request->id_stan, fn ($q, $idStan) => $q->where('id_stan', $idStan))
-            ->when($request->kategori, fn ($q, $kategori) => $q->where('kategori', strtolower((string) $kategori)))
+            ->when($request->id_stan, fn($q, $idStan) => $q->where('id_stan', $idStan))
+            ->when($request->kategori, fn($q, $kategori) => $q->where('kategori', strtolower((string) $kategori)))
             ->latest()
             ->get();
 

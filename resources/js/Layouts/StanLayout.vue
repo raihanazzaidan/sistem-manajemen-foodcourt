@@ -216,7 +216,7 @@ async function pollIncomingOrders() {
 
     try {
         const payload = await stanRequest(
-            `/api/penjual/pesanan?tanggal=${encodeURIComponent(localDate())}`
+            `/api/stan/pesanan?tanggal=${encodeURIComponent(localDate())}`
         )
 
         const orders = Array.isArray(payload.data?.pesanans)
@@ -274,7 +274,7 @@ onMounted(async () => {
     document.addEventListener('keydown', handleKeydown)
 
     try {
-        const settings = await stanRequest('/api/penjual/operasional')
+        const settings = await stanRequest('/api/stan/operasional')
         notificationSoundEnabled.value = settings.data?.pengaturan?.suara_notif !== false
     } catch {
         notificationSoundEnabled.value = true

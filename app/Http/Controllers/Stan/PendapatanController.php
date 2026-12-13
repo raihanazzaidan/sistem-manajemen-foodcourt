@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Controllers\Penjual;
+namespace App\Http\Controllers\Stan;
 
 use App\Http\Controllers\Controller;
 use App\Models\PengajuanPencairan;
@@ -57,8 +57,8 @@ class PendapatanController extends Controller
             ->where('id_stan', $stan->id)
             ->where('tipe_pesanan', 'walk-in')
             ->where('status', '!=', 'dibatalkan')
-            ->when($tanggalMulai !== null, fn (Builder $q): Builder => $q->whereDate('created_at', '>=', $tanggalMulai))
-            ->when($tanggalSelesai !== null, fn (Builder $q): Builder => $q->whereDate('created_at', '<=', $tanggalSelesai))
+            ->when($tanggalMulai !== null, fn(Builder $q): Builder => $q->whereDate('created_at', '>=', $tanggalMulai))
+            ->when($tanggalSelesai !== null, fn(Builder $q): Builder => $q->whereDate('created_at', '<=', $tanggalSelesai))
             ->get(['id', 'total_harga']);
 
         $totalWalkIn = (int) round((float) $walkInOrders->sum('total_harga'));
@@ -70,7 +70,7 @@ class PendapatanController extends Controller
                 'meja:id,nomor',
                 'menuPesanans.menu',
             ])
-            ->when($statusSettlement !== null, fn (Builder $q): Builder => $q->where('status_settlement', $statusSettlement))
+            ->when($statusSettlement !== null, fn(Builder $q): Builder => $q->where('status_settlement', $statusSettlement))
             ->latest()
             ->get();
 
@@ -161,7 +161,7 @@ class PendapatanController extends Controller
             }
 
             $totalNominal = (int) round((float) $unsettledOrders->sum('total_harga'));
-            $pesananIds = $unsettledOrders->pluck('id')->map(fn ($id): int => (int) $id)->values()->all();
+            $pesananIds = $unsettledOrders->pluck('id')->map(fn($id): int => (int) $id)->values()->all();
 
             $sequence = PengajuanPencairan::query()
                 ->whereDate('created_at', today())
@@ -188,7 +188,7 @@ class PendapatanController extends Controller
         ActivityLogger::log(
             'Tambah',
             'Settlement',
-            "Mengajukan pencairan dana stan {$stan->nama_stan} ({$pengajuan->kode_pengajuan}) sejumlah Rp".number_format($pengajuan->total_nominal, 0, ',', '.'),
+            "Mengajukan pencairan dana stan {$stan->nama_stan} ({$pengajuan->kode_pengajuan}) sejumlah Rp" . number_format($pengajuan->total_nominal, 0, ',', '.'),
             $user,
             [
                 'stan_id' => $stan->id,
@@ -222,8 +222,8 @@ class PendapatanController extends Controller
             ->whereNotIn('status', ['menunggu pembayaran', 'dibatalkan'])
             ->whereHas('transaksi', function (Builder $query) use ($tanggalMulai, $tanggalSelesai): void {
                 $query->where('status_pembayaran', 'paid')
-                    ->when($tanggalMulai !== null, fn (Builder $q): Builder => $q->whereDate('paid_at', '>=', $tanggalMulai))
-                    ->when($tanggalSelesai !== null, fn (Builder $q): Builder => $q->whereDate('paid_at', '<=', $tanggalSelesai));
+                    ->when($tanggalMulai !== null, fn(Builder $q): Builder => $q->whereDate('paid_at', '>=', $tanggalMulai))
+                    ->when($tanggalSelesai !== null, fn(Builder $q): Builder => $q->whereDate('paid_at', '<=', $tanggalSelesai));
             });
     }
 }

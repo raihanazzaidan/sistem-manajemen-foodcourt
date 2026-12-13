@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Controllers\Penjual;
+namespace App\Http\Controllers\Stan;
 
 use App\Http\Controllers\Controller;
 use App\Models\Stan;
@@ -18,8 +18,8 @@ class StanController extends Controller
     public function index(Request $request, StanAvailabilityService $availabilityService): JsonResponse
     {
         $stans = Stan::with(['user', 'pengaturanOperasional'])
-            ->when($request->kategori, fn ($q, $kategori) => $q->where('kategori', $kategori))
-            ->when($request->status, fn ($q, $status) => $q->where('status', $status))
+            ->when($request->kategori, fn($q, $kategori) => $q->where('kategori', $kategori))
+            ->when($request->status, fn($q, $status) => $q->where('status', $status))
             ->latest()
             ->get()
             ->each(function (Stan $stan) use ($availabilityService): void {

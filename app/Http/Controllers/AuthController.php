@@ -5,9 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\EmailDomain;
 use App\Models\User;
 use Closure;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
@@ -120,42 +118,6 @@ class AuthController extends Controller
             'success' => true,
             'message' => 'Logout berhasil.',
         ]);
-    }
-
-    public function webLogin(Request $request): RedirectResponse
-    {
-        $credentials = $request->validate([
-            'email' => ['required', 'email'],
-            'password' => ['required', 'string'],
-        ]);
-
-        if (! Auth::attempt($credentials, $request->boolean('remember'))) {
-            return back()
-                ->withErrors(['email' => 'Email atau kata sandi tidak sesuai.'])
-                ->onlyInput('email');
-        }
-
-        $request->session()->regenerate();
-        $user = Auth::user();
-
-        $request->session()->forget('url.intended');
-
-        return match ($user->role) {
-            'admin' => redirect()->route('admin.dashboard'),
-            'penjual' => redirect()->route('stan.dashboard'),
-            'mahasiswa' => redirect()->route('mahasiswa.home'),
-            default => redirect('/'),
-        };
-    }
-
-    public function webLogout(Request $request): RedirectResponse
-    {
-        Auth::guard('web')->logout();
-
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
-
-        return redirect()->route('login');
     }
 
     private function loadRoleRelation(User $user): void

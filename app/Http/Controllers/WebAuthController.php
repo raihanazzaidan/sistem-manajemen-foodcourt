@@ -20,7 +20,7 @@ class WebAuthController extends Controller
             ]);
         }
 
-        $role = $request->input('role', 'mahasiswa');
+        $role = $request->input('role');
         $allowedDomainsLabel = EmailDomain::formattedDomainList();
 
         $validated = $request->validate([
@@ -40,44 +40,53 @@ class WebAuthController extends Controller
             'role' => ['nullable', Rule::in(['mahasiswa', 'penjual', 'admin'])],
         ]);
 
-        $remember = $request->boolean('remember');
-
         if (! Auth::attempt([
             'email' => $validated['email'],
             'password' => $validated['password'],
-        ], $remember)) {
+        ], $request->boolean('remember'))) {
             return back()
-                ->withErrors(['email' => 'Email atau password salah.'])
+                ->withErrors(['email' => 'Email atau kata sandi tidak sesuai.'])
                 ->withInput($request->only('email', 'role'));
         }
 
         $user = $request->user();
 
         if (! empty($validated['role']) && $user->role !== $validated['role']) {
-            Auth::logout();
+            Auth::guard('web')->logout();
 
             return back()
                 ->withErrors(['email' => 'Akun ini tidak terdaftar pada peran yang dipilih.'])
                 ->withInput($request->only('email', 'role'));
         }
 
-        // Lapisan pengaman tambahan jika role tidak dikirim dari form
-        if ($user->role === 'mahasiswa' && ! EmailDomain::isAllowedStudentEmail($user->email)) {
-            Auth::guard('web')->logout();
+        if ($user->role === 'mahasiswa') {
+            if (! EmailDomain::isAllowedStudentEmail($user->email)) {
+                Auth::guard('web')->logout();
 
-            return back()
-                ->withErrors(['email' => "Akun mahasiswa harus menggunakan email {$allowedDomainsLabel}."])
-                ->withInput($request->only('email', 'role'));
+                return back()
+                    ->withErrors(['email' => "Akun mahasiswa wajib menggunakan email {$allowedDomainsLabel}."])
+                    ->withInput($request->only('email', 'role'));
+            }
+
+            if ($user->mahasiswa?->status === 'suspend') {
+                Auth::guard('web')->logout();
+
+                return back()
+                    ->withErrors(['email' => 'Akun mahasiswa Anda sedang ditangguhkan. Silakan hubungi Admin Foodcourt.'])
+                    ->withInput($request->only('email', 'role'));
+            }
         }
 
         $request->session()->regenerate();
+        $request->session()->forget('url.intended');
 
         ActivityLogger::log('Login', 'Akun', 'Login ke aplikasi', $user);
 
         return match ($user->role) {
-            'admin' => redirect()->intended(route('admin.dashboard')),
-            'penjual' => redirect()->intended(route('stan.dashboard')),
-            default => redirect()->intended(route('mahasiswa.home')),
+            'admin' => redirect()->route('admin.dashboard'),
+            'penjual' => redirect()->route('stan.dashboard'),
+            'mahasiswa' => redirect()->route('mahasiswa.home'),
+            default => redirect('/'),
         };
     }
 
