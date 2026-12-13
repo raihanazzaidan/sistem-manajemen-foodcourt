@@ -62,9 +62,7 @@ Route::prefix('admin')
         Route::patch('/pengajuan-tenant/{application}/rekening/revisi', [InertiaTenantController::class, 'requestApplicationBankRevision'])->name('pengajuan-tenant.revise-bank');
         Route::post('/pengajuan-tenant/{application}/setujui', [InertiaTenantController::class, 'approveApplication'])->name('pengajuan-tenant.approve');
         Route::patch('/pengajuan-tenant/{application}/keputusan', [InertiaTenantController::class, 'decideApplication'])->name('pengajuan-tenant.decide');
-        Route::get('/meja', fn() => Inertia::render('Admin/Meja', [
-            'mejas' => Meja::query()->orderBy('nomor')->get(),
-        ]))->name('meja');
+        Route::get('/meja', fn() => Inertia::render('Admin/Meja', ['mejas' => Meja::query()->orderBy('nomor')->get(),]))->name('meja');
         Route::get('/mahasiswa', [InertiaMahasiswaController::class, 'index'])->name('mahasiswa');
         Route::patch('/mahasiswa/{mahasiswa}/status', [InertiaMahasiswaController::class, 'toggleStatus'])->name('mahasiswa.toggle-status');
         Route::get('/domain-email', [InertiaDomainEmailController::class, 'index'])->name('domain-email');
@@ -81,6 +79,7 @@ Route::prefix('admin')
         Route::get('/log-aktivitas', fn() => Inertia::render('Admin/LogAktivitas'))->name('log-aktivitas');
         Route::get('/pemulihan', fn() => Inertia::render('Admin/Pemulihan'))->name('pemulihan');
         Route::get('/laporan', fn() => Inertia::render('Admin/Laporan'))->name('laporan');
+        Route::get('/verifikasi-email', fn(Request $request) => Inertia::render('Auth/VerifyOtp', ['email' => $request->query('email', '')]))->name('email.verify');
     });
 
 // Frontend Stan

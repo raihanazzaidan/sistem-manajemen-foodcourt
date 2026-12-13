@@ -183,7 +183,6 @@ function deleteDomain(item) {
             <div>
                 <h2 class="text-2xl font-bold tracking-tight text-[#111827] sm:text-3xl">DOMAIN EMAIL</h2>
                 <p class="mt-1 text-sm text-[#66758a]">
-                    Kelola daftar domain email kampus yang diizinkan untuk login dan registrasi akun mahasiswa.
                 </p>
             </div>
 

@@ -91,17 +91,13 @@ const submit = () => {
 
                 <!-- HEADER LOGIN -->
                 <div class="mb-8">
-                    <p class="text-[11px] font-bold uppercase tracking-[0.2em] text-[#f5b800]">
+                    <p class="text-[35px] font-bold uppercase tracking-[em] text-[#f5b800]">
                         FOODCOURT UNESA
                     </p>
 
-                    <h1 class="mt-3 text-[30px] font-extrabold tracking-tight text-white sm:text-[34px]">
+                    <h1 class="mt text-[30px] font-extrabold tracking-tight text-white sm:text-[34px]">
                         LOGIN
                     </h1>
-
-                    <p class="mt-2 text-[13px] leading-5 text-[#c6d5e5]">
-                        Masuk untuk melanjutkan aktivitasmu.
-                    </p>
                 </div>
 
                 <!-- FLASH SUCCESS -->

@@ -1,5 +1,4 @@
-
-<script setup>
+﻿<script setup>
 import { computed, ref, watch } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import AdminLayout from '../../Layouts/AdminLayout.vue'
@@ -22,6 +21,7 @@ const showBankNumber = ref(false)
 const selectedTenant = ref(null)
 const selectedApplication = ref(null)
 const selectedDocument = ref(null)
+const documentLoadError = ref(false)
 const decisionType = ref('')
 const decisionNote = ref('')
 
@@ -58,6 +58,27 @@ const activeTenants = computed(() => tenants.value.filter(tenant => tenant.statu
 const pendingApplications = computed(() => applications.value.filter(application => ['terkirim', 'menunggu', 'revisi'].includes(application.status)).length)
 
 const inactiveTenants = computed(() => tenants.value.filter(tenant => tenant.status === 'Nonaktif').length)
+
+const resolvedDocumentUrl = computed(() => {
+    const doc = selectedDocument.value
+    if (!doc) return ''
+
+    if (doc.path) {
+        return `/storage/${String(doc.path).replace(/^\/+/, '')}`
+    }
+
+    return doc.url || ''
+})
+
+const isPdfDocument = computed(() => {
+    const doc = selectedDocument.value
+    if (!doc) return false
+
+    return (
+        /\.pdf(\?.*)?$/i.test(resolvedDocumentUrl.value) ||
+        String(doc.type || '').toUpperCase().includes('PDF')
+    )
+})
 
 const filteredTenants = computed(() => {
     return tenants.value.filter(tenant => {
@@ -213,6 +234,7 @@ const openApplicationDetail = application => {
 
 const openDocument = document => {
     selectedDocument.value = document
+    documentLoadError.value = false
     showDocument.value = true
 }
 
@@ -500,7 +522,7 @@ const closeApplicationDetail = () => {
             <div class="my-8 w-full max-w-xl rounded-xl bg-white p-6 shadow-xl">
                 <div class="mb-6 flex items-center justify-between">
                     <h2 class="text-lg font-bold text-[#111827]">Edit Tenant</h2>
-                    <button @click="showForm = false" class="text-2xl text-[#111827] hover:text-[#111827]">&times;</button>
+                    <button @click="showForm = false" class="text-2xl text-[#111827] hover:text-[#111827]">×</button>
                 </div>
 
                 <form @submit.prevent="saveTenant" class="space-y-4">
@@ -534,7 +556,7 @@ const closeApplicationDetail = () => {
                             <select v-model="form.category" class="w-full rounded-lg border border-gray-300 px-4 py-3 text-sm outline-none focus:border-[#0b3c6f]">
                                 <option value="Makanan">Makanan</option>
                                 <option value="Minuman">Minuman</option>
-                                <option value="Camilan & Snack">Camilan & Snack</option>   
+                                <option value="Camilan & Snack">Camilan & Snack</option>
                                 <option value="Makanan&Minuman">Makanan & Minuman</option>
                             </select>
                         </div>
@@ -581,7 +603,7 @@ const closeApplicationDetail = () => {
             <div class="my-8 w-full max-w-xl rounded-xl bg-white p-6 shadow-xl">
                 <div class="mb-6 flex items-center justify-between">
                     <h2 class="text-lg font-bold text-[#111827]">Detail Tenant</h2>
-                    <button @click="showDetail = false" class="text-2xl text-[#111827] hover:text-[#111827]">&times;</button>
+                    <button @click="showDetail = false" class="text-2xl text-[#111827] hover:text-[#111827]">×</button>
                 </div>
 
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -640,7 +662,7 @@ const closeApplicationDetail = () => {
                         <h2 class="text-lg font-bold text-[#111827]">Detail Pengajuan Tenant</h2>
                         <p class="mt-1 text-xs text-[#111827]">Periksa data calon tenant dan dokumen pendukung.</p>
                     </div>
-                    <button @click="closeApplicationDetail" class="text-2xl text-[#111827] hover:text-[#111827]">&times;</button>
+                    <button @click="closeApplicationDetail" class="text-2xl text-[#111827] hover:text-[#111827]">×</button>
                 </div>
 
                 <div class="mb-5 flex items-center justify-between rounded-lg bg-gray-50 p-4">
@@ -695,7 +717,7 @@ const closeApplicationDetail = () => {
 
                     <div>
                         <h3 class="mb-3 text-sm font-bold text-[#111827]">Dokumen Pendukung</h3>
-                        <div class="space-y-2">
+                        <div v-if="selectedApplication.documents?.length" class="space-y-2">
                             <div v-for="document in selectedApplication.documents" :key="document.id" class="flex items-center justify-between gap-3 rounded-lg border border-gray-200 p-3">
                                 <div class="flex min-w-0 items-center gap-3">
                                     <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-xs font-bold text-[#111827]">{{ document.type }}</span>
@@ -707,6 +729,7 @@ const closeApplicationDetail = () => {
                                 <button @click="openDocument(document)" class="shrink-0 rounded-md bg-gray-100 px-3 py-2 text-xs font-semibold text-[#111827] hover:bg-gray-200">Lihat</button>
                             </div>
                         </div>
+                        <p v-else class="rounded-lg border border-gray-200 p-4 text-xs text-gray-500">Belum ada dokumen pendukung yang diunggah.</p>
                     </div>
 
                     <div v-if="selectedApplication.note" class="rounded-lg border border-orange-200 bg-orange-50 p-4">
@@ -727,14 +750,53 @@ const closeApplicationDetail = () => {
         </div>
 
 <!-- MODAL LIHAT DOKUMEN -->
-        <div v-if="showDocument && selectedDocument" class="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
-            <div class="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
-                <h2 class="text-lg font-bold text-[#111827]">Dokumen Pendukung</h2>
-                <div class="mt-5 rounded-lg border border-gray-200 p-4">
-                    <p class="text-sm font-semibold text-[#111827]">{{ selectedDocument.name }}</p>
-                    <p class="mt-1 text-xs text-[#111827]">{{ selectedDocument.type }}</p>
-                    <p class="mt-4 text-xs leading-5 text-[#111827]">Pratinjau berkas tersedia setelah data unggahan dari formulir pendaftaran dihubungkan ke sistem.</p>
+        <div v-if="showDocument && selectedDocument" class="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/50 p-4">
+            <div class="my-8 w-full max-w-2xl rounded-xl bg-white p-6 shadow-xl">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h2 class="text-lg font-bold text-[#111827]">Dokumen Pendukung</h2>
+                        <p class="mt-1 text-xs text-gray-500">{{ selectedDocument.name }} ({{ selectedDocument.type }})</p>
+                    </div>
+                    <button @click="showDocument = false" class="text-2xl text-[#111827] hover:text-gray-600">×</button>
                 </div>
+
+                <div class="mt-5 rounded-lg border border-gray-200 bg-gray-50 p-4">
+                    <template v-if="resolvedDocumentUrl && !documentLoadError">
+                        <iframe
+                            v-if="isPdfDocument"
+                            :src="resolvedDocumentUrl"
+                            class="h-[65vh] w-full rounded-lg border border-gray-200 bg-white"
+                            title="Pratinjau Dokumen PDF"
+                        />
+                        <img
+                            v-else
+                            :src="resolvedDocumentUrl"
+                            :alt="selectedDocument.name"
+                            @error="documentLoadError = true"
+                            class="mx-auto max-h-[65vh] w-full rounded-lg bg-white object-contain"
+                        />
+
+                        <div class="mt-3 flex justify-end">
+                            <a
+                                :href="resolvedDocumentUrl"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="text-xs font-semibold text-[#0b3c6f] hover:underline"
+                            >
+                                Buka berkas di tab baru ↗
+                            </a>
+                        </div>
+                    </template>
+
+                    <p v-else-if="documentLoadError" class="text-xs leading-5 text-red-600">
+                        Berkas gagal dimuat dari penyimpanan server. Pastikan perintah <code class="rounded bg-red-50 px-1 py-0.5 font-mono">php artisan storage:link</code> sudah dijalankan dan berkas tersedia.
+                    </p>
+
+                    <p v-else class="text-xs leading-5 text-[#111827]">
+                        Pratinjau berkas tersedia setelah data unggahan dari formulir pendaftaran dihubungkan ke sistem.
+                    </p>
+                </div>
+
                 <div class="mt-5 flex justify-end">
                     <button @click="showDocument = false" class="rounded-lg bg-[#0b3c6f] px-5 py-3 text-sm font-semibold text-white hover:bg-[#164d80]">Tutup</button>
                 </div>
