@@ -209,7 +209,7 @@ class PembayaranController extends Controller
         $endDate = trim((string) $request->query('tanggal_selesai', ''));
 
         $query = Refund::query()
-            ->with(['pembeli:id,name', 'stan:id,nama_stan'])
+            ->with(['pembeli:id,name', 'stan:id,nama_stan', 'transaksi.pesanans:id,id_transaksi,id_stan,status'])
             ->latest();
 
         if ($search !== '') {
@@ -242,6 +242,7 @@ class PembayaranController extends Controller
             'nominal' => (int) $refund->nominal,
             'created_at' => $refund->created_at?->toIso8601String(),
             'status' => $refund->status,
+            'can_approve' => ! $this->hasReadyOrCompletedOrder($refund),
         ])->values();
 
         return response()->json([
@@ -261,6 +262,13 @@ class PembayaranController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Permintaan refund ini sudah diproses sebelumnya.',
+            ], 422);
+        }
+
+        if ($this->hasReadyOrCompletedOrder($refund)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Refund tidak dapat disetujui karena pesanan sudah siap diambil atau selesai.',
             ], 422);
         }
 
@@ -294,6 +302,13 @@ class PembayaranController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Permintaan refund ini sudah diproses sebelumnya.',
+            ], 422);
+        }
+
+        if ($this->hasReadyOrCompletedOrder($refund)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Refund tidak dapat disetujui karena pesanan sudah siap diambil atau selesai.',
             ], 422);
         }
 
@@ -400,6 +415,23 @@ class PembayaranController extends Controller
                 'items' => $items,
             ],
         ]);
+    }
+
+    protected function hasReadyOrCompletedOrder(Refund $refund): bool
+    {
+        $refund->loadMissing('transaksi.pesanans');
+        $pesanans = $refund->transaksi?->pesanans;
+        if ($pesanans === null) {
+            return false;
+        }
+
+        if ($refund->id_stan !== null) {
+            $pesanans = $pesanans->where('id_stan', (int) $refund->id_stan);
+        }
+
+        return $pesanans->contains(
+            fn ($pesanan): bool => in_array($pesanan->status, ['siap diambil', 'selesai'], true)
+        );
     }
 
     /**

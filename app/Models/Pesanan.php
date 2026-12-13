@@ -49,6 +49,11 @@ class Pesanan extends Model
         return $this->belongsTo(User::class, 'id_pembeli');
     }
 
+    public function mahasiswa(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'id_pembeli');
+    }
+
     public function stan(): BelongsTo
     {
         return $this->belongsTo(Stan::class, 'id_stan');

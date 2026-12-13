@@ -19,6 +19,8 @@ const payoutSummary = ref({ total_belum_dicairkan: 0 })
 const withdrawalRequests = ref([])
 const withdrawalFilter = ref('menunggu')
 const processingWithdrawalId = ref(null)
+const showApproveModal = ref(false)
+const approvingRequest = ref(null)
 const showRejectModal = ref(false)
 const rejectingRequest = ref(null)
 const rejectReason = ref('')
@@ -226,10 +228,20 @@ function withdrawalStatusLabel(status) {
     }[status] || status
 }
 
-async function approveWithdrawal(req) {
-    if (!window.confirm(`Setujui dan catat pencairan ${req.kode_pengajuan} sebesar ${formatCurrency(req.total_nominal)} ke rekening ${req.bank_name} ${req.bank_account_number}?`)) {
-        return
-    }
+function approveWithdrawal(req) {
+    approvingRequest.value = req
+    showApproveModal.value = true
+}
+
+function closeApproveModal() {
+    if (processingWithdrawalId.value !== null) return
+    showApproveModal.value = false
+    approvingRequest.value = null
+}
+
+async function submitApproveWithdrawal() {
+    const req = approvingRequest.value
+    if (!req) return
 
     processingWithdrawalId.value = req.id
     errorMessage.value = ''
@@ -240,6 +252,8 @@ async function approveWithdrawal(req) {
             method: 'POST',
             body: {},
         })
+        showApproveModal.value = false
+        approvingRequest.value = null
         await loadReport()
         successMessage.value = payload.message || `Pengajuan ${req.kode_pengajuan} berhasil disetujui.`
     } catch (error) {
@@ -846,6 +860,42 @@ onMounted(async () => {
             <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <button type="button" @click="showConfirmModal = false" :disabled="processingPayout" class="rounded-lg border border-[#dce4ee] px-4 py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50">Kembali</button>
                 <button type="button" @click="confirmPayout" :disabled="processingPayout" class="rounded-lg bg-[#0b3c6f] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#164d80] disabled:opacity-50">{{ processingPayout ? 'Memproses...' : 'Ya, Catat Pencairan' }}</button>
+            </div>
+        </section>
+    </div>
+
+    <div v-if="showApproveModal && approvingRequest" class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4" @click.self="closeApproveModal">
+        <section class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+            <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 6 9 17l-5-5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <h2 class="mt-4 text-lg font-bold text-gray-900">Setujui &amp; Catat Pencairan</h2>
+            <p class="mt-1 text-xs leading-5 text-gray-500">
+                Pastikan transfer ke rekening tujuan sudah dilakukan sebelum menyetujui pengajuan <span class="font-semibold text-gray-800">{{ approvingRequest.kode_pengajuan }}</span>.
+            </p>
+            <div class="mt-4 space-y-2 rounded-xl bg-[#f7f9fc] p-4 text-xs">
+                <div class="flex justify-between gap-2">
+                    <span class="text-gray-500">Tenant</span>
+                    <span class="text-right font-semibold text-gray-900">{{ approvingRequest.stan_name || getStanName(approvingRequest.stan) }}</span>
+                </div>
+                <div class="flex justify-between gap-2">
+                    <span class="text-gray-500">Rekening Tujuan</span>
+                    <span class="text-right font-semibold text-gray-900">{{ approvingRequest.bank_name }} · {{ approvingRequest.bank_account_number }}</span>
+                </div>
+                <div v-if="approvingRequest.bank_account_name" class="flex justify-between gap-2">
+                    <span class="text-gray-500">Atas Nama</span>
+                    <span class="text-right font-semibold text-gray-900">{{ approvingRequest.bank_account_name }}</span>
+                </div>
+                <div class="flex justify-between gap-2 border-t border-[#e5eaf1] pt-2">
+                    <span class="text-gray-500">Total Pencairan</span>
+                    <span class="text-base font-bold text-emerald-700">{{ formatCurrency(approvingRequest.total_nominal) }}</span>
+                </div>
+            </div>
+            <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <button type="button" :disabled="processingWithdrawalId !== null" class="rounded-lg border border-[#dce4ee] px-4 py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50" @click="closeApproveModal">Batal</button>
+                <button type="button" :disabled="processingWithdrawalId !== null" class="rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50" @click="submitApproveWithdrawal">
+                    {{ processingWithdrawalId !== null ? 'Memproses...' : 'Ya, Setujui & Cairkan' }}
+                </button>
             </div>
         </section>
     </div>

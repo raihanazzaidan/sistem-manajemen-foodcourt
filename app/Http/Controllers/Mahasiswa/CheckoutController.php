@@ -408,6 +408,17 @@ class CheckoutController extends Controller
 
         $stanId = $validated['id_stan'] ?? $transaksi->pesanans->first()?->id_stan;
 
+        $hasReadyOrCompletedOrder = $transaksi->pesanans
+            ->when($stanId !== null, fn ($pesanans) => $pesanans->where('id_stan', (int) $stanId))
+            ->contains(fn (Pesanan $pesanan): bool => in_array($pesanan->status, ['siap diambil', 'selesai'], true));
+
+        if ($hasReadyOrCompletedOrder) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Refund tidak dapat diajukan karena pesanan sudah siap diambil atau selesai dibuat.',
+            ], 422);
+        }
+
         $refund = Refund::query()->create([
             'id_transaksi' => $transaksi->id,
             'id_pembeli' => $request->user()->id,

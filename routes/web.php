@@ -123,7 +123,7 @@ Route::prefix('stan')
             return Inertia::render('Stan/Pesanan', [
                 'stan' => $stan,
                 'pesanans' => $stan
-                    ? Pesanan::with(['meja:id,nomor,keterangan', 'mahasiswa:id,name', 'menuPesanans'])
+                    ? Pesanan::with(['meja:id,nomor,keterangan', 'pembeli:id,name', 'menuPesanans'])
                         ->where('id_stan', $stan->id)
                         ->whereNotIn('status', ['menunggu pembayaran', 'dibatalkan'])
                         ->oldest()

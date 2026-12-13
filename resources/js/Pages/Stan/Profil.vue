@@ -76,7 +76,6 @@ const tabs = [
     { id: 'rekening', label: 'Rekening', icon: 'wallet' },
     { id: 'operasional', label: 'Jam Operasional', icon: 'clock' },
     { id: 'layanan', label: 'Layanan', icon: 'utensils' },
-    { id: 'notifikasi', label: 'Notifikasi', icon: 'bell' },
     { id: 'akun', label: 'Akun Pengelola', icon: 'user' },
 ]
 
@@ -356,7 +355,7 @@ onMounted(loadOperations)
         <header class="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
             <div>
                 <h2 class="text-xl font-bold tracking-tight text-[#111827] sm:text-2xl">Pengaturan Toko</h2>
-                <p class="mt-1 text-xs text-[#64748b] sm:text-sm">Kelola informasi outlet, rekening, jam buka, layanan, dan notifikasi.</p>
+                <p class="mt-1 text-xs text-[#64748b] sm:text-sm">Kelola informasi outlet, rekening, jam buka, dan layanan.</p>
             </div>
             <span class="text-[11px] text-[#94a3b8]">Pengaturan tersimpan pada akun outlet</span>
         </header>
@@ -466,15 +465,6 @@ onMounted(loadOperations)
             <label class="flex min-w-0 items-start justify-between gap-4 rounded-xl border border-[#dce4ee] p-4"><span class="min-w-0"><span class="block text-sm font-semibold text-[#111827]">Dine-In</span><span class="mt-1 block text-xs leading-5 text-[#64748b]">Pelanggan makan di area foodcourt menggunakan nomor meja.</span></span><input v-model="ops.layanan_dinein" type="checkbox" class="mt-1 h-5 w-5 shrink-0 accent-[#0b3c6f]"></label>
             <div class="border-t border-[#edf1f6] pt-4"><label class="mb-1.5 block text-xs font-semibold text-[#64748b]">Estimasi waktu persiapan</label><SelectMenu v-model="ops.estimasi_siap" :options="prepOptions" placeholder="Pilih estimasi" /><p class="mt-1.5 text-[11px] text-[#94a3b8]">Estimasi ditampilkan sebagai informasi bagi pelanggan.</p></div>
             <div class="flex justify-end border-t border-[#edf1f6] pt-4"><button type="button" :disabled="savingOps" class="h-11 w-full rounded-lg bg-[#0b3c6f] px-6 text-sm font-semibold text-white hover:bg-[#164d80] disabled:opacity-50 sm:w-auto" @click="saveOperations">{{ savingOps ? 'Menyimpan...' : 'Simpan layanan' }}</button></div>
-        </section>
-
-        <!-- NOTIFICATIONS -->
-        <section v-if="activeTab === 'notifikasi'" class="space-y-5 rounded-xl border border-[#dce4ee] bg-white p-4 shadow-sm sm:p-6">
-            <div><h3 class="text-base font-bold text-[#111827] sm:text-lg">Notifikasi pesanan</h3><p class="mt-1 text-xs text-[#64748b] sm:text-sm">Atur pengingat saat ada pesanan baru yang masuk.</p></div>
-            <div class="flex min-w-0 items-start justify-between gap-3 rounded-xl border border-[#dce4ee] p-4"><div class="min-w-0"><p class="text-sm font-semibold text-[#111827]">Suara pesanan baru</p><p class="mt-1 text-xs leading-5 text-[#64748b]">Putar nada ketika antrean baru diterima. Pastikan browser mengizinkan suara.</p></div><input v-model="ops.suara_notif" type="checkbox" class="mt-1 h-5 w-5 shrink-0 accent-[#0b3c6f]"></div>
-            <button type="button" class="h-10 rounded-lg border border-[#dce4ee] px-4 text-xs font-semibold text-[#0b3c6f] hover:bg-[#f8fafc]" @click="testNotificationSound">▶ Tes suara</button>
-            <label class="block text-xs font-semibold text-[#334155]">Catatan standar untuk pelanggan<textarea v-model="ops.catatan_pembeli" rows="3" maxlength="500" placeholder="Contoh: Untuk tingkat kepedasan atau permintaan khusus, tulis catatan pada pesanan." class="mt-1.5 w-full resize-y rounded-lg border border-[#dce4ee] px-3.5 py-3 text-sm font-normal outline-none focus:border-[#0b3c6f]"></textarea><span class="mt-1 block text-right text-[10px] font-normal text-[#94a3b8]">{{ ops.catatan_pembeli.length }}/500</span></label>
-            <div class="flex justify-end border-t border-[#edf1f6] pt-4"><button type="button" :disabled="savingOps" class="h-11 w-full rounded-lg bg-[#0b3c6f] px-6 text-sm font-semibold text-white hover:bg-[#164d80] disabled:opacity-50 sm:w-auto" @click="saveOperations">{{ savingOps ? 'Menyimpan...' : 'Simpan preferensi' }}</button></div>
         </section>
 
         <!-- MANAGER ACCOUNT -->
