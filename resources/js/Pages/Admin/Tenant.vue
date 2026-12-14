@@ -1,7 +1,9 @@
-﻿<script setup>
+<script setup>
 import { computed, ref, watch } from 'vue'
-import { Head, router } from '@inertiajs/vue3'
+import { Head, router, usePage } from '@inertiajs/vue3'
 import AdminLayout from '../../Layouts/AdminLayout.vue'
+
+const page = usePage()
 
 const props = defineProps({
     tenants: { type: Array, default: () => [] },
@@ -17,7 +19,9 @@ const showApplicationDetail = ref(false)
 const showDecision = ref(false)
 const showDocument = ref(false)
 const showReset = ref(false)
+const showDeleteConfirm = ref(false)
 const showBankNumber = ref(false)
+const actionError = ref('')
 const selectedTenant = ref(null)
 const selectedApplication = ref(null)
 const selectedDocument = ref(null)
@@ -51,7 +55,20 @@ watch(() => props.applications, value => {
     applications.value = value.map(mapBankData)
 })
 
-const form = ref({ name: '', owner: '', email: '', phone: '', stall: '', category: 'Makanan', bankName: '', bankAccountName: '', bankAccountNumber: '' })
+const form = ref({ name: '', owner: '', email: '', phone: '', stall: '', category: 'Makanan berat', bankName: '', bankAccountName: '', bankAccountNumber: '' })
+
+const flashSuccess = computed(() => page.props.flash?.success ?? null)
+const firstPageError = computed(() => {
+    const errors = page.props.errors || {}
+    const firstKey = Object.keys(errors)[0]
+    return firstKey ? errors[firstKey] : null
+})
+const displayError = computed(() => actionError.value || firstPageError.value)
+
+const handleInertiaError = errors => {
+    const firstKey = Object.keys(errors || {})[0]
+    actionError.value = firstKey ? errors[firstKey] : 'Terjadi kesalahan saat memproses permintaan.'
+}
 
 const totalTenants = computed(() => tenants.value.length)
 const activeTenants = computed(() => tenants.value.filter(tenant => tenant.status === 'Aktif').length)
@@ -143,19 +160,23 @@ const openEditForm = tenant => {
 }
 
 const saveTenant = () => {
-    if (!form.value.name || !selectedTenant.value) {
-        alert('Lengkapi seluruh data tenant terlebih dahulu.')
+    actionError.value = ''
+    if (!form.value.name.trim() || !form.value.owner.trim() || !form.value.email.trim() || !selectedTenant.value) {
+        actionError.value = 'Lengkapi nama tenant, nama pemilik, dan email akun terlebih dahulu.'
         return
     }
 
     const hasBankData = form.value.bankName || form.value.bankAccountName || form.value.bankAccountNumber
     if (hasBankData && (!form.value.bankName || !form.value.bankAccountName || !form.value.bankAccountNumber)) {
-        alert('Lengkapi nama bank, nama pemilik rekening, dan nomor rekening.')
+        actionError.value = 'Lengkapi nama bank, nama pemilik rekening, dan nomor rekening.'
         return
     }
 
     router.put(`/admin/tenant/${selectedTenant.value.id}`, {
-        name: form.value.name,
+        name: form.value.name.trim(),
+        owner: form.value.owner.trim(),
+        email: form.value.email.trim(),
+        phone: form.value.phone.trim(),
         category: form.value.category,
         bank_name: form.value.bankName,
         bank_account_name: form.value.bankAccountName,
@@ -166,6 +187,7 @@ const saveTenant = () => {
             showForm.value = false
             selectedTenant.value = null
         },
+        onError: handleInertiaError,
     })
 }
 
@@ -176,14 +198,17 @@ const openDetail = tenant => {
 }
 
 const toggleStatus = tenant => {
+    actionError.value = ''
     router.patch(`/admin/tenant/${tenant.id}/status`, {}, {
         preserveScroll: true,
+        onError: handleInertiaError,
     })
 }
 
 const verifyTenantBankAccount = tenant => {
+    actionError.value = ''
     if (!tenant.bankName || !tenant.bankAccountName || !tenant.bankAccountNumber) {
-        alert('Data rekening belum lengkap dan belum dapat diverifikasi.')
+        actionError.value = 'Data rekening belum lengkap dan belum dapat diverifikasi.'
         return
     }
 
@@ -192,12 +217,14 @@ const verifyTenantBankAccount = tenant => {
         onSuccess: () => {
             selectedTenant.value = tenants.value.find(item => item.id === tenant.id) || selectedTenant.value
         },
+        onError: handleInertiaError,
     })
 }
 
 const verifyApplicationBankAccount = application => {
+    actionError.value = ''
     if (!application.bankName || !application.bankAccountName || !application.bankAccountNumber) {
-        alert('Data rekening belum lengkap dan belum dapat diverifikasi.')
+        actionError.value = 'Data rekening belum lengkap dan belum dapat diverifikasi.'
         return
     }
 
@@ -206,6 +233,7 @@ const verifyApplicationBankAccount = application => {
         onSuccess: () => {
             selectedApplication.value = applications.value.find(item => item.id === application.id) || selectedApplication.value
         },
+        onError: handleInertiaError,
     })
 }
 
@@ -216,19 +244,40 @@ const openResetPassword = tenant => {
 
 const resetPassword = () => {
     if (!selectedTenant.value) return
+    actionError.value = ''
 
     router.post(`/admin/tenant/${selectedTenant.value.id}/reset-password`, {}, {
         preserveScroll: true,
         onSuccess: () => {
             showReset.value = false
         },
+        onError: handleInertiaError,
+    })
+}
+
+const openDeleteConfirm = tenant => {
+    selectedTenant.value = tenant
+    showDeleteConfirm.value = true
+}
+
+const deleteTenant = () => {
+    if (!selectedTenant.value) return
+    actionError.value = ''
+
+    router.delete(`/admin/tenant/${selectedTenant.value.id}`, {
+        preserveScroll: true,
+        onSuccess: () => {
+            showDeleteConfirm.value = false
+            showDetail.value = false
+            selectedTenant.value = null
+        },
+        onError: handleInertiaError,
     })
 }
 
 const openApplicationDetail = application => {
     selectedApplication.value = application
     showBankNumber.value = false
-    if (application.status === 'terkirim') application.status = 'menunggu'
     showApplicationDetail.value = true
 }
 
@@ -245,8 +294,9 @@ const openDecision = type => {
 }
 
 const requestBankRevision = () => {
+    actionError.value = ''
     if (!selectedApplication.value || !decisionNote.value.trim()) {
-        alert('Tuliskan alasan atau catatan perbaikan rekening terlebih dahulu.')
+        actionError.value = 'Tuliskan alasan atau catatan perbaikan rekening terlebih dahulu.'
         return
     }
 
@@ -259,15 +309,17 @@ const requestBankRevision = () => {
             showDecision.value = false
             decisionNote.value = ''
         },
+        onError: handleInertiaError,
     })
 }
 
 const approveApplication = () => {
     if (!selectedApplication.value) return
+    actionError.value = ''
 
     const application = selectedApplication.value
     if (!application.bankName || !application.bankAccountName || !application.bankAccountNumber) {
-        alert('Lengkapi rekening pencairan sebelum pengajuan disetujui.')
+        actionError.value = 'Lengkapi rekening pencairan sebelum pengajuan disetujui.'
         return
     }
 
@@ -280,12 +332,14 @@ const approveApplication = () => {
             search.value = ''
             statusFilter.value = 'Semua'
         },
+        onError: handleInertiaError,
     })
 }
 
 const saveDecision = () => {
+    actionError.value = ''
     if (!selectedApplication.value || !decisionNote.value.trim()) {
-        alert('Tuliskan alasan atau catatan terlebih dahulu.')
+        actionError.value = 'Tuliskan alasan atau catatan terlebih dahulu.'
         return
     }
 
@@ -300,6 +354,7 @@ const saveDecision = () => {
             selectedApplication.value = null
             decisionNote.value = ''
         },
+        onError: handleInertiaError,
     })
 }
 
@@ -319,6 +374,14 @@ const closeApplicationDetail = () => {
                 <div>
                     <h1 class="text-2xl font-bold text-[#111827]">PENGATURAN TENANT</h1>
                 </div>
+            </div>
+
+            <div v-if="flashSuccess" role="status" class="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+                <span>{{ flashSuccess }}</span>
+            </div>
+            <div v-if="displayError" role="alert" class="flex items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+                <span>{{ displayError }}</span>
+                <button type="button" class="shrink-0 font-bold" aria-label="Tutup pesan" @click="actionError = ''">×</button>
             </div>
 
 <!-- STATISTIK -->
@@ -549,15 +612,14 @@ const closeApplicationDetail = () => {
                     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <div>
                             <label class="mb-2 block text-sm font-semibold text-[#111827]">Nomor Lapak</label>
-                            <input v-model="form.stall" type="text" placeholder="Contoh: A01" class="w-full rounded-lg border border-gray-300 px-4 py-3 text-sm outline-none focus:border-[#0b3c6f]">
+                            <input v-model="form.stall" type="text" readonly class="w-full cursor-not-allowed rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-500 outline-none">
                         </div>
                         <div>
                             <label class="mb-2 block text-sm font-semibold text-[#111827]">Kategori</label>
                             <select v-model="form.category" class="w-full rounded-lg border border-gray-300 px-4 py-3 text-sm outline-none focus:border-[#0b3c6f]">
-                                <option value="Makanan">Makanan</option>
+                                <option value="Makanan berat">Makanan berat</option>
+                                <option value="Makanan ringan">Makanan ringan</option>
                                 <option value="Minuman">Minuman</option>
-                                <option value="Camilan & Snack">Camilan & Snack</option>
-                                <option value="Makanan&Minuman">Makanan & Minuman</option>
                             </select>
                         </div>
                     </div>
@@ -647,9 +709,12 @@ const closeApplicationDetail = () => {
                     </div>
                 </div>
 
-                <div class="mt-6 flex flex-wrap justify-end gap-3">
-                    <button @click="openResetPassword(selectedTenant)" class="rounded-lg border border-gray-300 px-4 py-3 text-sm font-semibold text-[#111827] hover:bg-gray-50">Reset Password</button>
-                    <button @click="openEditForm(selectedTenant)" class="rounded-lg bg-[#0b3c6f] px-5 py-3 text-sm font-semibold text-white hover:bg-[#164d80]">Edit Tenant</button>
+                <div class="mt-6 flex flex-wrap justify-between gap-3">
+                    <button @click="openDeleteConfirm(selectedTenant)" class="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700 hover:bg-rose-100">Hapus Tenant</button>
+                    <div class="flex flex-wrap gap-3">
+                        <button @click="openResetPassword(selectedTenant)" class="rounded-lg border border-gray-300 px-4 py-3 text-sm font-semibold text-[#111827] hover:bg-gray-50">Reset Password</button>
+                        <button @click="openEditForm(selectedTenant)" class="rounded-lg bg-[#0b3c6f] px-5 py-3 text-sm font-semibold text-white hover:bg-[#164d80]">Edit Tenant</button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -824,6 +889,18 @@ const closeApplicationDetail = () => {
                 <div class="mt-6 flex justify-end gap-3">
                     <button @click="showReset = false" class="rounded-lg border border-gray-300 px-4 py-3 text-sm font-semibold text-[#111827]">Batal</button>
                     <button @click="resetPassword" class="rounded-lg bg-[#0b3c6f] px-4 py-3 text-sm font-semibold text-white hover:bg-[#164d80]">Ya, Reset</button>
+                </div>
+            </div>
+        </div>
+
+<!-- MODAL HAPUS TENANT -->
+        <div v-if="showDeleteConfirm && selectedTenant" class="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
+            <div class="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+                <h2 class="text-lg font-bold text-[#111827]">Hapus Tenant</h2>
+                <p class="mt-3 text-sm leading-6 text-[#111827]">Apakah kamu yakin ingin menghapus <span class="font-semibold text-[#111827]">{{ selectedTenant.name }}</span>? Data dapat dipulihkan kembali melalui menu Pemulihan.</p>
+                <div class="mt-6 flex justify-end gap-3">
+                    <button @click="showDeleteConfirm = false" class="rounded-lg border border-gray-300 px-4 py-3 text-sm font-semibold text-[#111827]">Batal</button>
+                    <button @click="deleteTenant" class="rounded-lg bg-rose-600 px-4 py-3 text-sm font-semibold text-white hover:bg-rose-700">Ya, Hapus</button>
                 </div>
             </div>
         </div>

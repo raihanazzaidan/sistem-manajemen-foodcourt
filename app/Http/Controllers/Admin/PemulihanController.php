@@ -113,6 +113,17 @@ class PemulihanController extends Controller
             default => abort(404, 'Tipe data pemulihan tidak dikenali.'),
         };
 
+        if ($normalizedType === 'menu') {
+            $parentStan = Stan::withTrashed()->find($target->id_stan);
+
+            if ($parentStan === null || $parentStan->trashed()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Menu tidak dapat dipulihkan karena stan pemiliknya masih terhapus. Pulihkan stan terlebih dahulu.',
+                ], 422);
+            }
+        }
+
         $target->restore();
         $target->update(['deleted_by' => null]);
 

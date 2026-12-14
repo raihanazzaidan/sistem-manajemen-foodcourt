@@ -35,6 +35,8 @@ class InertiaPesananController extends Controller
                 ],
                 'total_bayar' => (int) $transaksi->total_bayar,
                 'status_pembayaran' => $transaksi->status_pembayaran,
+                'payment_gateway' => $transaksi->payment_gateway ?? 'midtrans',
+                'payment_reference' => $transaksi->payment_reference,
                 'midtrans_transaction_id' => $transaksi->midtrans_transaction_id,
                 'expires_at' => $transaksi->expires_at?->toIso8601String(),
                 'paid_at' => $transaksi->paid_at?->toIso8601String(),

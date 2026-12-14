@@ -125,7 +125,9 @@ class InertiaDashboardController extends Controller
                     'order' => $transaksi->kode_transaksi,
                     'tenant' => $tenantNames !== '' ? $tenantNames : '-',
                     'amount' => $this->formatRupiah((int) $transaksi->total_bayar),
-                    'time' => $transaksi->paid_at?->timezone('Asia/Jakarta')->format('H.i').' WIB' ?? '-',
+                    'time' => $transaksi->paid_at
+                        ? $transaksi->paid_at->timezone('Asia/Jakarta')->format('H.i').' WIB'
+                        : '-',
                 ];
             })
             ->values();

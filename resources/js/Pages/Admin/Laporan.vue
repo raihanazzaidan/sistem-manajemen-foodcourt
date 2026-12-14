@@ -21,6 +21,7 @@ const withdrawalFilter = ref('menunggu')
 const processingWithdrawalId = ref(null)
 const showApproveModal = ref(false)
 const approvingRequest = ref(null)
+const approveNote = ref('')
 const showRejectModal = ref(false)
 const rejectingRequest = ref(null)
 const rejectReason = ref('')
@@ -230,6 +231,7 @@ function withdrawalStatusLabel(status) {
 
 function approveWithdrawal(req) {
     approvingRequest.value = req
+    approveNote.value = ''
     showApproveModal.value = true
 }
 
@@ -237,6 +239,7 @@ function closeApproveModal() {
     if (processingWithdrawalId.value !== null) return
     showApproveModal.value = false
     approvingRequest.value = null
+    approveNote.value = ''
 }
 
 async function submitApproveWithdrawal() {
@@ -250,10 +253,13 @@ async function submitApproveWithdrawal() {
     try {
         const payload = await apiRequest(`/api/admin/settlement/pengajuan/${req.id}/setujui`, {
             method: 'POST',
-            body: {},
+            body: {
+                catatan_admin: approveNote.value.trim() || null,
+            },
         })
         showApproveModal.value = false
         approvingRequest.value = null
+        approveNote.value = ''
         await loadReport()
         successMessage.value = payload.message || `Pengajuan ${req.kode_pengajuan} berhasil disetujui.`
     } catch (error) {
@@ -890,6 +896,10 @@ onMounted(async () => {
                     <span class="text-gray-500">Total Pencairan</span>
                     <span class="text-base font-bold text-emerald-700">{{ formatCurrency(approvingRequest.total_nominal) }}</span>
                 </div>
+            </div>
+            <div class="mt-4">
+                <label class="mb-1.5 block text-xs font-semibold text-gray-700">Catatan Admin (opsional)</label>
+                <textarea v-model="approveNote" rows="2" maxlength="500" placeholder="Contoh: Ditransfer via BRI, ref #12345" class="w-full rounded-lg border border-[#dce4ee] px-3 py-2 text-sm outline-none focus:border-[#0b3c6f]"></textarea>
             </div>
             <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <button type="button" :disabled="processingWithdrawalId !== null" class="rounded-lg border border-[#dce4ee] px-4 py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50" @click="closeApproveModal">Batal</button>

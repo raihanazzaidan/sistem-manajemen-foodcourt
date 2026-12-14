@@ -96,6 +96,9 @@ const totalDailyOrders = computed(() => props.totalDailyOrders || props.orderSta
                             <p class="mt-1 text-sm font-bold text-[#111827]">{{ tenant.completedRevenue }}</p>
                         </div>
                     </div>
+                    <p v-if="!dailyTenantTransactions.length" class="rounded-lg border border-dashed border-[#dce4ee] px-4 py-8 text-center text-sm text-gray-500">
+                        Belum ada transaksi tenant hari ini.
+                    </p>
                 </div>
 
                 <Link href="/admin/pesanan" class="mt-5 flex w-full items-center justify-center rounded-lg border border-[#dce4ee] px-4 py-3 text-sm font-semibold text-[#0b3c6f] transition hover:bg-[#f5f7fa]">
@@ -136,6 +139,9 @@ const totalDailyOrders = computed(() => props.totalDailyOrders || props.orderSta
                         </div>
                     </div>
                 </div>
+                <p v-if="!incomingPayments.length" class="py-8 text-center text-sm text-gray-500">
+                    Belum ada pembayaran berhasil terbaru.
+                </p>
             </div>
         </section>
     </div>

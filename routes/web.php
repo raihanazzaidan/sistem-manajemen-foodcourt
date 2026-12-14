@@ -55,6 +55,7 @@ Route::prefix('admin')
         Route::get('/dashboard', InertiaDashboardController::class)->name('dashboard');
         Route::get('/tenant', [InertiaTenantController::class, 'index'])->name('tenant');
         Route::put('/tenant/{stan}', [InertiaTenantController::class, 'update'])->name('tenant.update');
+        Route::delete('/tenant/{stan}', [InertiaTenantController::class, 'destroy'])->name('tenant.destroy');
         Route::patch('/tenant/{stan}/status', [InertiaTenantController::class, 'toggleStatus'])->name('tenant.toggle-status');
         Route::patch('/tenant/{stan}/rekening/verifikasi', [InertiaTenantController::class, 'verifyBankAccount'])->name('tenant.verify-bank');
         Route::post('/tenant/{stan}/reset-password', [InertiaTenantController::class, 'resetPassword'])->name('tenant.reset-password');

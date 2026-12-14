@@ -42,7 +42,7 @@ const orderStatuses = [
     'direfund',
 ]
 
-const paymentStatuses = ['pending', 'paid', 'expired', 'cancelled']
+const paymentStatuses = ['pending', 'paid', 'expired', 'cancelled', 'refunded']
 
 // STATISTIK TRANSAKSI
 const totalTransactions = computed(() => transactions.value.length)
@@ -109,6 +109,7 @@ const paymentStatusLabel = status => ({
     paid: 'Berhasil',
     expired: 'Kedaluwarsa',
     cancelled: 'Dibatalkan',
+    refunded: 'Direfund',
 }[status] || status || '-')
 
 // LABEL STATUS PESANAN

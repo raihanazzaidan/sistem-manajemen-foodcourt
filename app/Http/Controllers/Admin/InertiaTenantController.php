@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\PengajuanTenant;
 use App\Models\Stan;
 use App\Models\User;
@@ -12,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -19,31 +21,52 @@ class InertiaTenantController extends Controller
 {
     public function index(): Response
     {
-        $tenants = Stan::query()
+        $stans = Stan::query()
             ->with('user:id,name,email')
             ->latest()
-            ->get()
-            ->map(fn (Stan $stan): array => [
-                'id' => $stan->id,
-                'name' => $stan->nama_stan,
-                'owner' => $stan->user?->name ?? '-',
-                'email' => $stan->user?->email ?? '-',
-                'phone' => $stan->phone ?? '-',
-                'stall' => 'Stan #'.$stan->id,
-                'category' => ucfirst((string) ($stan->kategori ?? 'makanan berat')),
-                'status' => $stan->status === 'aktif' ? 'Aktif' : 'Nonaktif',
-                'bankName' => $stan->bank_name ?? '',
-                'bankAccountName' => $stan->bank_account_name ?? '',
-                'bankAccountNumber' => $stan->bank_account_number ?? '',
-                'bankStatus' => $stan->bank_account_status ?? 'belum_diisi',
-                'bankNote' => $stan->bank_account_note ?? '',
-                'bankVerifiedAt' => $stan->bank_account_verified_at?->toIso8601String(),
-                'createdAt' => $stan->created_at?->translatedFormat('d F Y') ?? '-',
-                'activities' => [
-                    'Terdaftar pada sistem',
-                    $stan->status === 'aktif' ? 'Status stan aktif' : 'Status stan nonaktif',
-                ],
-            ])
+            ->get();
+
+        $tenantLogs = ActivityLog::query()
+            ->where('objek', 'Tenant')
+            ->latest()
+            ->take(200)
+            ->get();
+
+        $tenants = $stans
+            ->map(function (Stan $stan) use ($tenantLogs): array {
+                $matchedLogs = $tenantLogs
+                    ->filter(fn (ActivityLog $log): bool => (int) ($log->metadata['stan_id'] ?? 0) === (int) $stan->id)
+                    ->take(5)
+                    ->map(fn (ActivityLog $log): string => $log->aktivitas.' · '.($log->created_at?->timezone('Asia/Jakarta')->translatedFormat('d M Y, H.i') ?? '-').' WIB')
+                    ->values()
+                    ->all();
+
+                if ($matchedLogs === []) {
+                    $matchedLogs = [
+                        'Terdaftar pada sistem',
+                        $stan->status === 'aktif' ? 'Status stan aktif' : 'Status stan nonaktif',
+                    ];
+                }
+
+                return [
+                    'id' => $stan->id,
+                    'name' => $stan->nama_stan,
+                    'owner' => $stan->user?->name ?? '-',
+                    'email' => $stan->user?->email ?? '-',
+                    'phone' => $stan->phone ?? '',
+                    'stall' => 'Stan #'.$stan->id,
+                    'category' => ucfirst((string) ($stan->kategori ?? 'makanan berat')),
+                    'status' => $stan->status === 'aktif' ? 'Aktif' : 'Nonaktif',
+                    'bankName' => $stan->bank_name ?? '',
+                    'bankAccountName' => $stan->bank_account_name ?? '',
+                    'bankAccountNumber' => $stan->bank_account_number ?? '',
+                    'bankStatus' => $stan->bank_account_status ?? 'belum_diisi',
+                    'bankNote' => $stan->bank_account_note ?? '',
+                    'bankVerifiedAt' => $stan->bank_account_verified_at?->toIso8601String(),
+                    'createdAt' => $stan->created_at?->translatedFormat('d F Y') ?? '-',
+                    'activities' => $matchedLogs,
+                ];
+            })
             ->values();
 
         $applications = PengajuanTenant::query()
@@ -65,6 +88,7 @@ class InertiaTenantController extends Controller
                 'bankNote' => $application->bank_account_note ?? '',
                 'bankVerifiedAt' => $application->bank_account_verified_at?->toIso8601String(),
                 'documents' => $application->documents ?? [],
+                'submittedAt' => $application->created_at?->translatedFormat('d F Y') ?? '-',
                 'createdAt' => $application->created_at?->translatedFormat('d F Y') ?? '-',
             ])
             ->values();
@@ -77,9 +101,21 @@ class InertiaTenantController extends Controller
 
     public function update(Request $request, Stan $stan): RedirectResponse
     {
+        $ownerUser = $stan->user;
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'category' => ['nullable', Rule::in(['makanan berat', 'makanan ringan', 'minuman', 'Makanan', 'Minuman'])],
+            'owner' => ['sometimes', 'required', 'string', 'max:255'],
+            'email' => [
+                'sometimes',
+                'required',
+                'string',
+                'email',
+                'max:255',
+                Rule::unique('users', 'email')->ignore($ownerUser?->id),
+            ],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'category' => ['nullable', Rule::in(['makanan berat', 'makanan ringan', 'minuman', 'Makanan', 'Minuman', 'Makanan berat', 'Makanan ringan', 'Camilan & Snack', 'Makanan&Minuman'])],
             'bank_name' => ['nullable', 'string', 'max:100'],
             'bank_account_name' => ['nullable', 'string', 'max:255'],
             'bank_account_number' => ['nullable', 'string', 'max:50'],
@@ -87,6 +123,10 @@ class InertiaTenantController extends Controller
 
         $categoryMap = [
             'Makanan' => 'makanan berat',
+            'Makanan berat' => 'makanan berat',
+            'Makanan&Minuman' => 'makanan berat',
+            'Makanan ringan' => 'makanan ringan',
+            'Camilan & Snack' => 'makanan ringan',
             'Minuman' => 'minuman',
         ];
 
@@ -115,6 +155,11 @@ class InertiaTenantController extends Controller
             'kategori' => $kategori,
         ];
 
+        if (array_key_exists('phone', $validated)) {
+            $phone = trim((string) ($validated['phone'] ?? ''));
+            $updatePayload['phone'] = $phone !== '' && $phone !== '-' ? $phone : null;
+        }
+
         if ($hasCompleteBank && $bankChanged) {
             $updatePayload['bank_name'] = $bankName;
             $updatePayload['bank_account_name'] = $bankAccountName;
@@ -131,7 +176,22 @@ class InertiaTenantController extends Controller
             $updatePayload['bank_account_verified_at'] = null;
         }
 
-        $stan->update($updatePayload);
+        DB::transaction(function () use ($stan, $ownerUser, $validated, $updatePayload): void {
+            $stan->update($updatePayload);
+
+            if ($ownerUser !== null) {
+                $userUpdates = [];
+                if (array_key_exists('owner', $validated)) {
+                    $userUpdates['name'] = trim((string) $validated['owner']);
+                }
+                if (array_key_exists('email', $validated)) {
+                    $userUpdates['email'] = strtolower(trim((string) $validated['email']));
+                }
+                if ($userUpdates !== []) {
+                    $ownerUser->update($userUpdates);
+                }
+            }
+        });
 
         ActivityLogger::log('Ubah', 'Tenant', "Memperbarui data tenant {$stan->nama_stan}", $request->user(), ['stan_id' => $stan->id]);
 
@@ -223,56 +283,78 @@ class InertiaTenantController extends Controller
 
     public function approveApplication(Request $request, PengajuanTenant $application): RedirectResponse
     {
-        if ($application->status === 'disetujui') {
-            return back()->withErrors([
-                'pengajuan' => 'Pengajuan tenant ini sudah disetujui sebelumnya.',
-            ]);
-        }
-
-        if (blank($application->bank_name) || blank($application->bank_account_name) || blank($application->bank_account_number)) {
-            return back()->withErrors([
-                'rekening' => 'Lengkapi rekening pencairan sebelum pengajuan disetujui.',
-            ]);
-        }
-
         $categoryMap = [
             'Makanan' => 'makanan berat',
             'Minuman' => 'minuman',
         ];
-        $kategori = $categoryMap[$application->category] ?? strtolower($application->category);
 
-        DB::transaction(function () use ($application, $kategori): void {
-            $user = User::query()->firstOrCreate(
-                ['email' => strtolower(trim($application->email))],
-                [
-                    'name' => $application->owner_name,
-                    'password' => $application->password ?: Str::random(16),
+        DB::transaction(function () use ($application, $categoryMap): void {
+            /** @var PengajuanTenant $lockedApplication */
+            $lockedApplication = PengajuanTenant::query()
+                ->whereKey($application->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedApplication->status === 'disetujui') {
+                throw ValidationException::withMessages([
+                    'pengajuan' => ['Pengajuan tenant ini sudah disetujui sebelumnya.'],
+                ]);
+            }
+
+            if (blank($lockedApplication->bank_name) || blank($lockedApplication->bank_account_name) || blank($lockedApplication->bank_account_number)) {
+                throw ValidationException::withMessages([
+                    'rekening' => ['Lengkapi rekening pencairan sebelum pengajuan disetujui.'],
+                ]);
+            }
+
+            $email = strtolower(trim($lockedApplication->email));
+
+            $user = User::query()
+                ->where('email', $email)
+                ->lockForUpdate()
+                ->first();
+
+            if ($user !== null) {
+                if ($user->role !== 'penjual') {
+                    throw ValidationException::withMessages([
+                        'pengajuan' => ["Email {$email} sudah terdaftar sebagai {$user->role} dan tidak dapat dijadikan akun tenant."],
+                    ]);
+                }
+
+                if ($user->stan()->exists()) {
+                    throw ValidationException::withMessages([
+                        'pengajuan' => ['Pengguna dengan email ini sudah memiliki stan terdaftar.'],
+                    ]);
+                }
+            } else {
+                $user = User::query()->create([
+                    'email' => $email,
+                    'name' => $lockedApplication->owner_name,
+                    'password' => $lockedApplication->password ?: Str::random(16),
                     'role' => 'penjual',
                     'email_verified_at' => now(),
-                ]
-            );
-
-            if ($user->role !== 'penjual') {
-                $user->update(['role' => 'penjual']);
+                ]);
             }
+
+            $kategori = $categoryMap[$lockedApplication->category] ?? strtolower($lockedApplication->category);
 
             $stan = Stan::query()->create([
                 'id_user' => $user->id,
-                'nama_stan' => $application->business_name,
-                'deskripsi' => $application->description,
+                'nama_stan' => $lockedApplication->business_name,
+                'deskripsi' => $lockedApplication->description,
                 'kategori' => $kategori,
-                'phone' => $application->phone,
-                'logo' => $application->logo_path,
+                'phone' => $lockedApplication->phone,
+                'logo' => $lockedApplication->logo_path,
                 'status' => 'aktif',
-                'bank_name' => $application->bank_name,
-                'bank_account_name' => $application->bank_account_name,
-                'bank_account_number' => $application->bank_account_number,
-                'bank_account_status' => $application->bank_account_status ?: 'menunggu',
-                'bank_account_note' => $application->bank_account_note,
-                'bank_account_verified_at' => $application->bank_account_verified_at,
+                'bank_name' => $lockedApplication->bank_name,
+                'bank_account_name' => $lockedApplication->bank_account_name,
+                'bank_account_number' => $lockedApplication->bank_account_number,
+                'bank_account_status' => $lockedApplication->bank_account_status ?: 'menunggu',
+                'bank_account_note' => $lockedApplication->bank_account_note,
+                'bank_account_verified_at' => $lockedApplication->bank_account_verified_at,
             ]);
 
-            $application->update([
+            $lockedApplication->update([
                 'status' => 'disetujui',
                 'note' => null,
                 'id_user' => $user->id,
@@ -337,6 +419,18 @@ class InertiaTenantController extends Controller
             ['stan_id' => $stan->id, 'user_id' => $user->id]
         );
 
-        return back()->with('success', "Password akun tenant {$stan->nama_stan} berhasil direset.");
+        return back()->with('success', "Password akun tenant {$stan->nama_stan} berhasil direset. Password sementara: {$temporaryPassword}");
+    }
+
+    public function destroy(Request $request, Stan $stan): RedirectResponse
+    {
+        $namaStan = $stan->nama_stan;
+
+        $stan->update(['deleted_by' => $request->user()?->id]);
+        $stan->delete();
+
+        ActivityLogger::log('Hapus', 'Tenant', "Menghapus tenant {$namaStan}", $request->user(), ['stan_id' => $stan->id]);
+
+        return back()->with('success', "Tenant {$namaStan} berhasil dihapus dan dipindahkan ke Pemulihan.");
     }
 }

@@ -23,6 +23,7 @@ class LogAktivitasController extends Controller
 
         $logs = $this->filteredQuery($validated)
             ->latest()
+            ->take(250)
             ->get()
             ->map(fn (ActivityLog $log): array => [
                 'id' => $log->id,
