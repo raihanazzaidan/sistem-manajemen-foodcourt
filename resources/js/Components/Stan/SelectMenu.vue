@@ -150,7 +150,7 @@ onBeforeUnmount(() => {
             :disabled="disabled"
             :aria-expanded="open"
             aria-haspopup="listbox"
-            class="flex h-10 w-full min-w-0 items-center justify-between gap-3 rounded-lg border border-[#dce4ee] bg-white px-3 text-left text-xs text-[#334155] outline-none transition hover:border-[#aebed0] focus:border-[#0b3c6f] focus:ring-2 focus:ring-[#0b3c6f]/10 disabled:cursor-not-allowed disabled:bg-[#f5f7fa] disabled:opacity-60 sm:h-11 sm:text-sm"
+            class="flex h-10 w-full min-w-0 items-center justify-between gap-3 rounded-lg border border-[#dce4ee] bg-white px-3 text-left text-sm text-[#334155] outline-none transition hover:border-[#aebed0] focus:border-[#0b3c6f] focus:ring-2 focus:ring-[#0b3c6f]/10 disabled:cursor-not-allowed disabled:bg-[#f5f7fa] disabled:opacity-60 sm:h-11"
             :class="size === 'compact' ? 'h-9 sm:h-10' : ''"
             @click="openMenu"
         >
@@ -170,7 +170,7 @@ onBeforeUnmount(() => {
             role="listbox"
             :style="popupStyle"
             class="overflow-y-auto rounded-xl border border-[#dce4ee] bg-white p-1.5 shadow-2xl"
-            style="overscroll-behavior: contain;"
+            style="overscroll-behavior: contain; font-family: Inter, Arial, sans-serif;"
         >
             <button
                 v-for="(option, index) in options"
@@ -180,7 +180,7 @@ onBeforeUnmount(() => {
                 role="option"
                 :disabled="option.disabled"
                 :aria-selected="String(option.value) === String(modelValue)"
-                class="flex min-h-10 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs transition sm:text-sm"
+                class="flex min-h-10 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition"
                 :class="[
                     String(option.value) === String(modelValue) ? 'bg-[#edf3fa] font-semibold text-[#0b3c6f]' : 'text-[#334155] hover:bg-[#f1f5f9]',
                     activeIndex === index ? 'ring-1 ring-inset ring-[#0b3c6f]/30' : '',

@@ -281,15 +281,19 @@ onMounted(async () => {
     document.addEventListener('keydown', handleKeydown)
     window.addEventListener('stan:operasional-updated', handleOperationalUpdated)
 
-    try {
-        const settings = await stanRequest('/api/stan/operasional')
-        notificationSoundEnabled.value = settings.data?.pengaturan?.suara_notif !== false
-    } catch {
-        notificationSoundEnabled.value = true
+    if (stan.value?.id) {
+        try {
+            const settings = await stanRequest('/api/stan/operasional')
+            notificationSoundEnabled.value = settings.data?.pengaturan?.suara_notif !== false
+        } catch {
+            notificationSoundEnabled.value = true
+        }
     }
 
     pollIncomingOrders()
-    pollTimer = window.setInterval(pollIncomingOrders, 15000)
+    pollTimer = window.setInterval(() => {
+        if (document.visibilityState === 'visible') pollIncomingOrders()
+    }, 15000)
 })
 
 onBeforeUnmount(() => {
@@ -381,7 +385,7 @@ onBeforeUnmount(() => {
                             <button
                                 v-if="notificationPermission !== 'granted'"
                                 type="button"
-                                class="rounded-lg bg-[#edf3fa] px-2.5 py-1.5 text-[11px] font-semibold text-[#0b3c6f] transition hover:bg-[#dce8f6]"
+                                class="rounded-lg bg-[#edf3fa] px-2.5 py-1.5 text-xs font-semibold text-[#0b3c6f] transition hover:bg-[#dce8f6]"
                                 @click="requestBrowserNotification"
                             >
                                 Aktifkan
@@ -389,7 +393,7 @@ onBeforeUnmount(() => {
 
                             <span
                                 v-else
-                                class="text-[11px] font-semibold text-emerald-700"
+                                class="text-xs font-semibold text-emerald-700"
                             >
                                 Aktif
                             </span>
@@ -579,7 +583,7 @@ onBeforeUnmount(() => {
                     </p>
                 </div>
 
-                <p class="mb-2 px-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#a9c2dc]">
+                <p class="mb-2 px-2 text-[11px] font-semibold uppercase tracking-wider text-[#a9c2dc]">
                     Navigasi
                 </p>
 
@@ -622,10 +626,10 @@ onBeforeUnmount(() => {
                 v-for="item in navigation"
                 :key="item.href"
                 :href="item.href"
-                class="flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 transition-colors"
+                class="flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 text-[10px] font-medium transition-colors"
                 :class="isActive(item.href)
-                    ? 'font-bold text-[#0b3c6f]'
-                    : 'font-medium text-[#8795a7]'"
+                    ? 'text-[#0b3c6f]'
+                    : 'text-[#8795a7]'"
             >
                 <span
                     class="flex h-7 w-9 shrink-0 items-center justify-center rounded-lg"
@@ -634,7 +638,7 @@ onBeforeUnmount(() => {
                     <AdminIcon :name="item.icon" :size="19" />
                 </span>
 
-                <span class="w-full truncate text-center text-[9px] leading-tight sm:text-[10px]">
+                <span class="w-full truncate text-center leading-tight">
                     {{ item.mobileLabel }}
                 </span>
             </Link>
@@ -679,8 +683,7 @@ onBeforeUnmount(() => {
 }
 
 .stan-content table thead th {
-    font-weight: 700;
-    letter-spacing: 0.025em;
+    font-weight: 600;
 }
 
 .stan-content table tbody tr {
