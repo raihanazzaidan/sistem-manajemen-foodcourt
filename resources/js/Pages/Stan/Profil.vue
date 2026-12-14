@@ -121,7 +121,7 @@ async function loadOperations() {
     if (!stan.value?.id) return
     loadingOps.value = true
     try {
-        const payload = await stanRequest('/api/penjual/operasional')
+        const payload = await stanRequest('/api/stan/operasional')
         const saved = payload.data?.pengaturan || {}
         const defaults = defaultOperations()
         ops.value = {
@@ -244,8 +244,9 @@ async function saveOperations() {
     }
     savingOps.value = true
     try {
-        const payload = await stanRequest('/api/penjual/operasional', { method: 'PUT', body: ops.value })
+        const payload = await stanRequest('/api/stan/operasional', { method: 'PUT', body: ops.value })
         ops.value = { ...ops.value, ...(payload.data?.pengaturan || {}) }
+        window.dispatchEvent(new CustomEvent('stan:operasional-updated', { detail: { pengaturan: ops.value } }))
         successMessage.value = payload.message || 'Pengaturan operasional berhasil disimpan.'
     } catch (error) {
         errorMessage.value = error.message || 'Pengaturan operasional gagal disimpan.'
@@ -308,7 +309,7 @@ async function savePassword() {
 
     savingPassword.value = true
     try {
-        const payload = await stanRequest('/api/penjual/password', {
+        const payload = await stanRequest('/api/stan/password', {
             method: 'PUT',
             body: { ...passwordForm.value },
         })
@@ -463,6 +464,16 @@ onMounted(loadOperations)
             <div><h3 class="text-base font-bold text-[#111827] sm:text-lg">Layanan pemesanan</h3><p class="mt-1 text-xs text-[#64748b] sm:text-sm">Pilih cara pelanggan dapat menerima pesanan dari outlet.</p></div>
             <label class="flex min-w-0 items-start justify-between gap-4 rounded-xl border border-[#dce4ee] p-4"><span class="min-w-0"><span class="block text-sm font-semibold text-[#111827]">Take-Away</span><span class="mt-1 block text-xs leading-5 text-[#64748b]">Pelanggan mengambil pesanan langsung di konter outlet.</span></span><input v-model="ops.layanan_takeaway" type="checkbox" class="mt-1 h-5 w-5 shrink-0 accent-[#0b3c6f]"></label>
             <label class="flex min-w-0 items-start justify-between gap-4 rounded-xl border border-[#dce4ee] p-4"><span class="min-w-0"><span class="block text-sm font-semibold text-[#111827]">Dine-In</span><span class="mt-1 block text-xs leading-5 text-[#64748b]">Pelanggan makan di area foodcourt menggunakan nomor meja.</span></span><input v-model="ops.layanan_dinein" type="checkbox" class="mt-1 h-5 w-5 shrink-0 accent-[#0b3c6f]"></label>
+            <div class="flex min-w-0 flex-col gap-3 rounded-xl border border-[#dce4ee] p-4 sm:flex-row sm:items-center sm:justify-between">
+                <label class="flex min-w-0 flex-1 items-start justify-between gap-4">
+                    <span class="min-w-0">
+                        <span class="block text-sm font-semibold text-[#111827]">Suara notifikasi pesanan</span>
+                        <span class="mt-1 block text-xs leading-5 text-[#64748b]">Putar nada peringatan saat pesanan baru masuk ke antrean.</span>
+                    </span>
+                    <input v-model="ops.suara_notif" type="checkbox" class="mt-1 h-5 w-5 shrink-0 accent-[#0b3c6f]">
+                </label>
+                <button type="button" class="inline-flex h-9 shrink-0 items-center justify-center rounded-lg border border-[#dce4ee] bg-[#f8fafc] px-3 text-xs font-semibold text-[#0b3c6f] transition hover:bg-[#edf3fa]" @click="testNotificationSound">Uji suara</button>
+            </div>
             <div class="border-t border-[#edf1f6] pt-4"><label class="mb-1.5 block text-xs font-semibold text-[#64748b]">Estimasi waktu persiapan</label><SelectMenu v-model="ops.estimasi_siap" :options="prepOptions" placeholder="Pilih estimasi" /><p class="mt-1.5 text-[11px] text-[#94a3b8]">Estimasi ditampilkan sebagai informasi bagi pelanggan.</p></div>
             <div class="flex justify-end border-t border-[#edf1f6] pt-4"><button type="button" :disabled="savingOps" class="h-11 w-full rounded-lg bg-[#0b3c6f] px-6 text-sm font-semibold text-white hover:bg-[#164d80] disabled:opacity-50 sm:w-auto" @click="saveOperations">{{ savingOps ? 'Menyimpan...' : 'Simpan layanan' }}</button></div>
         </section>

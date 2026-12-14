@@ -77,7 +77,7 @@ class TenantFrontendBackendConnectionTest extends TestCase
             ->get('/stan/dashboard')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('Tenant/Dashboard')
+                ->component('Stan/Dashboard')
                 ->where('stan.id', $stan->id)
                 ->has('pesanans', 2)
             );
@@ -86,7 +86,7 @@ class TenantFrontendBackendConnectionTest extends TestCase
             ->get('/stan/pesanan')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('Tenant/Pesanan')
+                ->component('Stan/Pesanan')
                 ->where('stan.id', $stan->id)
                 ->has('pesanans', 2)
                 ->has('mejas', 1)
@@ -96,7 +96,7 @@ class TenantFrontendBackendConnectionTest extends TestCase
             ->get('/stan/menu')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('Tenant/Menu')
+                ->component('Stan/Menu')
                 ->where('stan.id', $stan->id)
                 ->has('menus', 1)
                 ->where('menus.0.id', $menu->id)
@@ -106,7 +106,7 @@ class TenantFrontendBackendConnectionTest extends TestCase
             ->get('/stan/riwayat')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('Tenant/Riwayat')
+                ->component('Stan/Riwayat')
                 ->where('stan.id', $stan->id)
                 ->has('pesanans', 1)
                 ->where('pesanans.0.status', 'selesai')
@@ -124,7 +124,7 @@ class TenantFrontendBackendConnectionTest extends TestCase
             ->get('/stan/profil')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('Tenant/Profil')
+                ->component('Stan/Profil')
                 ->where('stan.id', $stan->id)
             );
     }
@@ -176,7 +176,7 @@ class TenantFrontendBackendConnectionTest extends TestCase
         // 2. Catat pesanan Walk-In dan ubah status pesanan
         $walkInResponse = $this->actingAs($penjual)
             ->withHeaders($headers)
-            ->postJson('/api/penjual/pesanan/walk-in', [
+            ->postJson('/api/stan/pesanan/walk-in', [
                 'tipe_order' => 'dine-in',
                 'id_meja' => $meja->id,
                 'items' => [
@@ -190,26 +190,26 @@ class TenantFrontendBackendConnectionTest extends TestCase
 
         $this->actingAs($penjual)
             ->withHeaders($headers)
-            ->patchJson("/api/penjual/pesanan/{$pesananId}/status", ['status' => 'siap diambil'])
+            ->patchJson("/api/stan/pesanan/{$pesananId}/status", ['status' => 'siap diambil'])
             ->assertOk()
             ->assertJsonPath('data.status', 'siap diambil');
 
         $this->actingAs($penjual)
             ->withHeaders($headers)
-            ->patchJson("/api/penjual/pesanan/{$pesananId}/status", ['status' => 'selesai'])
+            ->patchJson("/api/stan/pesanan/{$pesananId}/status", ['status' => 'selesai'])
             ->assertOk()
             ->assertJsonPath('data.status', 'selesai');
 
         // 3. Cek endpoint dashboard / pesanan / pendapatan
         $this->actingAs($penjual)
             ->withHeaders($headers)
-            ->getJson('/api/penjual/pesanan')
+            ->getJson('/api/stan/pesanan')
             ->assertOk()
             ->assertJsonStructure(['success', 'data' => ['stan', 'pesanans']]);
 
         $this->actingAs($penjual)
             ->withHeaders($headers)
-            ->getJson('/api/penjual/pendapatan')
+            ->getJson('/api/stan/pendapatan')
             ->assertOk()
             ->assertJsonStructure(['success', 'data' => ['stan', 'ringkasan', 'pesanans']]);
 

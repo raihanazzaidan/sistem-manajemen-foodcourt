@@ -212,7 +212,7 @@ function notifyIncomingOrder(order) {
 }
 
 async function pollIncomingOrders() {
-    if (!stan.value?.id) return
+    if (!stan.value?.id || document.visibilityState !== 'visible') return
 
     try {
         const payload = await stanRequest(
@@ -269,9 +269,17 @@ function handleKeydown(event) {
     }
 }
 
+function handleOperationalUpdated(event) {
+    const suaraNotif = event?.detail?.pengaturan?.suara_notif
+    if (typeof suaraNotif === 'boolean') {
+        notificationSoundEnabled.value = suaraNotif
+    }
+}
+
 onMounted(async () => {
     document.addEventListener('mousedown', handleDocumentClick)
     document.addEventListener('keydown', handleKeydown)
+    window.addEventListener('stan:operasional-updated', handleOperationalUpdated)
 
     try {
         const settings = await stanRequest('/api/stan/operasional')
@@ -287,6 +295,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
     document.removeEventListener('mousedown', handleDocumentClick)
     document.removeEventListener('keydown', handleKeydown)
+    window.removeEventListener('stan:operasional-updated', handleOperationalUpdated)
 
     window.clearInterval(pollTimer)
     window.clearTimeout(toastTimer)

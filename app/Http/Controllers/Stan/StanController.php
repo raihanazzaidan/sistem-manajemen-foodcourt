@@ -22,9 +22,13 @@ class StanController extends Controller
 
     public function index(Request $request, StanAvailabilityService $availabilityService): JsonResponse
     {
+        $user = $request->user('sanctum') ?? $request->user();
+        $isAdmin = $user !== null && $user->role === 'admin';
+
         $stans = Stan::with(['user', 'pengaturanOperasional'])
-            ->when($request->kategori, fn($q, $kategori) => $q->where('kategori', $kategori))
-            ->when($request->status, fn($q, $status) => $q->where('status', $status))
+            ->when(! $isAdmin, fn ($q) => $q->where('status', 'aktif'))
+            ->when($request->kategori, fn ($q, $kategori) => $q->where('kategori', $kategori))
+            ->when($isAdmin && $request->status, fn ($q, $status) => $q->where('status', $status))
             ->latest()
             ->get()
             ->each(function (Stan $stan) use ($availabilityService): void {
@@ -92,8 +96,19 @@ class StanController extends Controller
         ], 201);
     }
 
-    public function show(Stan $stan, StanAvailabilityService $availabilityService): JsonResponse
+    public function show(Request $request, Stan $stan, StanAvailabilityService $availabilityService): JsonResponse
     {
+        $user = $request->user('sanctum') ?? $request->user();
+        $isAdmin = $user !== null && $user->role === 'admin';
+        $isOwner = $user !== null && (int) $stan->id_user === (int) $user->id;
+
+        if ($stan->status !== 'aktif' && ! $isAdmin && ! $isOwner) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Stan tidak ditemukan atau sedang tidak aktif.',
+            ], 404);
+        }
+
         $stan->load(['user', 'menus', 'pengaturanOperasional']);
         $stan->setAttribute('is_currently_open', $availabilityService->isCurrentlyOpen($stan));
 
@@ -159,6 +174,38 @@ class StanController extends Controller
             );
         } else {
             unset($validated['logo']);
+        }
+
+        $bankFields = ['bank_name', 'bank_account_name', 'bank_account_number'];
+        $hasBankInput = collect($bankFields)->contains(fn (string $field): bool => array_key_exists($field, $validated));
+
+        if ($hasBankInput) {
+            $newBankName = trim((string) ($validated['bank_name'] ?? $stan->bank_name ?? ''));
+            $newAccountName = trim((string) ($validated['bank_account_name'] ?? $stan->bank_account_name ?? ''));
+            $newAccountNumber = trim((string) ($validated['bank_account_number'] ?? $stan->bank_account_number ?? ''));
+
+            $filledCount = collect([$newBankName, $newAccountName, $newAccountNumber])
+                ->filter(fn (string $value): bool => $value !== '')
+                ->count();
+
+            if ($filledCount > 0 && $filledCount < 3) {
+                throw ValidationException::withMessages([
+                    'bank_name' => ['Lengkapi nama bank, nama pemilik rekening, dan nomor rekening sekaligus.'],
+                ]);
+            }
+
+            $bankChanged = $newBankName !== (string) ($stan->bank_name ?? '')
+                || $newAccountName !== (string) ($stan->bank_account_name ?? '')
+                || $newAccountNumber !== (string) ($stan->bank_account_number ?? '');
+
+            if ($bankChanged) {
+                $validated['bank_name'] = $newBankName !== '' ? $newBankName : null;
+                $validated['bank_account_name'] = $newAccountName !== '' ? $newAccountName : null;
+                $validated['bank_account_number'] = $newAccountNumber !== '' ? $newAccountNumber : null;
+                $validated['bank_account_status'] = $filledCount === 3 ? 'menunggu' : 'belum_diisi';
+                $validated['bank_account_verified_at'] = null;
+                $validated['bank_account_note'] = null;
+            }
         }
 
         $stan->update($validated);

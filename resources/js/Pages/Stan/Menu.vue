@@ -102,6 +102,7 @@ function closeModal() {
     showModal.value = false
     editingMenu.value = null
     selectedFile.value = null
+    errorMessage.value = ''
     form.value = createForm()
 }
 

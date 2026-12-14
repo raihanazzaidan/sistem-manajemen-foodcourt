@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Meja;
 use App\Models\Menu;
 use App\Models\Pesanan;
+use App\Models\Refund;
 use App\Models\Stan;
 use App\Models\Transaksi;
 use App\Services\ActivityLogger;
@@ -14,6 +15,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -57,15 +59,15 @@ class PesananController extends Controller
             ->where('id_stan', $stan->id)
             ->when(
                 ! isset($validated['status']),
-                fn(Builder $query): Builder => $query->whereNotIn('status', ['menunggu pembayaran', 'dibatalkan'])
+                fn (Builder $query): Builder => $query->whereNotIn('status', ['menunggu pembayaran', 'dibatalkan'])
             )
             ->when(
                 isset($validated['status']) && $validated['status'] !== 'semua',
-                fn(Builder $query): Builder => $query->where('status', $validated['status'])
+                fn (Builder $query): Builder => $query->where('status', $validated['status'])
             )
-            ->when(isset($validated['tipe_order']), fn(Builder $query): Builder => $query->where('tipe_order', $validated['tipe_order']))
-            ->when(isset($validated['tipe_pesanan']), fn(Builder $query): Builder => $query->where('tipe_pesanan', $validated['tipe_pesanan']))
-            ->when(isset($validated['tanggal']), fn(Builder $query): Builder => $query->whereDate('created_at', $validated['tanggal']))
+            ->when(isset($validated['tipe_order']), fn (Builder $query): Builder => $query->where('tipe_order', $validated['tipe_order']))
+            ->when(isset($validated['tipe_pesanan']), fn (Builder $query): Builder => $query->where('tipe_pesanan', $validated['tipe_pesanan']))
+            ->when(isset($validated['tanggal']), fn (Builder $query): Builder => $query->whereDate('created_at', $validated['tanggal']))
             ->oldest()
             ->get();
 
@@ -140,6 +142,26 @@ class PesananController extends Controller
                     ->first();
 
                 if ($lockedTransaksi !== null) {
+                    if ($lockedPesanan->tipe_pesanan === 'online' && $lockedTransaksi->status_pembayaran === 'paid') {
+                        $existingRefund = Refund::query()
+                            ->where('id_transaksi', $lockedTransaksi->id)
+                            ->where('id_stan', $lockedPesanan->id_stan)
+                            ->whereIn('status', ['pending', 'approved'])
+                            ->exists();
+
+                        if (! $existingRefund) {
+                            Refund::query()->create([
+                                'id_transaksi' => $lockedTransaksi->id,
+                                'id_pembeli' => $lockedPesanan->id_pembeli ?? $lockedTransaksi->id_pembeli,
+                                'id_stan' => $lockedPesanan->id_stan,
+                                'kode_transaksi' => $lockedTransaksi->kode_transaksi,
+                                'alasan' => 'Pesanan dibatalkan oleh pihak stan.',
+                                'nominal' => (int) round((float) $lockedPesanan->total_harga),
+                                'status' => 'pending',
+                            ]);
+                        }
+                    }
+
                     $hasActiveOrders = Pesanan::query()
                         ->where('id_transaksi', $lockedTransaksi->id)
                         ->where('status', '!=', 'dibatalkan')
@@ -147,6 +169,15 @@ class PesananController extends Controller
 
                     if (! $hasActiveOrders) {
                         $lockedTransaksi->update(['status' => 'dibatalkan']);
+                    } else {
+                        $hasIncompleteOrders = Pesanan::query()
+                            ->where('id_transaksi', $lockedTransaksi->id)
+                            ->whereNotIn('status', ['selesai', 'dibatalkan'])
+                            ->exists();
+
+                        if (! $hasIncompleteOrders) {
+                            $lockedTransaksi->update(['status' => 'selesai']);
+                        }
                     }
                 }
             }
@@ -160,7 +191,7 @@ class PesananController extends Controller
                 if ($lockedTransaksi !== null) {
                     $hasIncompleteOrders = Pesanan::query()
                         ->where('id_transaksi', $lockedTransaksi->id)
-                        ->where('status', '!=', 'selesai')
+                        ->whereNotIn('status', ['selesai', 'dibatalkan'])
                         ->exists();
 
                     if (! $hasIncompleteOrders) {
@@ -215,7 +246,7 @@ class PesananController extends Controller
         $validated = $request->validate([
             'tipe_order' => ['required', Rule::in(['dine-in', 'take-away'])],
             'id_meja' => [
-                Rule::requiredIf(fn(): bool => $request->input('tipe_order') === 'dine-in'),
+                Rule::requiredIf(fn (): bool => $request->input('tipe_order') === 'dine-in'),
                 'nullable',
                 'integer',
                 'exists:mejas,id',
@@ -247,6 +278,23 @@ class PesananController extends Controller
                 ->sortBy('id_menu')
                 ->values();
 
+            $menuOwners = Menu::query()
+                ->whereIn('id', $sortedItems->pluck('id_menu')->unique()->all())
+                ->get(['id', 'id_stan', 'nama_menu'])
+                ->keyBy('id');
+
+            foreach ($sortedItems as $reqItem) {
+                $menuOwner = $menuOwners->get((int) $reqItem['id_menu']);
+
+                if ($menuOwner === null || (int) $menuOwner->id_stan !== (int) $stan->id) {
+                    $menuLabel = $menuOwner?->nama_menu ?? '#'.$reqItem['id_menu'];
+
+                    throw ValidationException::withMessages([
+                        'items' => ["Menu '{$menuLabel}' bukan milik stan Anda."],
+                    ]);
+                }
+            }
+
             $preparedItems = [];
 
             foreach ($sortedItems as $reqItem) {
@@ -254,12 +302,6 @@ class PesananController extends Controller
                     (int) $reqItem['id_menu'],
                     (int) $reqItem['jumlah']
                 );
-
-                if ((int) $menu->id_stan !== (int) $stan->id) {
-                    throw ValidationException::withMessages([
-                        'items' => ["Menu '{$menu->nama_menu}' bukan milik stan Anda."],
-                    ]);
-                }
 
                 $preparedItems[] = [
                     'menu' => $menu,
@@ -329,12 +371,17 @@ class PesananController extends Controller
 
     protected function generateNomorAntrean(int $idStan): string
     {
-        $urutanHariIni = Pesanan::query()
+        $prefix = sprintf('S%d-', $idStan);
+        $latestAntrean = Pesanan::query()
             ->where('id_stan', $idStan)
             ->whereDate('created_at', today())
+            ->where('nomor_antrean', 'like', $prefix.'%')
             ->lockForUpdate()
-            ->count() + 1;
+            ->orderByDesc('id')
+            ->value('nomor_antrean');
 
-        return sprintf('S%d-%03d', $idStan, $urutanHariIni);
+        $urutanHariIni = ($latestAntrean !== null ? (int) Str::afterLast($latestAntrean, '-') : 0) + 1;
+
+        return sprintf('%s%03d', $prefix, $urutanHariIni);
     }
 }

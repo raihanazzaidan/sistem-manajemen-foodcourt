@@ -179,7 +179,7 @@ class AdminDanTenantLengkapTest extends TestCase
             ->get('/stan/dashboard')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('Tenant/Dashboard')
+                ->component('Stan/Dashboard')
                 ->has('pengumumans', 1)
                 ->where('pengumumans.0.judul', 'Jadwal Operasional Ujian')
             );
@@ -213,7 +213,7 @@ class AdminDanTenantLengkapTest extends TestCase
 
         $this->actingAs($penjual)
             ->withHeaders($headers)
-            ->postJson('/api/penjual/pendapatan/ajukan-pencairan', [])
+            ->postJson('/api/stan/pendapatan/ajukan-pencairan', [])
             ->assertStatus(422);
 
         // 3. Tenant memperbarui telepon & rekening bank di Pengaturan Toko
@@ -232,10 +232,15 @@ class AdminDanTenantLengkapTest extends TestCase
             ->assertJsonPath('data.bank_name', 'BNI')
             ->assertJsonPath('data.bank_account_status', 'menunggu');
 
+        // Admin memverifikasi rekening bank sebelum tenant mengajukan pencairan
+        $this->actingAs($admin)
+            ->patch("/admin/tenant/{$stan->id}/rekening/verifikasi")
+            ->assertRedirect();
+
         // 4. Tenant mengajukan pencairan dana
         $withdrawRes = $this->actingAs($penjual)
             ->withHeaders($headers)
-            ->postJson('/api/penjual/pendapatan/ajukan-pencairan', [
+            ->postJson('/api/stan/pendapatan/ajukan-pencairan', [
                 'catatan_tenant' => 'Mohon dicairkan sore ini',
             ])
             ->assertCreated()
@@ -247,7 +252,7 @@ class AdminDanTenantLengkapTest extends TestCase
         // Duplikat pengajuan saat masih menunggu harus ditolak
         $this->actingAs($penjual)
             ->withHeaders($headers)
-            ->postJson('/api/penjual/pendapatan/ajukan-pencairan', [])
+            ->postJson('/api/stan/pendapatan/ajukan-pencairan', [])
             ->assertStatus(422);
 
         // 5. Admin menolak terlebih dahulu, lalu tenant mengajukan ulang & admin menyetujui
@@ -263,7 +268,7 @@ class AdminDanTenantLengkapTest extends TestCase
 
         $secondWithdraw = $this->actingAs($penjual)
             ->withHeaders($headers)
-            ->postJson('/api/penjual/pendapatan/ajukan-pencairan', [
+            ->postJson('/api/stan/pendapatan/ajukan-pencairan', [
                 'catatan_tenant' => 'Rekening sudah benar',
             ])
             ->assertCreated();

@@ -160,7 +160,7 @@ class SettlementStanTest extends TestCase
         // Login sebagai Penjual A
         Sanctum::actingAs($penjualA);
 
-        $this->getJson('/api/penjual/pendapatan')
+        $this->getJson('/api/stan/pendapatan')
             ->assertOk()
             ->assertJsonPath('data.stan.id', $stanA->id)
             ->assertJsonPath('data.ringkasan.total_pendapatan', 35000)
@@ -168,7 +168,7 @@ class SettlementStanTest extends TestCase
             ->assertJsonPath('data.ringkasan.saldo_belum_dicairkan', 0)
             ->assertJsonCount(1, 'data.pesanans');
 
-        $this->getJson('/api/penjual/pendapatan?status_settlement=belum_dicairkan')
+        $this->getJson('/api/stan/pendapatan?status_settlement=belum_dicairkan')
             ->assertOk()
             ->assertJsonCount(0, 'data.pesanans');
 

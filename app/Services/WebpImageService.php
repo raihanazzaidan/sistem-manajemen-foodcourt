@@ -77,7 +77,7 @@ class WebpImageService
             }
 
             $baseName = $prefix !== null && $prefix !== ''
-                ? $prefix . '-' . Str::lower(Str::random(12))
+                ? $prefix.'-'.Str::lower(Str::random(12))
                 : (string) Str::ulid();
 
             $cleanDirectory = trim($directory, '/');

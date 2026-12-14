@@ -179,7 +179,7 @@ async function loadOrders({ silent = false } = {}) {
     if (customDate.value) params.set('tanggal', customDate.value)
 
     try {
-        const payload = await stanRequest(`/api/penjual/pesanan?${params.toString()}`)
+        const payload = await stanRequest(`/api/stan/pesanan?${params.toString()}`)
         orders.value = Array.isArray(payload.data?.pesanans) ? payload.data.pesanans : []
     } catch (error) {
         if (!silent) errorMessage.value = error.message || 'Daftar pesanan gagal dimuat.'
@@ -203,7 +203,7 @@ async function loadOperational() {
     if (!props.stan?.id) return
 
     try {
-        const payload = await stanRequest('/api/penjual/operasional')
+        const payload = await stanRequest('/api/stan/operasional')
         ops.value = payload.data?.pengaturan || null
     } catch {
         ops.value = null
@@ -257,7 +257,7 @@ async function updateOrderStatus(order, status) {
     successMessage.value = ''
 
     try {
-        const payload = await stanRequest(`/api/penjual/pesanan/${order.id}/status`, {
+        const payload = await stanRequest(`/api/stan/pesanan/${order.id}/status`, {
             method: 'PATCH',
             body: { status },
         })
@@ -382,7 +382,7 @@ async function submitWalkIn() {
     successMessage.value = ''
 
     try {
-        const payload = await stanRequest('/api/penjual/pesanan/walk-in', {
+        const payload = await stanRequest('/api/stan/pesanan/walk-in', {
             method: 'POST',
             body: {
                 tipe_order: walkInForm.value.tipe_order,

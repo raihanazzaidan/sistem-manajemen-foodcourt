@@ -50,7 +50,7 @@ class OperasionalDanKetersediaanStanTest extends TestCase
 
         Sanctum::actingAs($penjual);
 
-        $this->getJson('/api/penjual/operasional')
+        $this->getJson('/api/stan/operasional')
             ->assertOk()
             ->assertJsonPath('data.pengaturan.is_open', true)
             ->assertJsonCount(7, 'data.pengaturan.jam_operasional');
@@ -75,7 +75,7 @@ class OperasionalDanKetersediaanStanTest extends TestCase
             'catatan_pembeli' => 'Mohon tulis level pedas.',
         ];
 
-        $this->putJson('/api/penjual/operasional', $payload)
+        $this->putJson('/api/stan/operasional', $payload)
             ->assertOk()
             ->assertJsonPath('data.pengaturan.is_open', false)
             ->assertJsonPath('data.pengaturan.estimasi_siap', '15-20 mnt')
@@ -112,7 +112,7 @@ class OperasionalDanKetersediaanStanTest extends TestCase
 
         Sanctum::actingAs($penjual);
 
-        $this->putJson('/api/penjual/operasional', [
+        $this->putJson('/api/stan/operasional', [
             'is_open' => false,
             'jam_operasional' => PengaturanStan::defaultWeeklySchedule(),
             'jadwal_khusus' => $existingSpecial,
@@ -124,7 +124,7 @@ class OperasionalDanKetersediaanStanTest extends TestCase
         ])->assertOk()->assertJsonPath('data.pengaturan.is_open', false);
 
         // New special schedule starting in the past must still be rejected.
-        $this->putJson('/api/penjual/operasional', [
+        $this->putJson('/api/stan/operasional', [
             'is_open' => true,
             'jam_operasional' => PengaturanStan::defaultWeeklySchedule(),
             'jadwal_khusus' => [
@@ -174,7 +174,7 @@ class OperasionalDanKetersediaanStanTest extends TestCase
 
         // 1. Outlet closed -> walk-in & online checkout rejected.
         Sanctum::actingAs($penjual);
-        $this->postJson('/api/penjual/pesanan/walk-in', [
+        $this->postJson('/api/stan/pesanan/walk-in', [
             'tipe_order' => 'take-away',
             'items' => [['id_menu' => $menu->id, 'jumlah' => 1]],
         ])->assertUnprocessable()->assertJsonValidationErrors(['stan']);
@@ -189,13 +189,13 @@ class OperasionalDanKetersediaanStanTest extends TestCase
         $settings->update(['is_open' => true, 'layanan_dinein' => false]);
 
         Sanctum::actingAs($penjual);
-        $this->postJson('/api/penjual/pesanan/walk-in', [
+        $this->postJson('/api/stan/pesanan/walk-in', [
             'tipe_order' => 'dine-in',
             'id_meja' => $meja->id,
             'items' => [['id_menu' => $menu->id, 'jumlah' => 1]],
         ])->assertUnprocessable()->assertJsonValidationErrors(['tipe_order']);
 
-        $this->postJson('/api/penjual/pesanan/walk-in', [
+        $this->postJson('/api/stan/pesanan/walk-in', [
             'tipe_order' => 'take-away',
             'items' => [['id_menu' => $menu->id, 'jumlah' => 1]],
         ])->assertCreated();
@@ -338,7 +338,7 @@ class OperasionalDanKetersediaanStanTest extends TestCase
             ->get('/stan/pesanan')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('Tenant/Pesanan')
+                ->component('Stan/Pesanan')
                 ->has('pesanans', 1)
                 ->where('pesanans.0.transaksi.kode_transaksi', 'TRX-TEST-001')
                 ->where('pesanans.0.menu_pesanans.0.menu.deskripsi', 'Soto ayam lamongan.')

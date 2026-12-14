@@ -47,6 +47,15 @@ let revealObserver = null
 
 const hasPendingWithdrawal = computed(() => withdrawals.value.some(item => item.status === 'menunggu'))
 const hasBankAccount = computed(() => Boolean(stan.value?.bank_name && stan.value?.bank_account_name && stan.value?.bank_account_number))
+const isBankVerified = computed(() => stan.value?.bank_account_status === 'terverifikasi')
+const isStanActive = computed(() => stan.value?.status === 'aktif')
+const bankStatusLabel = computed(() => {
+    const status = stan.value?.bank_account_status
+    if (status === 'terverifikasi') return 'Terverifikasi'
+    if (status === 'menunggu') return 'Menunggu verifikasi'
+    if (status === 'revisi') return 'Perlu revisi'
+    return 'Belum diisi'
+})
 const filteredTotal = computed(() => filteredOrders.value.reduce((total, order) => total + Number(order.total_harga || 0), 0))
 const latestWithdrawal = computed(() => withdrawals.value[0] || null)
 
@@ -145,7 +154,7 @@ async function loadPendapatan() {
 
     try {
         const query = params.toString()
-        const payload = await stanRequest(`/api/penjual/pendapatan${query ? `?${query}` : ''}`)
+        const payload = await stanRequest(`/api/stan/pendapatan${query ? `?${query}` : ''}`)
         const data = payload.data || {}
         stan.value = data.stan || stan.value
         summary.value = {
@@ -163,6 +172,9 @@ async function loadPendapatan() {
 
         if (statusFilter.value === 'semua' && !tanggalMulai.value && !tanggalSelesai.value) {
             allOrders.value = filteredOrders.value
+            withdrawals.value = Array.isArray(data.pengajuan_pencairans) ? data.pengajuan_pencairans : []
+            saldoBisaDitarik.value = Number(data.ringkasan?.saldo_belum_dicairkan || 0)
+            jumlahPesananDapatDitarik.value = Number(data.ringkasan?.jumlah_belum_dicairkan || 0)
         }
     } catch (error) {
         const message = error.message || 'Data pendapatan gagal dimuat.'
@@ -173,8 +185,11 @@ async function loadPendapatan() {
 }
 
 async function refreshPendapatan() {
+    const isUnfiltered = statusFilter.value === 'semua' && !tanggalMulai.value && !tanggalSelesai.value
     await loadPendapatan()
-    await loadWithdrawals()
+    if (!isUnfiltered) {
+        await loadWithdrawals()
+    }
 }
 
 async function loadWithdrawals() {
@@ -184,7 +199,7 @@ async function loadWithdrawals() {
     withdrawError.value = ''
 
     try {
-        const payload = await stanRequest('/api/penjual/pendapatan')
+        const payload = await stanRequest('/api/stan/pendapatan')
         const data = payload.data || {}
         withdrawals.value = Array.isArray(data.pengajuan_pencairans) ? data.pengajuan_pencairans : []
         saldoBisaDitarik.value = Number(data.ringkasan?.saldo_belum_dicairkan || 0)
@@ -210,8 +225,18 @@ function closeWithdrawModal() {
 }
 
 async function submitWithdraw() {
+    if (!isStanActive.value) {
+        withdrawError.value = 'Stan Anda belum aktif. Hanya stan aktif yang dapat mengajukan pencairan dana.'
+        return
+    }
+
     if (!hasBankAccount.value) {
         withdrawError.value = 'Lengkapi rekening pencairan melalui menu Profil Toko > Rekening terlebih dahulu.'
+        return
+    }
+
+    if (!isBankVerified.value) {
+        withdrawError.value = 'Rekening pencairan harus terverifikasi oleh administrator sebelum mengajukan pencairan.'
         return
     }
 
@@ -230,7 +255,7 @@ async function submitWithdraw() {
     withdrawSuccess.value = ''
 
     try {
-        const payload = await stanRequest('/api/penjual/pendapatan/ajukan-pencairan', {
+        const payload = await stanRequest('/api/stan/pendapatan/ajukan-pencairan', {
             method: 'POST',
             body: { catatan_tenant: withdrawForm.value.catatan_tenant.trim() || null },
         })
@@ -238,7 +263,7 @@ async function submitWithdraw() {
         withdrawSuccess.value = payload.message || 'Pengajuan pencairan berhasil dikirim.'
         showWithdrawModal.value = false
         withdrawForm.value.catatan_tenant = ''
-        await Promise.all([loadPendapatan(), loadWithdrawals()])
+        await refreshPendapatan()
     } catch (error) {
         withdrawError.value = error.message || 'Pengajuan pencairan gagal.'
     } finally {
@@ -297,7 +322,6 @@ watch(() => [activeTab.value, filteredOrders.value.length, withdrawals.value.len
 
 onMounted(async () => {
     await loadPendapatan()
-    await loadWithdrawals()
     await observeRevealElements()
 })
 
@@ -342,7 +366,7 @@ onBeforeUnmount(() => revealObserver?.disconnect())
                     <button
                         type="button"
                         @click="openWithdrawModal"
-                        :disabled="!stan || loadingWithdraw || saldoBisaDitarik <= 0 || hasPendingWithdrawal"
+                        :disabled="!stan || !isStanActive || !hasBankAccount || !isBankVerified || loadingWithdraw || saldoBisaDitarik <= 0 || hasPendingWithdrawal"
                         class="inline-flex h-10 w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-white px-4 text-xs font-bold text-[#0b3c6f] shadow-sm transition hover:bg-[#edf3fa] disabled:cursor-not-allowed disabled:opacity-60 sm:h-11 sm:w-auto sm:px-5 sm:text-sm"
                     >
                         Tarik dana
@@ -354,6 +378,9 @@ onBeforeUnmount(() => revealObserver?.disconnect())
                     <div>
                         <p class="text-base font-semibold text-[#d7e2ef]">Pendapatan hari ini</p>
                         <p v-if="!stan" class="mt-1.5 text-sm leading-relaxed text-white/80">Akun belum terhubung dengan stan. Hubungi administrator untuk mengaktifkan pencairan.</p>
+                        <p v-else-if="!isStanActive" class="mt-1.5 text-sm text-white/80">Stan berstatus nonaktif. Hubungi administrator untuk mengaktifkan stan.</p>
+                        <p v-else-if="!hasBankAccount" class="mt-1.5 text-sm text-white/80">Lengkapi rekening pencairan di Profil Toko untuk menarik dana.</p>
+                        <p v-else-if="!isBankVerified" class="mt-1.5 text-sm text-white/80">Rekening pencairan sedang {{ bankStatusLabel.toLowerCase() }} oleh administrator.</p>
                         <p v-else-if="hasPendingWithdrawal" class="mt-1.5 text-sm text-white/80">Pengajuan pencairan sedang menunggu persetujuan administrator.</p>
                     </div>
                     <p class="shrink-0 text-base font-bold sm:text-lg">{{ formatCurrency(todayStats.total) }} <span class="font-normal text-[#d7e2ef]">· {{ formatNumber(todayStats.count) }} pesanan</span></p>
@@ -529,7 +556,10 @@ onBeforeUnmount(() => revealObserver?.disconnect())
                         </span>
                     </div>
                     <div v-if="hasBankAccount" class="mt-5 rounded-lg bg-[#f5f7fa] p-5">
-                        <p class="text-base font-bold text-[#111827]">{{ stan.bank_name }}</p>
+                        <div class="flex items-center justify-between gap-2">
+                            <p class="text-base font-bold text-[#111827]">{{ stan.bank_name }}</p>
+                            <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold" :class="isBankVerified ? 'bg-emerald-50 text-emerald-700' : stan.bank_account_status === 'revisi' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'">{{ bankStatusLabel }}</span>
+                        </div>
                         <p class="mt-1.5 text-base text-[#66758a]">{{ stan.bank_account_name }}</p>
                         <p class="mt-3 text-lg font-semibold tracking-wide text-[#111827]">{{ maskBankAccount(stan.bank_account_number) }}</p>
                     </div>

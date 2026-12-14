@@ -185,22 +185,22 @@ class OperasionalPenjualDanMejaTest extends TestCase
 
         // Penjual A hanya melihat pesanan miliknya dengan label Meja M-10
         Sanctum::actingAs($penjualA);
-        $this->getJson('/api/penjual/pesanan')
+        $this->getJson('/api/stan/pesanan')
             ->assertOk()
             ->assertJsonCount(1, 'data.pesanans')
             ->assertJsonPath('data.pesanans.0.id', $pesananA->id)
             ->assertJsonPath('data.pesanans.0.lokasi_pengantaran', 'Meja M-10');
 
         // Penjual A tidak boleh mengubah pesanan milik Stan B
-        $this->patchJson("/api/penjual/pesanan/{$pesananB->id}/status", ['status' => 'siap diambil'])
+        $this->patchJson("/api/stan/pesanan/{$pesananB->id}/status", ['status' => 'siap diambil'])
             ->assertForbidden();
 
         // Penjual A menyelesaikan pesanannya -> transaksi global masih sedang diproses karena Stan B belum selesai
-        $this->patchJson("/api/penjual/pesanan/{$pesananA->id}/status", ['status' => 'siap diambil'])
+        $this->patchJson("/api/stan/pesanan/{$pesananA->id}/status", ['status' => 'siap diambil'])
             ->assertOk()
             ->assertJsonPath('data.status', 'siap diambil');
 
-        $this->patchJson("/api/penjual/pesanan/{$pesananA->id}/status", ['status' => 'selesai'])
+        $this->patchJson("/api/stan/pesanan/{$pesananA->id}/status", ['status' => 'selesai'])
             ->assertOk()
             ->assertJsonPath('data.status', 'selesai');
 
@@ -208,10 +208,10 @@ class OperasionalPenjualDanMejaTest extends TestCase
 
         // Penjual B menyelesaikan pesanannya -> transaksi global otomatis menjadi selesai
         Sanctum::actingAs($penjualB);
-        $this->patchJson("/api/penjual/pesanan/{$pesananB->id}/status", ['status' => 'siap diambil'])
+        $this->patchJson("/api/stan/pesanan/{$pesananB->id}/status", ['status' => 'siap diambil'])
             ->assertOk();
 
-        $this->patchJson("/api/penjual/pesanan/{$pesananB->id}/status", ['status' => 'selesai'])
+        $this->patchJson("/api/stan/pesanan/{$pesananB->id}/status", ['status' => 'selesai'])
             ->assertOk();
 
         $freshTransaksi = $transaksi->fresh();
@@ -236,7 +236,7 @@ class OperasionalPenjualDanMejaTest extends TestCase
 
         Sanctum::actingAs($penjual);
 
-        $this->postJson('/api/penjual/pesanan/walk-in', [
+        $this->postJson('/api/stan/pesanan/walk-in', [
             'tipe_order' => 'dine-in',
             'id_meja' => $meja->id,
             'items' => [

@@ -12,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -57,8 +58,8 @@ class PendapatanController extends Controller
             ->where('id_stan', $stan->id)
             ->where('tipe_pesanan', 'walk-in')
             ->where('status', '!=', 'dibatalkan')
-            ->when($tanggalMulai !== null, fn(Builder $q): Builder => $q->whereDate('created_at', '>=', $tanggalMulai))
-            ->when($tanggalSelesai !== null, fn(Builder $q): Builder => $q->whereDate('created_at', '<=', $tanggalSelesai))
+            ->when($tanggalMulai !== null, fn (Builder $q): Builder => $q->whereDate('created_at', '>=', $tanggalMulai))
+            ->when($tanggalSelesai !== null, fn (Builder $q): Builder => $q->whereDate('created_at', '<=', $tanggalSelesai))
             ->get(['id', 'total_harga']);
 
         $totalWalkIn = (int) round((float) $walkInOrders->sum('total_harga'));
@@ -70,7 +71,7 @@ class PendapatanController extends Controller
                 'meja:id,nomor',
                 'menuPesanans.menu',
             ])
-            ->when($statusSettlement !== null, fn(Builder $q): Builder => $q->where('status_settlement', $statusSettlement))
+            ->when($statusSettlement !== null, fn (Builder $q): Builder => $q->where('status_settlement', $statusSettlement))
             ->latest()
             ->get();
 
@@ -128,9 +129,21 @@ class PendapatanController extends Controller
             'catatan_tenant' => ['nullable', 'string', 'max:500'],
         ]);
 
+        if ($stan->status !== 'aktif') {
+            throw ValidationException::withMessages([
+                'stan' => ['Stan Anda belum aktif. Hanya stan aktif yang dapat mengajukan pencairan dana.'],
+            ]);
+        }
+
         if (blank($stan->bank_name) || blank($stan->bank_account_name) || blank($stan->bank_account_number)) {
             throw ValidationException::withMessages([
                 'rekening' => ['Lengkapi data rekening pencairan pada menu Pengaturan Toko terlebih dahulu.'],
+            ]);
+        }
+
+        if ($stan->bank_account_status !== 'terverifikasi') {
+            throw ValidationException::withMessages([
+                'rekening' => ['Rekening pencairan harus terverifikasi oleh administrator sebelum mengajukan pencairan.'],
             ]);
         }
 
@@ -161,14 +174,17 @@ class PendapatanController extends Controller
             }
 
             $totalNominal = (int) round((float) $unsettledOrders->sum('total_harga'));
-            $pesananIds = $unsettledOrders->pluck('id')->map(fn($id): int => (int) $id)->values()->all();
+            $pesananIds = $unsettledOrders->pluck('id')->map(fn ($id): int => (int) $id)->values()->all();
 
-            $sequence = PengajuanPencairan::query()
-                ->whereDate('created_at', today())
+            $prefix = sprintf('WD-%s-', now()->format('Ymd'));
+            $latestKode = PengajuanPencairan::query()
+                ->where('kode_pengajuan', 'like', $prefix.'%')
                 ->lockForUpdate()
-                ->count() + 1;
+                ->orderByDesc('id')
+                ->value('kode_pengajuan');
 
-            $kodePengajuan = sprintf('WD-%s-%04d', now()->format('Ymd'), $sequence);
+            $sequence = ($latestKode !== null ? (int) Str::afterLast($latestKode, '-') : 0) + 1;
+            $kodePengajuan = sprintf('%s%04d', $prefix, $sequence);
 
             return PengajuanPencairan::query()->create([
                 'kode_pengajuan' => $kodePengajuan,
@@ -188,7 +204,7 @@ class PendapatanController extends Controller
         ActivityLogger::log(
             'Tambah',
             'Settlement',
-            "Mengajukan pencairan dana stan {$stan->nama_stan} ({$pengajuan->kode_pengajuan}) sejumlah Rp" . number_format($pengajuan->total_nominal, 0, ',', '.'),
+            "Mengajukan pencairan dana stan {$stan->nama_stan} ({$pengajuan->kode_pengajuan}) sejumlah Rp".number_format($pengajuan->total_nominal, 0, ',', '.'),
             $user,
             [
                 'stan_id' => $stan->id,
@@ -222,8 +238,8 @@ class PendapatanController extends Controller
             ->whereNotIn('status', ['menunggu pembayaran', 'dibatalkan'])
             ->whereHas('transaksi', function (Builder $query) use ($tanggalMulai, $tanggalSelesai): void {
                 $query->where('status_pembayaran', 'paid')
-                    ->when($tanggalMulai !== null, fn(Builder $q): Builder => $q->whereDate('paid_at', '>=', $tanggalMulai))
-                    ->when($tanggalSelesai !== null, fn(Builder $q): Builder => $q->whereDate('paid_at', '<=', $tanggalSelesai));
+                    ->when($tanggalMulai !== null, fn (Builder $q): Builder => $q->whereDate('paid_at', '>=', $tanggalMulai))
+                    ->when($tanggalSelesai !== null, fn (Builder $q): Builder => $q->whereDate('paid_at', '<=', $tanggalSelesai));
             });
     }
 }

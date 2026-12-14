@@ -30,10 +30,10 @@ class MenuController extends Controller
         $menus = Menu::with('stan')
             ->when(
                 ! $isAdmin && ! $isOwnerQuery,
-                fn($q) => $q->whereHas('stan', fn($stanQuery) => $stanQuery->where('status', 'aktif'))
+                fn ($q) => $q->whereHas('stan', fn ($stanQuery) => $stanQuery->where('status', 'aktif'))
             )
-            ->when($request->id_stan, fn($q, $idStan) => $q->where('id_stan', $idStan))
-            ->when($request->kategori, fn($q, $kategori) => $q->where('kategori', strtolower((string) $kategori)))
+            ->when($request->id_stan, fn ($q, $idStan) => $q->where('id_stan', $idStan))
+            ->when($request->kategori, fn ($q, $kategori) => $q->where('kategori', strtolower((string) $kategori)))
             ->latest()
             ->get();
 
@@ -103,9 +103,20 @@ class MenuController extends Controller
         ], 201);
     }
 
-    public function show(Menu $menu): JsonResponse
+    public function show(Request $request, Menu $menu): JsonResponse
     {
         $menu->load('stan');
+
+        $user = $request->user('sanctum') ?? $request->user();
+        $isAdmin = $user !== null && $user->role === 'admin';
+        $isOwner = $user !== null && $menu->stan !== null && (int) $menu->stan->id_user === (int) $user->id;
+
+        if ($menu->stan === null || ($menu->stan->status !== 'aktif' && ! $isAdmin && ! $isOwner)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Menu tidak ditemukan atau stan sedang tidak aktif.',
+            ], 404);
+        }
 
         return response()->json([
             'success' => true,
