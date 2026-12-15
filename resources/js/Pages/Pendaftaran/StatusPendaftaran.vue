@@ -614,7 +614,7 @@ function maskAccount(number) {
                     </section>
 
                     <!-- APPROVED -->
-                    <section v-if="application.status === 'disetujui'" class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 sm:p-5">
+                    <section v-if="application.status === 'disetujui'" class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 sm:p-5 lg:col-span-12">
                         <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                             <div>
                                 <h3 class="text-sm font-bold text-emerald-800">Pendaftaran Berhasil Disetujui</h3>
