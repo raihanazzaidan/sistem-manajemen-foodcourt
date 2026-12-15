@@ -311,6 +311,67 @@ const qrTarget = ref('')
 const qrLoading = ref(false)
 const qrError = ref('')
 
+const showBulkQrModal = ref(false)
+const bulkQrItems = ref([])
+const bulkQrLoading = ref(false)
+const bulkQrError = ref('')
+
+const mejaUrlFor = nomor => {
+    const url = new URL('/', window.location.origin)
+    url.searchParams.set('meja', nomor)
+    return url.toString()
+}
+
+async function openBulkQr() {
+    const activeMejas = mejas.value.filter(meja => meja.status === 'Aktif')
+    if (!activeMejas.length) {
+        showToast('Tidak ada meja aktif untuk dicetak.', 'error')
+        return
+    }
+
+    showBulkQrModal.value = true
+    bulkQrLoading.value = true
+    bulkQrError.value = ''
+    bulkQrItems.value = []
+
+    try {
+        bulkQrItems.value = await Promise.all(
+            activeMejas.map(async meja => {
+                const target = mejaUrlFor(meja.nomor)
+                const image = await QRCode.toDataURL(target, {
+                    width: 280,
+                    margin: 2,
+                    color: { dark: '#0b3c6f', light: '#ffffff' },
+                })
+
+                return {
+                    id: meja.id,
+                    nomor: meja.nomor,
+                    lokasi: meja.lokasi || '-',
+                    target,
+                    image,
+                }
+            })
+        )
+    } catch {
+        bulkQrError.value = 'Sebagian QR Code gagal dibuat. Silakan coba lagi.'
+    } finally {
+        bulkQrLoading.value = false
+    }
+}
+
+function closeBulkQr() {
+    showBulkQrModal.value = false
+    bulkQrItems.value = []
+    bulkQrError.value = ''
+}
+
+function printBulkQr() {
+    if (bulkQrItems.value.length && !bulkQrError.value) {
+        window.print()
+    }
+}
+
 async function openQr(meja) {
     selectedMeja.value = meja
     showQrModal.value = true
@@ -364,7 +425,7 @@ onMounted(() => loadDeletedMejas())
 <template>
     <Head title="Manajemen Meja & QR" />
 
-    <div class="w-full space-y-7">
+    <div class="w-full space-y-7 print:hidden">
 
 <!-- JUDUL -->
         <section class="flex flex-wrap items-center justify-between gap-4">
@@ -372,9 +433,19 @@ onMounted(() => loadDeletedMejas())
                 <h2 class="text-2xl font-bold tracking-tight text-[#111827] sm:text-3xl">PUSAT PENGATURAN MEJA</h2>
             </div>
 
-            <button v-if="activeTab === 'daftar'" type="button" @click="openForm()" class="flex items-center justify-center gap-2 rounded-lg bg-[#0b3c6f] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#164d80]">
-                <span class="text-lg">+</span> Tambah Meja
-            </button>
+            <div v-if="activeTab === 'daftar'" class="flex flex-wrap items-center gap-2.5">
+                <button
+                    type="button"
+                    @click="openBulkQr()"
+                    :disabled="mejaAktif === 0"
+                    class="flex items-center justify-center gap-2 rounded-lg border border-[#0b3c6f] bg-white px-4 py-3 text-sm font-semibold text-[#0b3c6f] transition hover:bg-[#edf3fa] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                    Cetak Semua QR ({{ mejaAktif }})
+                </button>
+                <button type="button" @click="openForm()" class="flex items-center justify-center gap-2 rounded-lg bg-[#0b3c6f] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#164d80]">
+                    <span class="text-lg">+</span> Tambah Meja
+                </button>
+            </div>
         </section>
 
         <section v-if="toastMessage" class="rounded-lg px-4 py-3 text-sm" :class="toastType === 'error' ? 'border border-red-200 bg-red-50 text-red-700' : 'border border-emerald-200 bg-emerald-50 text-emerald-700'">
@@ -547,8 +618,8 @@ onMounted(() => loadDeletedMejas())
     </div>
 
 <!-- MODAL QR CODE -->
-    <div v-if="showQrModal" class="fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto bg-black/50 p-4" @click.self="closeQr">
-        <section class="qr-print-area my-auto w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+    <div v-if="showQrModal" class="fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto bg-black/50 p-4 print:static print:block print:overflow-visible print:bg-transparent print:p-0" @click.self="closeQr">
+        <section class="qr-print-area my-auto w-full max-w-md rounded-xl bg-white p-6 shadow-xl print:max-w-none print:rounded-none print:p-0 print:shadow-none">
             <div class="text-center">
                 <p class="text-xs font-bold tracking-widest text-gray-500">FOODCOURT UNIVERSITAS NEGERI SURABAYA</p>
                 <h3 class="mt-3 text-3xl font-extrabold text-[#0b3c6f]">MEJA {{ selectedMeja?.nomor }}</h3>
@@ -570,13 +641,55 @@ onMounted(() => loadDeletedMejas())
             </div>
         </section>
     </div>
+
+<!-- MODAL CETAK MASSAL QR CODE -->
+    <div v-if="showBulkQrModal" class="qr-bulk-backdrop fixed inset-0 z-[95] flex items-start justify-center overflow-y-auto bg-black/50 p-4 sm:py-8 print:static print:block print:overflow-visible print:bg-transparent print:p-0" @click.self="closeBulkQr">
+        <section class="qr-print-area w-full max-w-5xl rounded-xl bg-white p-6 shadow-xl print:max-w-none print:rounded-none print:p-0 print:shadow-none">
+            <div class="qr-screen-actions mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[#edf1f6] pb-4">
+                <div>
+                    <h3 class="text-lg font-bold text-[#111827]">Cetak Kartu QR Meja Aktif</h3>
+                    <p class="mt-0.5 text-xs text-gray-500">Total {{ bulkQrItems.length }} meja aktif siap cetak dalam tata letak kartu potong.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" @click="closeBulkQr" class="rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-50">Tutup</button>
+                    <button type="button" @click="printBulkQr" :disabled="!bulkQrItems.length || Boolean(bulkQrError) || bulkQrLoading" class="rounded-lg bg-[#0b3c6f] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#164d80] disabled:opacity-40">
+                        Cetak Semua
+                    </button>
+                </div>
+            </div>
+
+            <div v-if="bulkQrLoading" class="py-16 text-center text-sm text-gray-500">
+                Menyiapkan QR Code seluruh meja aktif...
+            </div>
+            <div v-else-if="bulkQrError" class="rounded-lg bg-red-50 px-4 py-4 text-center text-sm text-red-600">
+                {{ bulkQrError }}
+            </div>
+            <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 print:grid-cols-3 print:gap-3">
+                <article
+                    v-for="item in bulkQrItems"
+                    :key="item.id"
+                    class="qr-cut-card flex flex-col items-center rounded-xl border border-dashed border-[#94a3b8] bg-white p-4 text-center"
+                >
+                    <p class="text-[10px] font-bold tracking-[0.14em] text-gray-500">FOODCOURT UNESA</p>
+                    <h4 class="mt-1.5 text-xl font-extrabold text-[#0b3c6f]">MEJA {{ item.nomor }}</h4>
+                    <p class="text-xs text-gray-500">{{ item.lokasi }}</p>
+
+                    <div class="my-3 flex items-center justify-center rounded-lg border border-[#edf1f6] bg-white p-2">
+                        <img :src="item.image" :alt="`QR Meja ${item.nomor}`" class="h-[150px] w-[150px] object-contain" />
+                    </div>
+
+                    <p class="text-[11px] font-semibold text-[#111827]">Scan untuk pesan langsung</p>
+                    <p class="mt-0.5 break-all text-[9px] text-gray-400">{{ item.target }}</p>
+                </article>
+            </div>
+        </section>
+    </div>
 </template>
 
 <style>
 @media print {
-    body * { visibility: hidden !important; }
-    .qr-print-area, .qr-print-area * { visibility: visible !important; }
-    .qr-print-area { position: absolute !important; left: 0 !important; top: 0 !important; width: 100% !important; max-width: none !important; margin: 0 !important; border: 0 !important; box-shadow: none !important; }
+    .qr-print-area { position: static !important; width: 100% !important; max-width: none !important; margin: 0 !important; border: 0 !important; box-shadow: none !important; }
     .qr-screen-actions { display: none !important; }
+    .qr-cut-card { break-inside: avoid; page-break-inside: avoid; }
 }
 </style>

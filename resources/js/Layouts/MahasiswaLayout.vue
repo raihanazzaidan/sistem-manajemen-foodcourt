@@ -17,7 +17,22 @@ const user = computed(() => page.props.auth?.user || {})
 const studentName = computed(() => user.value.name || 'Mahasiswa UNESA')
 const studentInitials = computed(() => studentName.value.split(/\s+/).map(word => word[0]).slice(0, 2).join('').toUpperCase() || 'M')
 const studentNumber = computed(() => user.value.mahasiswa?.nim || '')
+const scannedMeja = computed(() => page.props.scannedMeja || null)
+const flashWarning = computed(() => page.props.flash?.warning || '')
+const clearingScannedMeja = ref(false)
+const dismissedWarning = ref(false)
 const cartCount = computed(() => mahasiswaStore.itemCount)
+
+function clearScannedMeja() {
+    if (clearingScannedMeja.value) return
+    clearingScannedMeja.value = true
+    router.delete('/mahasiswa/meja-scan', {
+        preserveScroll: true,
+        onFinish: () => {
+            clearingScannedMeja.value = false
+        },
+    })
+}
 const cartSubtotal = computed(() => mahasiswaStore.subtotal)
 
 const showFloatingCart = computed(() => {
@@ -406,6 +421,42 @@ onBeforeUnmount(() => {
             <!-- KONTEN HALAMAN -->
             <main class="flex h-full min-w-0 w-full flex-1 flex-col overflow-x-clip overflow-y-auto transition-[margin] duration-200 ease-in-out lg:ml-[76px] lg:peer-hover:ml-[270px] print:ml-0 print:h-auto print:overflow-visible print:p-0">
                 <div class="mahasiswa-content min-w-0 w-full max-w-full grow shrink-0 px-4 py-5 sm:px-6 sm:py-7 lg:px-8 xl:px-9 lg:py-8 print:p-0">
+                    <div
+                        v-if="flashWarning && !dismissedWarning"
+                        class="mb-4 flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800 sm:text-sm print:hidden"
+                    >
+                        <p class="font-medium">{{ flashWarning }}</p>
+                        <button type="button" class="shrink-0 font-semibold text-amber-900 hover:underline" @click="dismissedWarning = true">
+                            Tutup
+                        </button>
+                    </div>
+
+                    <div
+                        v-if="scannedMeja"
+                        class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#dce4ee] bg-[#edf3fa] px-4 py-3 text-sm print:hidden"
+                    >
+                        <div class="flex items-center gap-3">
+                            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#0b3c6f] text-xs font-bold text-white">
+                                M{{ scannedMeja.nomor }}
+                            </span>
+                            <div class="leading-tight">
+                                <p class="font-semibold text-[#111827]">
+                                    Terhubung ke Meja {{ scannedMeja.nomor }}
+                                    <span v-if="scannedMeja.keterangan" class="font-normal text-[#475569]">· {{ scannedMeja.keterangan }}</span>
+                                </p>
+                                <p class="mt-0.5 text-xs text-[#475569]">Nomor meja akan otomatis terpilih untuk pesanan Dine-in saat checkout.</p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            class="rounded-lg border border-[#cbd5e1] bg-white px-3 py-1.5 text-xs font-semibold text-[#334155] transition hover:bg-[#f8fafc] disabled:opacity-50"
+                            :disabled="clearingScannedMeja"
+                            @click="clearScannedMeja"
+                        >
+                            {{ clearingScannedMeja ? 'Menghapus...' : 'Lepas Meja' }}
+                        </button>
+                    </div>
+
                     <slot/>
                 </div>
                 <DashboardFooter :class="showFloatingCart ? 'pb-24 sm:pb-24 lg:pb-24' : ''" />

@@ -8,7 +8,9 @@ const showPassword = ref(false);
 const showForgotNote = ref(false);
 
 const flashSuccess = computed(() => page.props.flash?.success ?? null);
+const flashWarning = computed(() => page.props.flash?.warning ?? null);
 const flashError = computed(() => page.props.flash?.error ?? page.props.errors?.google ?? null);
+const scannedMeja = computed(() => page.props.scannedMeja ?? null);
 
 const form = useForm({
     email: '',
@@ -95,6 +97,22 @@ const submit = () => {
                     class="mb-5 rounded-xl border border-emerald-300/20 bg-emerald-400/10 px-4 py-3 text-xs font-medium text-emerald-200"
                 >
                     {{ flashSuccess }}
+                </div>
+
+                <!-- FLASH WARNING -->
+                <div
+                    v-if="flashWarning"
+                    class="mb-5 rounded-xl border border-amber-300/25 bg-amber-400/15 px-4 py-3 text-xs font-medium text-amber-100"
+                >
+                    {{ flashWarning }}
+                </div>
+
+                <!-- INFO MEJA DARI QR -->
+                <div
+                    v-if="scannedMeja"
+                    class="mb-5 rounded-xl border border-sky-300/25 bg-sky-400/15 px-4 py-3 text-xs font-medium text-sky-100"
+                >
+                    Terhubung ke <span class="font-bold text-white">Meja {{ scannedMeja.nomor }}</span><span v-if="scannedMeja.keterangan"> ({{ scannedMeja.keterangan }})</span>. Silakan masuk untuk langsung memesan.
                 </div>
 
                 <!-- FLASH ERROR -->

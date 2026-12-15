@@ -86,7 +86,9 @@ class WebAuthController extends Controller
         $targetUrl = match ($user->role) {
             'admin' => route('admin.dashboard'),
             'penjual' => route('stan.dashboard'),
-            'mahasiswa' => route('mahasiswa.home'),
+            'mahasiswa' => $request->session()->has('scanned_meja')
+                ? route('mahasiswa.menu')
+                : route('mahasiswa.home'),
             default => url('/'),
         };
 

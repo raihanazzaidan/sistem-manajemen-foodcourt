@@ -22,6 +22,8 @@ const error = ref('')
 
 const studentName = computed(() => page.props.auth?.user?.name || 'Mahasiswa UNESA')
 const studentEmail = computed(() => page.props.auth?.user?.email || 'mahasiswa@unesa.ac.id')
+const scannedMeja = computed(() => page.props.scannedMeja || null)
+const hasAppliedScannedMeja = ref(false)
 
 const groups = computed(() => {
     const map = new Map()
@@ -53,6 +55,27 @@ watch([canTakeaway, canDinein], ([takeawayOk, dineinOk]) => {
     } else if (orderType.value === 'dine-in' && !dineinOk && takeawayOk) {
         orderType.value = 'take-away'
         selectedMejaId.value = ''
+    }
+}, { immediate: true })
+
+watch([scannedMeja, () => props.mejas, canDinein], ([qrMeja, mejasList, dineinOk], [prevQrMeja]) => {
+    if (!qrMeja) {
+        if (prevQrMeja && String(selectedMejaId.value) === String(prevQrMeja.id)) {
+            selectedMejaId.value = ''
+            if (canTakeaway.value) {
+                orderType.value = 'take-away'
+            }
+            hasAppliedScannedMeja.value = false
+        }
+        return
+    }
+    if (hasAppliedScannedMeja.value && String(prevQrMeja?.id) === String(qrMeja.id)) return
+    if (!dineinOk) return
+    const matched = mejasList.find(m => String(m.id) === String(qrMeja.id))
+    if (matched) {
+        orderType.value = 'dine-in'
+        selectedMejaId.value = matched.id
+        hasAppliedScannedMeja.value = true
     }
 }, { immediate: true })
 
@@ -152,8 +175,17 @@ onMounted(() => {
                         Tenant di keranjang memiliki layanan yang saling bertentangan (hanya Take-away vs hanya Dine-in). Pisahkan pesanan per tenant untuk melanjutkan.
                     </p>
 
+                    <p v-else-if="scannedMeja && cart.length && !canDinein" class="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                        Meja {{ scannedMeja.nomor }} dari scan QR tidak dapat digunakan karena salah satu tenant di keranjang hanya melayani Take-away.
+                    </p>
+
                     <div v-if="orderType === 'dine-in' && canDinein" class="mt-4">
-                        <p class="text-sm font-semibold text-[#111827]">Pilih nomor meja</p>
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <p class="text-sm font-semibold text-[#111827]">Pilih nomor meja</p>
+                            <span v-if="scannedMeja && String(selectedMejaId) === String(scannedMeja.id)" class="rounded-md bg-[#edf3fa] px-2.5 py-1 text-xs font-semibold text-[#0b3c6f]">
+                                Otomatis dari QR Meja {{ scannedMeja.nomor }}
+                            </span>
+                        </div>
                         <div v-if="mejas.length" class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
                             <button
                                 v-for="meja in mejas"

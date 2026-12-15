@@ -92,6 +92,10 @@ class GoogleAuthController extends Controller
         Auth::login($user, true);
         request()->session()->regenerate();
 
+        if (request()->session()->has('scanned_meja')) {
+            return redirect()->route('mahasiswa.menu');
+        }
+
         return redirect()->intended(route('mahasiswa.home'));
     }
 }

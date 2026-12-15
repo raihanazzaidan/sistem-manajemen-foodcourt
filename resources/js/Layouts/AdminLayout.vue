@@ -120,10 +120,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div class="h-screen w-full overflow-hidden bg-[#f5f7fa] text-[#111827]" style="font-family: Inter, Arial, sans-serif;">
+    <div class="h-screen w-full overflow-hidden bg-[#f5f7fa] text-[#111827] print:h-auto print:min-h-0 print:overflow-visible print:bg-white" style="font-family: Inter, Arial, sans-serif;">
 
         <!-- TOPBAR -->
-        <header class="fixed left-0 top-0 z-50 flex h-[76px] min-h-[76px] w-full items-center justify-between gap-2 bg-[#0b3c6f] px-3 py-2 text-white shadow-sm sm:h-[88px] sm:min-h-[88px] sm:px-5 lg:px-7">
+        <header class="fixed left-0 top-0 z-50 flex h-[76px] min-h-[76px] w-full items-center justify-between gap-2 bg-[#0b3c6f] px-3 py-2 text-white shadow-sm sm:h-[88px] sm:min-h-[88px] sm:px-5 lg:px-7 print:hidden">
             <div class="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
                 <button type="button" class="shrink-0 rounded-md p-1.5 text-white transition hover:bg-white/10 lg:hidden" @click="toggleSidebar" aria-label="Buka navigasi">
                     <AdminIcon name="menu" :size="24" />
@@ -253,11 +253,11 @@ onBeforeUnmount(() => {
         </header>
 
         <!-- AREA UTAMA -->
-        <div class="flex h-full w-full pt-[76px] sm:pt-[88px]">
+        <div class="flex h-full w-full pt-[76px] sm:pt-[88px] print:block print:h-auto print:pt-0">
 
             <!-- SIDEBAR DESKTOP -->
             <aside
-                class="group peer fixed left-0 top-[76px] z-40 hidden h-[calc(100vh-76px)] w-[76px] flex-col overflow-x-hidden overflow-y-auto border-r border-[#164d80] bg-[#0b3c6f] px-2 py-6 transition-[width,padding] duration-200 ease-in-out hover:w-[270px] hover:px-4 sm:top-[88px] sm:h-[calc(100vh-88px)] lg:flex"
+                class="group peer fixed left-0 top-[76px] z-40 hidden h-[calc(100vh-76px)] w-[76px] flex-col overflow-x-hidden overflow-y-auto border-r border-[#164d80] bg-[#0b3c6f] px-2 py-6 transition-[width,padding] duration-200 ease-in-out hover:w-[270px] hover:px-4 sm:top-[88px] sm:h-[calc(100vh-88px)] lg:flex print:hidden"
             >
                 <nav class="space-y-2" aria-label="Navigasi admin">
                     <Link
@@ -295,11 +295,11 @@ onBeforeUnmount(() => {
             </aside>
 
             <!-- KONTEN HALAMAN -->
-            <main class="flex min-w-0 h-full w-full flex-1 flex-col overflow-x-hidden overflow-y-auto transition-[margin] duration-200 ease-in-out lg:ml-[76px] lg:peer-hover:ml-[270px]">
-                <div class="min-w-0 w-full max-w-full grow shrink-0 px-4 py-5 sm:px-6 sm:py-7 lg:px-9 lg:py-8">
+            <main class="flex min-w-0 h-full w-full flex-1 flex-col overflow-x-hidden overflow-y-auto transition-[margin] duration-200 ease-in-out lg:ml-[76px] lg:peer-hover:ml-[270px] print:ml-0 print:h-auto print:overflow-visible">
+                <div class="min-w-0 w-full max-w-full grow shrink-0 px-4 py-5 sm:px-6 sm:py-7 lg:px-9 lg:py-8 print:p-0">
                     <slot />
                 </div>
-                <DashboardFooter class="pb-20 lg:pb-0" />
+                <DashboardFooter class="pb-20 lg:pb-0 print:hidden" />
             </main>
         </div>
 

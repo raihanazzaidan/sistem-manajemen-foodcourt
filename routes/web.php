@@ -24,14 +24,52 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
-Route::get('/', function (Request $request) {
+$captureScannedMeja = static function (Request $request): bool {
+    if (! $request->filled('meja')) {
+        return false;
+    }
+
+    $mejaNomor = trim((string) $request->query('meja', ''));
+    if ($mejaNomor === '') {
+        return false;
+    }
+
+    $meja = Meja::query()
+        ->whereRaw('LOWER(nomor) = ?', [mb_strtolower($mejaNomor)])
+        ->first();
+
+    if ($meja !== null && $meja->is_active) {
+        $request->session()->put('scanned_meja', [
+            'id' => $meja->id,
+            'nomor' => $meja->nomor,
+            'keterangan' => $meja->keterangan,
+            'scanned_at' => now()->timestamp,
+        ]);
+    } else {
+        $request->session()->forget('scanned_meja');
+        $request->session()->flash(
+            'warning',
+            $meja !== null
+                ? "Meja {$meja->nomor} sedang tidak aktif. Silakan pilih meja lain saat checkout."
+                : "QR Meja '{$mejaNomor}' tidak terdaftar atau tidak valid."
+        );
+    }
+
+    return true;
+};
+
+Route::get('/', function (Request $request) use ($captureScannedMeja) {
+    $hasMejaQuery = $captureScannedMeja($request);
+
     $user = $request->user();
 
     if ($user !== null) {
         return match ($user->role) {
             'admin' => redirect()->route('admin.dashboard'),
             'penjual' => redirect()->route('stan.dashboard'),
-            'mahasiswa' => redirect()->route('mahasiswa.home'),
+            'mahasiswa' => $hasMejaQuery
+                ? redirect()->route('mahasiswa.menu')
+                : redirect()->route('mahasiswa.home'),
             default => redirect()->route('login'),
         };
     }
@@ -42,8 +80,12 @@ Route::get('/', function (Request $request) {
 Route::redirect('/login', '/masuk');
 Route::redirect('/register', '/daftar-stand');
 
-Route::middleware('guest')->group(function () {
-    Route::get('/masuk', fn () => Inertia::render('Auth/Login'))->name('login');
+Route::middleware('guest')->group(function () use ($captureScannedMeja) {
+    Route::get('/masuk', function (Request $request) use ($captureScannedMeja) {
+        $captureScannedMeja($request);
+
+        return Inertia::render('Auth/Login');
+    })->name('login');
     Route::post('/masuk', [WebAuthController::class, 'login'])->name('login.attempt');
 
     Route::get('/auth/google/redirect', [GoogleAuthController::class, 'redirect'])
@@ -506,4 +548,10 @@ Route::prefix('mahasiswa')
         })->name('struk');
 
         Route::get('/profil', fn () => Inertia::render('Mahasiswa/Profil'))->name('profil');
+
+        Route::delete('/meja-scan', function (Request $request) {
+            $request->session()->forget('scanned_meja');
+
+            return back();
+        })->name('meja-scan.clear');
     });

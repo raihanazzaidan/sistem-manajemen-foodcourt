@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\ActivityLog;
+use App\Models\Meja;
 use App\Models\PengajuanPencairan;
 use App\Models\PengajuanTenant;
 use App\Models\Refund;
@@ -67,6 +68,7 @@ class HandleInertiaRequests extends Middleware
                 'info' => fn () => $request->session()->get('info'),
             ],
             'adminNotifications' => fn () => $this->resolveAdminNotifications($request),
+            'scannedMeja' => fn () => $this->resolveScannedMeja($request),
         ];
     }
 
@@ -170,6 +172,50 @@ class HandleInertiaRequests extends Middleware
             'pendingCount' => $pendingCount,
             'items' => $items,
             'recentActivities' => $recentActivities,
+        ];
+    }
+
+    /**
+     * Resolusi meja hasil scan QR yang tersimpan di session untuk Mahasiswa (berlaku maksimal 2 jam).
+     *
+     * @return array{id: int, nomor: string, keterangan: string|null}|null
+     */
+    protected function resolveScannedMeja(Request $request): ?array
+    {
+        $user = $request->user();
+
+        if ($user !== null && $user->role !== 'mahasiswa') {
+            return null;
+        }
+
+        $sessionData = $request->session()->get('scanned_meja');
+
+        if (! is_array($sessionData) || ! isset($sessionData['id'], $sessionData['scanned_at'])) {
+            return null;
+        }
+
+        // Kedaluwarsa setelah 2 jam agar tidak terbawa ke kunjungan berikutnya.
+        if (now()->timestamp - (int) $sessionData['scanned_at'] > 7200) {
+            $request->session()->forget('scanned_meja');
+
+            return null;
+        }
+
+        $meja = Meja::query()
+            ->where('id', (int) $sessionData['id'])
+            ->where('is_active', true)
+            ->first(['id', 'nomor', 'keterangan']);
+
+        if ($meja === null) {
+            $request->session()->forget('scanned_meja');
+
+            return null;
+        }
+
+        return [
+            'id' => $meja->id,
+            'nomor' => (string) $meja->nomor,
+            'keterangan' => $meja->keterangan,
         ];
     }
 }

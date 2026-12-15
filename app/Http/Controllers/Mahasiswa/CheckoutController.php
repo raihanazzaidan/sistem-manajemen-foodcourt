@@ -340,6 +340,10 @@ class CheckoutController extends Controller
             }
         }
 
+        if ($transaksi->status_pembayaran === 'paid' && $request->hasSession()) {
+            $request->session()->forget('scanned_meja');
+        }
+
         return response()->json([
             'success' => true,
             'message' => 'Status pembayaran berhasil diperiksa.',
