@@ -180,7 +180,7 @@ onBeforeUnmount(() => {
         <!-- GAMBAR FOODCOURT -->
         <section class="foodcourt-image relative z-20 h-[230px] w-full overflow-hidden sm:h-[260px] lg:absolute lg:inset-y-0 lg:left-0 lg:h-full lg:w-[64%] lg:overflow-visible">
             <img
-                src="/images/eatery-unesa.png"
+                src="/images/eatery-unesa.webp"
                 alt="Ilustrasi Foodcourt UNESA"
                 class="foodcourt-image-content h-full w-full"
             >

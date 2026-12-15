@@ -200,7 +200,7 @@ function maskAccount(number) {
         <header class="relative z-30 flex h-[76px] w-full shrink-0 items-center border-b border-[#e5eaf1] bg-white">
             <div class="flex w-full items-center justify-between gap-3 px-4 sm:px-7 lg:px-10">
         <Link href="/masuk" class="flex min-w-0 items-center gap-3">
-                <img src="/images/unesa.png" alt="Logo UNESA" class="h-12 w-12 shrink-0 object-contain sm:h-14 sm:w-14">
+                <img src="/images/unesa.webp" alt="Logo UNESA" class="h-12 w-12 shrink-0 object-contain sm:h-14 sm:w-14">
             <div class="min-w-0">
                 <p class="truncate text-base font-extrabold tracking-wide text-[#0b3c6f] sm:text-lg">FOODCOURT UNESA</p>
                 <p class="mt-1 text-xs font-semibold tracking-[0.16em] text-[#8a640e]">PORTAL TENANT</p>

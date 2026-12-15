@@ -279,7 +279,7 @@ function submit() {
         <header class="relative z-30 flex h-[76px] w-full shrink-0 items-center border-b border-[#e5eaf1] bg-white">
             <div class="flex w-full items-center justify-between gap-2 px-3 sm:gap-3 sm:px-7 lg:px-10">
             <Link href="/masuk" class="flex min-w-0 items-center gap-2 sm:gap-3">
-                <img src="/images/unesa.png" alt="Logo UNESA" class="h-9 w-9 shrink-0 object-contain sm:h-14 sm:w-14">
+                <img src="/images/unesa.webp" alt="Logo UNESA" class="h-9 w-9 shrink-0 object-contain sm:h-14 sm:w-14">
                     <div class="min-w-0">
         <p class="truncate text-[13px] font-extrabold tracking-wide text-[#0b3c6f] sm:text-lg">FOODCOURT UNESA</p>
         <p class="mt-0.5 text-[10px] font-semibold tracking-[0.12em] text-[#8a640e] sm:mt-1 sm:text-xs sm:tracking-[0.16em]">PORTAL TENANT</p>
@@ -314,7 +314,7 @@ function submit() {
             <!-- GAMBAR FOODCOURT -->
             <aside class="foodcourt-image relative z-20 h-[230px] w-full bg-transparent sm:h-[270px] lg:absolute lg:inset-y-0 lg:left-0 lg:h-full lg:w-[64%] lg:min-h-0 lg:overflow-visible">
                 <img
-                    src="/images/Eatery-unesa.png"
+                    src="/images/Eatery-unesa.webp"
                     alt="Ilustrasi Foodcourt UNESA"
                     fetchpriority="high"
                     class="foodcourt-image-content absolute inset-0 h-full w-full"

@@ -166,7 +166,7 @@ onBeforeUnmount(() => {
                 </button>
 
                 <div class="flex h-11 w-11 shrink-0 items-center justify-center sm:h-16 sm:w-16">
-                    <img src="/images/unesa.png" alt="Logo Universitas Negeri Surabaya" class="h-full w-full object-contain">
+                    <img src="/images/unesa.webp" alt="Logo Universitas Negeri Surabaya" class="h-full w-full object-contain">
                 </div>
 
                 <div class="min-w-0 leading-tight">
@@ -303,7 +303,7 @@ onBeforeUnmount(() => {
             <aside role="dialog" aria-modal="true" aria-label="Menu navigasi mahasiswa" class="relative flex h-full w-[86vw] max-w-[340px] flex-col overflow-y-auto bg-[#0b3c6f] px-4 py-5 text-white shadow-2xl">
                 <div class="mb-5 flex items-center justify-between gap-3 border-b border-white/15 pb-4">
                     <div class="flex min-w-0 items-center gap-3">
-                        <img src="/images/unesa.png" alt="Logo UNESA" class="h-10 w-10 shrink-0 object-contain">
+                        <img src="/images/unesa.webp" alt="Logo UNESA" class="h-10 w-10 shrink-0 object-contain">
 
                         <div class="min-w-0">
                             <p class="text-sm font-bold text-white">FOODCOURT UNESA</p>
