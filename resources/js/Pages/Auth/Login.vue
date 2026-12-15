@@ -225,12 +225,20 @@ const submit = () => {
                 </div> -->
 
                 <!-- daftar stan -->
-                <p class="mt-6 text-center text-[12px] text-[#c6d5e5]">
-                    Belum punya akun?
-                    <Link href="/daftar-stand" class="font-bold text-[#f5b800] hover:underline">
-                        Daftar sekarang
-                    </Link>
-                </p>
+                <div class="mt-6 space-y-2 text-center text-[12px] text-[#c6d5e5]">
+                    <p>
+                        Belum punya akun?
+                        <Link href="/daftar-stand" class="font-bold text-[#f5b800] hover:underline">
+                            Daftar sekarang
+                        </Link>
+                    </p>
+                    <p>
+                        Sudah mendaftar stand?
+                        <Link href="/status-pendaftaran" class="font-bold text-[#f5b800] hover:underline">
+                            Cek status pendaftaran
+                        </Link>
+                    </p>
+                </div>
             </div>
         </section>
     </main>
