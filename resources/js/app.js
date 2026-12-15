@@ -2,7 +2,7 @@
 import Alpine from 'alpinejs';
 
 import { createApp, h } from 'vue';
-import { createInertiaApp } from '@inertiajs/vue3';
+import { createInertiaApp, router } from '@inertiajs/vue3';
 
 import './masuk';
 import './daftar';
@@ -41,5 +41,11 @@ if (inertiaPage) {
         progress: {
             color: '#0B3C6F',
         },
+    });
+
+    router.on('networkError', () => {
+        if (!navigator.onLine) {
+            window.location.href = '/offline.html';
+        }
     });
 }

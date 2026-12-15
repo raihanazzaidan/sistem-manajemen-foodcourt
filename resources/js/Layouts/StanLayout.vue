@@ -5,8 +5,10 @@ import { Link, router, usePage } from '@inertiajs/vue3'
 import AdminIcon from '../Components/AdminIcon.vue'
 import DashboardFooter from '../Components/DashboardFooter.vue'
 import { imageUrl, localDate, setStanContext, stanRequest } from '../Utils/stan'
+import { usePwaInstall } from '../Composables/usePwaInstall'
 
 const page = usePage()
+const { canInstallPwa, promptInstallPwa } = usePwaInstall()
 const sidebarOpen = ref(false)
 const notificationOpen = ref(false)
 const notificationWrapper = ref(null)
@@ -525,7 +527,22 @@ onBeforeUnmount(() => {
                     </Link>
                 </nav>
 
-                <div class="mt-auto pt-6">
+                <div class="mt-auto space-y-1.5 pt-6">
+                    <button
+                        v-if="canInstallPwa"
+                        type="button"
+                        class="grid min-h-12 w-full grid-cols-[24px_0fr] items-center justify-center gap-0 overflow-hidden rounded-lg px-2 text-[15px] font-medium text-white transition-all duration-200 hover:bg-[#164d80] group-hover:grid-cols-[24px_1fr] group-hover:justify-start group-hover:gap-3 group-hover:px-3"
+                        @click="promptInstallPwa"
+                    >
+                        <span class="flex h-6 w-6 shrink-0 items-center justify-center">
+                            <AdminIcon name="store" :size="22" />
+                        </span>
+
+                        <span class="min-w-0 max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-[max-width,opacity] duration-200 ease-in-out group-hover:max-w-[190px] group-hover:opacity-100">
+                            Install Aplikasi
+                        </span>
+                    </button>
+
                     <button
                         type="button"
                         class="grid min-h-12 w-full grid-cols-[24px_0fr] items-center justify-center gap-0 overflow-hidden rounded-lg px-2 text-[15px] font-medium text-white transition-all duration-200 hover:bg-[#164d80] group-hover:grid-cols-[24px_1fr] group-hover:justify-start group-hover:gap-3 group-hover:px-3"
@@ -626,7 +643,17 @@ onBeforeUnmount(() => {
                     </Link>
                 </nav>
 
-                <div class="mt-auto border-t border-white/15 pt-4">
+                <div class="mt-auto space-y-1.5 border-t border-white/15 pt-4">
+                    <button
+                        v-if="canInstallPwa"
+                        type="button"
+                        class="flex min-h-11 w-full items-center gap-3 rounded-lg bg-white/10 px-3 text-sm font-semibold text-white transition hover:bg-white/20"
+                        @click="promptInstallPwa"
+                    >
+                        <AdminIcon name="store" :size="21" />
+                        <span>Install Aplikasi</span>
+                    </button>
+
                     <button
                         type="button"
                         class="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-semibold text-white transition hover:bg-[#164d80]"

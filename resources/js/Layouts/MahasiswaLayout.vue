@@ -4,6 +4,7 @@ import { Link, router, usePage } from '@inertiajs/vue3'
 import MahasiswaIcon from '../Components/Mahasiswa/MahasiswaIcon.vue'
 import DashboardFooter from '../Components/DashboardFooter.vue'
 import { mahasiswaStore, formatRupiah } from '../Utils/mahasiswa'
+import { usePwaInstall } from '../Composables/usePwaInstall'
 
 const page = usePage()
 const sidebarOpen = ref(false)
@@ -21,6 +22,7 @@ const scannedMeja = computed(() => page.props.scannedMeja || null)
 const flashWarning = computed(() => page.props.flash?.warning || '')
 const clearingScannedMeja = ref(false)
 const dismissedWarning = ref(false)
+const { canInstallPwa, promptInstallPwa } = usePwaInstall()
 const cartCount = computed(() => mahasiswaStore.itemCount)
 
 function clearScannedMeja() {
@@ -338,6 +340,7 @@ onBeforeUnmount(() => {
                         </div>
 
                         <Link href="/mahasiswa/profil" class="block px-4 py-2.5 text-sm font-medium transition hover:bg-[#f5f7fa]" @click="closeOverlays">Profil Mahasiswa</Link>
+                        <button v-if="canInstallPwa" type="button" class="block w-full px-4 py-2.5 text-left text-sm font-medium text-[#0b3c6f] transition hover:bg-[#edf3fa]" @click="promptInstallPwa">Install Aplikasi</button>
                         <button type="button" class="block w-full px-4 py-2.5 text-left text-sm font-medium text-rose-600 transition hover:bg-rose-50" @click="logout">Keluar dari akun</button>
                     </div>
                 </div>
@@ -525,9 +528,14 @@ onBeforeUnmount(() => {
                     </Link>
                 </nav>
 
-                <button type="button" class="mt-auto flex h-11 items-center gap-3 rounded-lg px-3 text-[14px] font-semibold text-white transition hover:bg-[#164d80]" @click="logout">
-                    <MahasiswaIcon name="logout" :size="20"/>Keluar dari akun
-                </button>
+                <div class="mt-auto space-y-1.5 pt-4">
+                    <button v-if="canInstallPwa" type="button" class="flex h-11 w-full items-center gap-3 rounded-lg bg-white/10 px-3 text-[14px] font-semibold text-white transition hover:bg-white/20" @click="promptInstallPwa">
+                        <MahasiswaIcon name="store" :size="20"/>Install Aplikasi
+                    </button>
+                    <button type="button" class="flex h-11 w-full items-center gap-3 rounded-lg px-3 text-[14px] font-semibold text-white transition hover:bg-[#164d80]" @click="logout">
+                        <MahasiswaIcon name="logout" :size="20"/>Keluar dari akun
+                    </button>
+                </div>
             </aside>
         </div>
     </div>

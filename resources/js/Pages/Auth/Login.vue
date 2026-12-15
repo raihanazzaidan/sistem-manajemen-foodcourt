@@ -2,6 +2,9 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
+import { usePwaInstall } from '../../Composables/usePwaInstall';
+
+const { canInstallPwa, promptInstallPwa } = usePwaInstall();
 
 const page = usePage();
 const showPassword = ref(false);
@@ -256,6 +259,14 @@ const submit = () => {
                             Cek status pendaftaran
                         </Link>
                     </p>
+                    <button
+                        v-if="canInstallPwa"
+                        type="button"
+                        class="mt-3 inline-flex items-center justify-center rounded-lg border border-white/25 bg-white/10 px-4 py-2 text-[12px] font-semibold text-white transition hover:bg-white/20"
+                        @click="promptInstallPwa"
+                    >
+                        Install Aplikasi Foodcourt UNESA
+                    </button>
                 </div>
             </div>
         </section>

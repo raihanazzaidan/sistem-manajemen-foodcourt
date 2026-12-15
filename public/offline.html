@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b3c6f">
+    <title>Koneksi Terputus · Foodcourt UNESA</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            min-height: 100dvh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            background: #f5f7fa;
+            color: #111827;
+            font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+        }
+        .card {
+            width: 100%;
+            max-width: 420px;
+            background: #ffffff;
+            border: 1px solid #dce4ee;
+            border-radius: 16px;
+            padding: 28px 24px;
+            text-align: center;
+            box-shadow: 0 10px 25px rgba(15, 23, 42, 0.06);
+        }
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 60px;
+            height: 60px;
+            border-radius: 14px;
+            background: #edf3fa;
+            color: #0b3c6f;
+            margin-bottom: 18px;
+        }
+        .brand {
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.14em;
+            color: #0b3c6f;
+            text-transform: uppercase;
+        }
+        h1 {
+            margin-top: 8px;
+            font-size: 20px;
+            font-weight: 700;
+            color: #111827;
+        }
+        p {
+            margin-top: 10px;
+            font-size: 14px;
+            line-height: 1.6;
+            color: #475569;
+        }
+        .actions {
+            margin-top: 22px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        button {
+            width: 100%;
+            height: 44px;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            border: 0;
+        }
+        .btn-primary {
+            background: #0b3c6f;
+            color: #ffffff;
+        }
+        .btn-primary:hover {
+            background: #164d80;
+        }
+        .btn-secondary {
+            background: #ffffff;
+            color: #334155;
+            border: 1px solid #dce4ee;
+        }
+    </style>
+</head>
+<body>
+    <main class="card">
+        <div class="badge" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="2" y1="2" x2="22" y2="22"></line>
+                <path d="M8.5 16.5a5 5 0 0 1 7 0"></path>
+                <path d="M2 8.82a15 15 0 0 1 4.17-2.65"></path>
+                <path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"></path>
+                <path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"></path>
+                <path d="M5 13a10 10 0 0 1 5.24-2.76"></path>
+                <line x1="12" y1="20" x2="12.01" y2="20"></line>
+            </svg>
+        </div>
+        <p class="brand">Foodcourt UNESA</p>
+        <h1>Koneksi Internet Terputus</h1>
+        <p>Periksa jaringan Wi-Fi atau data seluler Anda, lalu muat ulang halaman untuk melanjutkan pemesanan.</p>
+        <div class="actions">
+            <button type="button" class="btn-primary" onclick="window.location.reload()">Muat Ulang Halaman</button>
+            <button type="button" id="back-button" class="btn-secondary" onclick="window.history.back()">Kembali</button>
+        </div>
+    </main>
+    <script>
+        if (window.history.length <= 1) {
+            var backButton = document.getElementById('back-button');
+            if (backButton) {
+                backButton.style.display = 'none';
+            }
+        }
+    </script>
+</body>
+</html>
