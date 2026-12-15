@@ -187,4 +187,62 @@ class MahasiswaFrontendBackendTest extends TestCase
                 ->has('transaksi.refunds', 1)
             );
     }
+
+    public function test_menu_add_on_tidak_ditampilkan_di_dashboard_dan_katalog_mahasiswa(): void
+    {
+        $mahasiswa = User::factory()->create(['role' => 'mahasiswa']);
+        $penjual = User::factory()->create(['role' => 'penjual']);
+
+        $stan = Stan::create([
+            'id_user' => $penjual->id,
+            'nama_stan' => 'Stan Utama',
+            'kategori' => 'makanan berat',
+            'status' => 'aktif',
+        ]);
+
+        $menuUtama = Menu::create([
+            'id_stan' => $stan->id,
+            'nama_menu' => 'Ayam Geprek',
+            'harga' => 15000,
+            'stok' => 10,
+            'kategori' => 'makanan',
+        ]);
+
+        Menu::create([
+            'id_stan' => $stan->id,
+            'nama_menu' => 'Kerupuk Pangsit',
+            'harga' => 3000,
+            'stok' => 10,
+            'kategori' => 'add on',
+        ]);
+
+        $this->actingAs($mahasiswa)
+            ->get('/mahasiswa/home')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Mahasiswa/Home')
+                ->has('allMenus', 1)
+                ->where('allMenus.0.id', $menuUtama->id)
+                ->has('stans.0.menus', 1)
+            );
+
+        $this->actingAs($mahasiswa)
+            ->get('/mahasiswa/menu')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Mahasiswa/Menu')
+                ->has('menus', 1)
+                ->where('menus.0.id', $menuUtama->id)
+                ->has('stans.0.menus', 1)
+            );
+
+        $this->actingAs($mahasiswa)
+            ->get("/mahasiswa/tenant/{$stan->id}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Mahasiswa/DetailTenant')
+                ->has('stan.menus', 1)
+                ->where('stan.menus.0.id', $menuUtama->id)
+            );
+    }
 }

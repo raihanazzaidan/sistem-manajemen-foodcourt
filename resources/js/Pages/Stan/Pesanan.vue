@@ -76,7 +76,7 @@ function createWalkInForm() {
     return {
         tipe_order: 'take-away',
         id_meja: '',
-        items: [{ id_menu: '', jumlah: 1, catatan: '' }],
+        items: [{ id_menu: '', jumlah: 1, catatan: '', addons: [] }],
     }
 }
 
@@ -104,7 +104,15 @@ const availableMenus = computed(() =>
 const walkInTotal = computed(() =>
     walkInForm.value.items.reduce((total, item) => {
         const menu = menus.value.find(record => Number(record.id) === Number(item.id_menu))
-        return total + (menu ? Number(menu.harga) * Number(item.jumlah || 0) : 0)
+        if (!menu) return total
+        const selectedSet = new Set((item.addons || []).map(id => Number(id)))
+        let addonTotal = 0
+        for (const group of menu.addon_groups || []) {
+            for (const opt of group.options || []) {
+                if (selectedSet.has(Number(opt.id))) addonTotal += Number(opt.harga_tambahan || 0)
+            }
+        }
+        return total + (Number(menu.harga) + addonTotal) * Number(item.jumlah || 0)
     }, 0)
 )
 
@@ -316,12 +324,17 @@ function escapeHtml(text) {
 function printOrderReceipt(order) {
     if (!order) return
     const items = itemList(order)
-    const rows = items.map(item => `
+    const rows = items.map(item => {
+        const addonHtml = Array.isArray(item.addons) && item.addons.length
+            ? item.addons.map(addon => `<div style="font-size:11px;color:#555;">+ ${escapeHtml(addon.nama_grup ? `${addon.nama_grup}: ` : '')}${escapeHtml(addon.nama_opsi)}${Number(addon.harga_tambahan) > 0 ? ` (+${escapeHtml(formatCurrency(addon.harga_tambahan))})` : ''}</div>`).join('')
+            : ''
+        return `
         <tr>
-            <td style="padding:4px 0;">${escapeHtml(item.jumlah)}x ${escapeHtml(itemName(item))}${item.catatan ? `<div style="font-size:11px;color:#555;">Catatan: ${escapeHtml(item.catatan)}</div>` : ''}</td>
+            <td style="padding:4px 0;">${escapeHtml(item.jumlah)}x ${escapeHtml(itemName(item))}${addonHtml}${item.catatan ? `<div style="font-size:11px;color:#555;">Catatan: ${escapeHtml(item.catatan)}</div>` : ''}</td>
             <td style="padding:4px 0;text-align:right;white-space:nowrap;">${escapeHtml(formatCurrency(itemSubtotal(item)))}</td>
         </tr>
-    `).join('')
+    `
+    }).join('')
 
     const html = `<!doctype html>
 <html lang="id">
@@ -363,7 +376,45 @@ function printOrderReceipt(order) {
 }
 
 function addWalkInItem() {
-    walkInForm.value.items.push({ id_menu: '', jumlah: 1, catatan: '' })
+    walkInForm.value.items.push({ id_menu: '', jumlah: 1, catatan: '', addons: [] })
+}
+
+function walkInMenu(item) {
+    return menus.value.find(record => Number(record.id) === Number(item.id_menu)) || null
+}
+
+function walkInAddonGroups(item) {
+    return walkInMenu(item)?.addon_groups || []
+}
+
+function onWalkInMenuChange(item) {
+    item.addons = []
+}
+
+function isWalkInAddonSelected(item, optionId) {
+    return (item.addons || []).map(id => Number(id)).includes(Number(optionId))
+}
+
+function toggleWalkInAddon(item, group, option) {
+    if (option.is_available === false) return
+    const optionId = Number(option.id)
+    const groupOptionIds = new Set((group.options || []).map(opt => Number(opt.id)))
+    const next = new Set((item.addons || []).map(id => Number(id)))
+
+    if (Number(group.max_pilih) === 1) {
+        const already = next.has(optionId)
+        for (const id of groupOptionIds) next.delete(id)
+        if (!already || group.is_required) next.add(optionId)
+    } else if (next.has(optionId)) {
+        next.delete(optionId)
+    } else {
+        const countInGroup = (group.options || []).filter(opt => next.has(Number(opt.id))).length
+        const max = Number(group.max_pilih || 0)
+        if (max > 0 && countInGroup >= max) return
+        next.add(optionId)
+    }
+
+    item.addons = Array.from(next)
 }
 
 function removeWalkInItem(index) {
@@ -387,11 +438,25 @@ async function submitWalkIn() {
         return
     }
 
+    for (const row of selectedRows) {
+        const menu = walkInMenu(row)
+        const selectedSet = new Set((row.addons || []).map(id => Number(id)))
+        for (const group of menu?.addon_groups || []) {
+            const count = (group.options || []).filter(opt => selectedSet.has(Number(opt.id))).length
+            const minRequired = group.is_required ? Math.max(1, Number(group.min_pilih || 1)) : Number(group.min_pilih || 0)
+            if (count < minRequired) {
+                walkInError.value = `Menu "${menu.nama_menu}" memerlukan pilihan wajib "${group.nama_grup}".`
+                return
+            }
+        }
+    }
+
     const items = selectedRows
         .map(item => ({
             id_menu: Number(item.id_menu),
             jumlah: Number(item.jumlah),
             catatan: item.catatan.trim() || null,
+            addons: Array.isArray(item.addons) && item.addons.length ? item.addons.map(id => Number(id)) : [],
         }))
 
     if (!items.length) {
@@ -590,6 +655,12 @@ onBeforeUnmount(() => {
                                 <span class="min-w-0 truncate text-[#1e293b]"><strong class="text-[#0b3c6f]">{{ item.jumlah }}×</strong> {{ item.nama_menu || item.menu?.nama_menu || 'Menu' }}</span>
                                 <span class="shrink-0 text-[#64748b]">{{ formatCurrency(itemSubtotal(item)) }}</span>
                             </div>
+                            <ul v-if="item.addons?.length" class="space-y-0.5 pl-3 text-xs text-[#475569]">
+                                <li v-for="(addon, idx) in item.addons" :key="idx">
+                                    + {{ addon.nama_grup ? `${addon.nama_grup}: ` : '' }}{{ addon.nama_opsi }}
+                                    <span v-if="Number(addon.harga_tambahan) > 0" class="text-[#0b3c6f]">(+{{ formatCurrency(addon.harga_tambahan) }})</span>
+                                </li>
+                            </ul>
                             <p v-if="item.catatan" class="line-clamp-2 rounded bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800">
                                 Catatan: {{ item.catatan }}
                             </p>
@@ -719,6 +790,15 @@ onBeforeUnmount(() => {
                                     <span class="rounded-lg bg-[#f1f5f9] px-3 py-1.5 text-xs font-semibold text-[#334155]">{{ formatNumber(item.jumlah) }} ×</span>
                                     <span class="text-sm font-bold text-[#0b3c6f]">{{ formatCurrency(itemSubtotal(item)) }}</span>
                                 </div>
+                                <div v-if="item.addons?.length" class="mt-3 rounded-lg border border-[#dce4ee] bg-[#fafbfd] px-3 py-2.5">
+                                    <p class="text-xs font-bold uppercase tracking-wide text-[#0b3c6f]">Add-on pilihan</p>
+                                    <ul class="mt-1 space-y-0.5 text-xs text-[#334155]">
+                                        <li v-for="(addon, idx) in item.addons" :key="idx" class="flex items-center justify-between gap-2">
+                                            <span>+ {{ addon.nama_grup ? `${addon.nama_grup}: ` : '' }}{{ addon.nama_opsi }}</span>
+                                            <span class="font-semibold text-[#0b3c6f]">{{ Number(addon.harga_tambahan) > 0 ? `+${formatCurrency(addon.harga_tambahan)}` : 'Gratis' }}</span>
+                                        </li>
+                                    </ul>
+                                </div>
                                 <div v-if="item.catatan" class="mt-3 rounded-lg bg-amber-50 px-3 py-2.5">
                                     <p class="text-xs font-bold uppercase tracking-wide text-amber-800">Catatan pesanan</p>
                                     <p class="mt-1 break-words text-xs leading-5 text-amber-900">{{ item.catatan }}</p>
@@ -795,9 +875,34 @@ onBeforeUnmount(() => {
 
                         <div v-for="(item, index) in walkInForm.items" :key="index" class="space-y-2 rounded-xl border border-[#dce4ee] bg-[#f8fafc] p-3">
                             <div class="flex min-w-0 gap-2">
-                                <div class="min-w-0 flex-1"><SelectMenu v-model="item.id_menu" :options="menuOptions" placeholder="Pilih menu..." :menu-width="'auto'" /></div>
+                                <div class="min-w-0 flex-1"><SelectMenu v-model="item.id_menu" :options="menuOptions" placeholder="Pilih menu..." :menu-width="'auto'" @update:model-value="onWalkInMenuChange(item)" /></div>
                                 <input v-model.number="item.jumlah" type="number" min="1" step="1" inputmode="numeric" aria-label="Jumlah menu" class="h-10 w-[68px] shrink-0 rounded-lg border border-[#dce4ee] bg-white px-2 text-center text-sm outline-none focus:border-[#0b3c6f]">
                                 <button v-if="walkInForm.items.length > 1" type="button" aria-label="Hapus item" class="h-10 w-8 shrink-0 rounded-lg text-sm font-bold text-rose-600 hover:bg-rose-50" @click="removeWalkInItem(index)">×</button>
+                            </div>
+                            <div v-if="walkInAddonGroups(item).length" class="space-y-2 rounded-lg border border-[#e5eaf1] bg-white p-2.5">
+                                <div v-for="group in walkInAddonGroups(item)" :key="group.id" class="space-y-1.5">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-xs font-bold text-[#111827]">{{ group.nama_grup }}</span>
+                                        <span class="rounded px-1.5 py-0.5 text-[10px] font-semibold" :class="group.is_required ? 'bg-[#edf3fa] text-[#0b3c6f]' : 'bg-slate-100 text-[#64748b]'">
+                                            {{ group.is_required ? 'Wajib' : 'Opsional' }}
+                                        </span>
+                                    </div>
+                                    <div class="flex flex-wrap gap-1.5">
+                                        <button
+                                            v-for="option in group.options || []"
+                                            :key="option.id"
+                                            type="button"
+                                            :disabled="option.is_available === false"
+                                            class="rounded-lg border px-2.5 py-1 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-45"
+                                            :class="isWalkInAddonSelected(item, option.id)
+                                                ? 'border-[#0b3c6f] bg-[#edf3fa] font-semibold text-[#0b3c6f]'
+                                                : 'border-[#dce4ee] bg-white text-[#334155] hover:bg-[#f8fafc]'"
+                                            @click="toggleWalkInAddon(item, group, option)"
+                                        >
+                                            {{ option.nama_opsi }}<template v-if="Number(option.harga_tambahan || 0) > 0"> (+{{ formatCurrency(option.harga_tambahan) }})</template>
+                                        </button>
+                                    </div>
+                                </div>
                             </div>
                             <input v-model="item.catatan" type="text" placeholder="Catatan khusus (opsional)" class="h-9 w-full rounded-lg border border-[#dce4ee] bg-white px-3 text-sm outline-none focus:border-[#0b3c6f]">
                         </div>

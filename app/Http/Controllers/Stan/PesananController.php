@@ -11,6 +11,7 @@ use App\Models\Refund;
 use App\Models\Stan;
 use App\Models\Transaksi;
 use App\Services\ActivityLogger;
+use App\Services\MenuAddonService;
 use App\Services\StanAvailabilityService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -269,7 +270,7 @@ class PesananController extends Controller
     /**
      * Mencatat pesanan walk-in dengan pemotongan stok aman.
      */
-    public function storeWalkIn(Request $request): JsonResponse
+    public function storeWalkIn(Request $request, MenuAddonService $addonService): JsonResponse
     {
         $stan = $this->resolveOwnedStan($request);
 
@@ -298,6 +299,8 @@ class PesananController extends Controller
             'items.*.id_menu' => ['required', 'integer', Rule::exists('menus', 'id')->whereNull('deleted_at')],
             'items.*.jumlah' => ['required', 'integer', 'min:1'],
             'items.*.catatan' => ['nullable', 'string', 'max:500'],
+            'items.*.addons' => ['nullable', 'array'],
+            'items.*.addons.*' => ['integer'],
         ]);
 
         app(StanAvailabilityService::class)->assertCanAcceptOrder($stan, $validated['tipe_order']);
@@ -316,7 +319,7 @@ class PesananController extends Controller
             }
         }
 
-        $pesanan = DB::transaction(function () use ($stan, $validated, $idMeja): Pesanan {
+        $pesanan = DB::transaction(function () use ($stan, $validated, $idMeja, $addonService): Pesanan {
             $sortedItems = collect($validated['items'])
                 ->sortBy('id_menu')
                 ->values();
@@ -345,12 +348,17 @@ class PesananController extends Controller
                     (int) $reqItem['id_menu'],
                     (int) $reqItem['jumlah']
                 );
+                $menu->loadMissing('addonGroups.options');
+                $resolvedAddons = $addonService->resolveAndValidate($menu, $reqItem['addons'] ?? []);
+                $unitPrice = (int) $menu->harga + $resolvedAddons['harga_addons'];
 
                 $preparedItems[] = [
                     'menu' => $menu,
                     'jumlah' => (int) $reqItem['jumlah'],
-                    'harga' => (int) $menu->harga,
-                    'subtotal' => (int) $menu->harga * (int) $reqItem['jumlah'],
+                    'harga' => $unitPrice,
+                    'harga_addons' => $resolvedAddons['harga_addons'],
+                    'addons' => $resolvedAddons['addons'],
+                    'subtotal' => $unitPrice * (int) $reqItem['jumlah'],
                     'catatan' => $reqItem['catatan'] ?? null,
                 ];
             }
@@ -380,6 +388,8 @@ class PesananController extends Controller
                     'harga' => $item['harga'],
                     'jumlah' => $item['jumlah'],
                     'catatan' => $item['catatan'],
+                    'addons' => $item['addons'] !== [] ? $item['addons'] : null,
+                    'harga_addons' => $item['harga_addons'],
                 ]);
             }
 

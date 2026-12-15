@@ -74,7 +74,7 @@ class DashboardController extends Controller
         $stansCollection = Stan::query()
             ->when($hasPengaturanStan, fn ($query) => $query->with('pengaturanOperasional'))
             ->with([
-                'menus' => fn ($query) => $query->orderBy('nama_menu'),
+                'menus' => fn ($query) => $query->where('kategori', '!=', 'add on')->with('addonGroups.options')->orderBy('nama_menu'),
             ])
             ->withAvg('ulasans', 'rating')
             ->withCount('ulasans')
@@ -91,6 +91,19 @@ class DashboardController extends Controller
             'foto' => $menu->foto,
             'harga' => (int) $menu->harga,
             'stok' => (int) $menu->stok,
+            'addon_groups' => $menu->addonGroups->map(static fn ($group): array => [
+                'id' => $group->id,
+                'nama_grup' => $group->nama_grup,
+                'is_required' => (bool) $group->is_required,
+                'min_pilih' => (int) $group->min_pilih,
+                'max_pilih' => (int) $group->max_pilih,
+                'options' => $group->options->map(static fn ($option): array => [
+                    'id' => $option->id,
+                    'nama_opsi' => $option->nama_opsi,
+                    'harga_tambahan' => (int) $option->harga_tambahan,
+                    'is_available' => (bool) $option->is_available,
+                ])->values()->all(),
+            ])->values()->all(),
         ];
 
         $stans = $stansCollection

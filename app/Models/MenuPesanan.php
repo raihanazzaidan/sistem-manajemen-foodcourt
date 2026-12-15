@@ -14,7 +14,20 @@ class MenuPesanan extends Model
         'harga',
         'jumlah',
         'catatan',
+        'addons',
+        'harga_addons',
     ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'addons' => 'array',
+            'harga_addons' => 'integer',
+        ];
+    }
 
     public function pesanan(): BelongsTo
     {

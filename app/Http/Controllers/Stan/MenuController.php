@@ -27,7 +27,7 @@ class MenuController extends Controller
             && $request->integer('id_stan') === (int) $user->stan->id;
         $isAdmin = $user !== null && $user->role === 'admin';
 
-        $menus = Menu::with('stan')
+        $menus = Menu::with(['stan', 'addonGroups.options'])
             ->when(
                 ! $isAdmin && ! $isOwnerQuery,
                 fn ($q) => $q->whereHas('stan', fn ($stanQuery) => $stanQuery->where('status', 'aktif'))

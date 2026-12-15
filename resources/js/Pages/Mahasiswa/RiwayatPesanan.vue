@@ -347,6 +347,12 @@ onBeforeUnmount(() => {
                                 <p class="mt-1 truncate text-xs text-[#66758a]">
                                     {{ pesanan.stan?.nama_stan || 'Tenant' }} · {{ pesanan.nomor_antrean }}
                                 </p>
+                                <ul v-if="item.addons?.length" class="mt-1 space-y-0.5 text-xs text-[#475569]">
+                                    <li v-for="(addon, idx) in item.addons" :key="idx">
+                                        + {{ addon.nama_grup ? `${addon.nama_grup}: ` : '' }}{{ addon.nama_opsi }}
+                                        <span v-if="Number(addon.harga_tambahan) > 0">(+{{ formatRupiah(addon.harga_tambahan) }})</span>
+                                    </li>
+                                </ul>
                                 <p v-if="item.catatan" class="mt-1 truncate text-xs text-[#66758a]">
                                     Catatan: {{ item.catatan }}
                                 </p>

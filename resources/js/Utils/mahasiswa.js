@@ -16,7 +16,6 @@ export const menuCategories = [
     { id: 'Semua', label: 'Semua', icon: 'grid' },
     { id: 'Makanan', label: 'Makanan', icon: 'utensils' },
     { id: 'Minuman', label: 'Minuman', icon: 'coffee' },
-    { id: 'Add On', label: 'Add On', icon: 'cookie' },
 ]
 
 function readCookie(name) {
@@ -106,26 +105,37 @@ export function normalizeCategory(value) {
 
 function mapCartItems(items) {
     if (!Array.isArray(items)) return []
-    return items.map(item => ({
-        id: item.id,
-        menuId: item.id_menu,
-        tenantId: item.menu?.id_stan ?? item.menu?.stan?.id ?? null,
-        name: item.menu?.nama_menu || 'Menu',
-        price: Number(item.menu?.harga || 0),
-        image: imageUrl(item.menu?.foto, 'menu'),
-        tenantName: item.menu?.stan?.nama_stan || 'Tenant',
-        quantity: Number(item.jumlah || 1),
-        note: item.catatan || '',
-        stok: Number(item.menu?.stok ?? 0),
-        layananTakeaway: item.menu?.stan?.pengaturan_operasional?.layanan_takeaway ?? true,
-        layananDinein: item.menu?.stan?.pengaturan_operasional?.layanan_dinein ?? true,
-        stanNote: item.menu?.stan?.pengaturan_operasional?.catatan_pembeli || '',
-        eta: item.menu?.stan?.pengaturan_operasional?.estimasi_siap || '10-15 mnt',
-    }))
+    return items.map(item => {
+        const addons = Array.isArray(item.addons) ? item.addons : []
+        const addonTotal = addons.reduce((sum, addon) => sum + Number(addon.harga_tambahan || 0), 0)
+        const basePrice = Number(item.menu?.harga || 0)
+
+        return {
+            id: item.id,
+            menuId: item.id_menu,
+            tenantId: item.menu?.id_stan ?? item.menu?.stan?.id ?? null,
+            name: item.menu?.nama_menu || 'Menu',
+            basePrice,
+            addonTotal,
+            addons,
+            addonGroups: Array.isArray(item.menu?.addon_groups) ? item.menu.addon_groups : [],
+            price: basePrice + addonTotal,
+            image: imageUrl(item.menu?.foto, 'menu'),
+            tenantName: item.menu?.stan?.nama_stan || 'Tenant',
+            quantity: Number(item.jumlah || 1),
+            note: item.catatan || '',
+            stok: Number(item.menu?.stok ?? 0),
+            layananTakeaway: item.menu?.stan?.pengaturan_operasional?.layanan_takeaway ?? true,
+            layananDinein: item.menu?.stan?.pengaturan_operasional?.layanan_dinein ?? true,
+            stanNote: item.menu?.stan?.pengaturan_operasional?.catatan_pembeli || '',
+            eta: item.menu?.stan?.pengaturan_operasional?.estimasi_siap || '10-15 mnt',
+        }
+    })
 }
 
 const state = reactive({
     cart: [],
+    cartStanMenus: {},
     loadingCart: false,
     cartLoaded: false,
     cartError: '',
@@ -151,6 +161,7 @@ export const mahasiswaStore = {
 
     reset() {
         state.cart = []
+        state.cartStanMenus = {}
         state.loadingCart = false
         state.cartLoaded = false
         state.cartError = ''
@@ -170,6 +181,9 @@ export const mahasiswaStore = {
         cartFetchPromise = apiRequest('/api/keranjang')
             .then(payload => {
                 state.cart = mapCartItems(payload.data?.items)
+                state.cartStanMenus = payload.data?.stan_menus && typeof payload.data.stan_menus === 'object'
+                    ? payload.data.stan_menus
+                    : {}
                 state.cartLoaded = true
                 return state.cart
             })
@@ -184,14 +198,21 @@ export const mahasiswaStore = {
         return cartFetchPromise
     },
 
-    async addToCart(menu, _tenant = null, quantity = 1, note = '') {
-        const trimmedNote = note !== undefined && note !== null ? String(note).trim() : ''
+    async addToCart(menu, _tenant = null, quantity = 1, note = '', addons = []) {
+        const selection = menu?._addonSelection || null
+        const resolvedQuantity = selection ? selection.quantity : quantity
+        const resolvedNote = selection ? selection.note : note
+        const resolvedAddons = selection ? selection.addons : addons
+        const trimmedNote = resolvedNote !== undefined && resolvedNote !== null ? String(resolvedNote).trim() : ''
         const body = {
             id_menu: menu.id,
-            jumlah: Math.max(1, Number(quantity) || 1),
+            jumlah: Math.max(1, Number(resolvedQuantity) || 1),
         }
         if (trimmedNote !== '') {
             body.catatan = trimmedNote
+        }
+        if (Array.isArray(resolvedAddons) && resolvedAddons.length > 0) {
+            body.addons = resolvedAddons.map(id => Number(id))
         }
         await apiRequest('/api/keranjang/items', {
             method: 'POST',
@@ -236,6 +257,16 @@ export const mahasiswaStore = {
         await apiRequest(`/api/keranjang/items/${item.id}`, {
             method: 'PUT',
             body: { catatan: trimmedNote || null },
+        })
+        await this.fetchCart(true)
+    },
+
+    async updateItemAddons(itemId, addons = []) {
+        await apiRequest(`/api/keranjang/items/${itemId}`, {
+            method: 'PUT',
+            body: {
+                addons: Array.isArray(addons) ? addons.map(id => Number(id)) : [],
+            },
         })
         await this.fetchCart(true)
     },
@@ -429,7 +460,8 @@ export const mahasiswaStore = {
     },
 
     getCartQuantity(menuId) {
-        const match = state.cart.find(item => String(item.menuId) === String(menuId))
-        return match ? Number(match.quantity || 0) : 0
+        return state.cart
+            .filter(item => String(item.menuId) === String(menuId))
+            .reduce((sum, item) => sum + Number(item.quantity || 0), 0)
     },
 }

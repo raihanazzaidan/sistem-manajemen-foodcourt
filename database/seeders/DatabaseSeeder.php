@@ -308,5 +308,7 @@ class DatabaseSeeder extends Seeder
                 ]
             );
         }
+
+        $this->call(MenuAddonSeeder::class);
     }
 }

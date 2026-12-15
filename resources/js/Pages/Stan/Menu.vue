@@ -28,7 +28,126 @@ const stockMenu = ref(null)
 const stockValue = ref(0)
 const savingStock = ref(false)
 const stockError = ref('')
+const addonMenu = ref(null)
+const addonGroupsDraft = ref([])
+const savingAddons = ref(false)
+const addonError = ref('')
 const form = ref(createForm())
+
+function createEmptyAddonOption() {
+    return { nama_opsi: '', harga_tambahan: 0, is_available: true }
+}
+
+function createEmptyAddonGroup() {
+    return {
+        nama_grup: '',
+        is_required: false,
+        min_pilih: 0,
+        max_pilih: 1,
+        options: [createEmptyAddonOption()],
+    }
+}
+
+function openAddons(menu) {
+    addonMenu.value = menu
+    addonError.value = ''
+    const existing = Array.isArray(menu.addon_groups) ? menu.addon_groups : []
+    addonGroupsDraft.value = existing.length
+        ? existing.map(group => ({
+            nama_grup: group.nama_grup || '',
+            is_required: Boolean(group.is_required),
+            min_pilih: Number(group.min_pilih || 0),
+            max_pilih: Number(group.max_pilih ?? 1),
+            options: Array.isArray(group.options) && group.options.length
+                ? group.options.map(opt => ({
+                    nama_opsi: opt.nama_opsi || '',
+                    harga_tambahan: Number(opt.harga_tambahan || 0),
+                    is_available: opt.is_available !== false,
+                }))
+                : [createEmptyAddonOption()],
+        }))
+        : []
+}
+
+function addAddonGroup() {
+    addonGroupsDraft.value.push(createEmptyAddonGroup())
+}
+
+function removeAddonGroup(groupIndex) {
+    addonGroupsDraft.value.splice(groupIndex, 1)
+}
+
+function addAddonOption(group) {
+    group.options.push(createEmptyAddonOption())
+}
+
+function removeAddonOption(group, optionIndex) {
+    if (group.options.length <= 1) return
+    group.options.splice(optionIndex, 1)
+}
+
+function toggleGroupRequired(group, required) {
+    group.is_required = required
+    if (required) {
+        group.min_pilih = Math.max(1, Number(group.min_pilih || 1))
+        if (Number(group.max_pilih) === 0) group.max_pilih = 1
+    } else {
+        group.min_pilih = 0
+    }
+}
+
+async function saveAddons() {
+    if (!addonMenu.value || savingAddons.value) return
+    addonError.value = ''
+
+    for (let i = 0; i < addonGroupsDraft.value.length; i++) {
+        const group = addonGroupsDraft.value[i]
+        if (!String(group.nama_grup || '').trim()) {
+            addonError.value = `Nama grup ke-${i + 1} wajib diisi.`
+            return
+        }
+        if (!Array.isArray(group.options) || group.options.length === 0) {
+            addonError.value = `Grup "${group.nama_grup}" minimal memiliki 1 opsi.`
+            return
+        }
+        for (const option of group.options) {
+            if (!String(option.nama_opsi || '').trim()) {
+                addonError.value = `Semua nama opsi pada grup "${group.nama_grup}" wajib diisi.`
+                return
+            }
+        }
+    }
+
+    savingAddons.value = true
+    try {
+        const payload = await stanRequest(`/api/stan/menu/${addonMenu.value.id}/addons`, {
+            method: 'PUT',
+            body: {
+                groups: addonGroupsDraft.value.map(group => ({
+                    nama_grup: String(group.nama_grup).trim(),
+                    is_required: Boolean(group.is_required),
+                    min_pilih: group.is_required ? Math.max(1, Number(group.min_pilih || 1)) : Number(group.min_pilih || 0),
+                    max_pilih: Number(group.max_pilih || 0),
+                    options: group.options.map(option => ({
+                        nama_opsi: String(option.nama_opsi).trim(),
+                        harga_tambahan: Math.max(0, Number(option.harga_tambahan || 0)),
+                        is_available: Boolean(option.is_available),
+                    })),
+                })),
+            },
+        })
+        const updatedGroups = Array.isArray(payload.data?.addon_groups) ? payload.data.addon_groups : []
+        menus.value = menus.value.map(item => Number(item.id) === Number(addonMenu.value.id)
+            ? { ...item, addon_groups: updatedGroups }
+            : item)
+        successMessage.value = `Add-on untuk ${addonMenu.value.nama_menu} berhasil disimpan.`
+        addonMenu.value = null
+    } catch (error) {
+        addonError.value = error.message || 'Gagal menyimpan pengaturan add-on.'
+    } finally {
+        savingAddons.value = false
+    }
+}
 
 function createForm() {
     return { nama_menu: '', deskripsi: '', harga: '', stok: '', kategori: 'makanan' }
@@ -252,7 +371,7 @@ async function deleteMenu(menu) {
         <ul v-else class="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             <li v-for="menu in filteredMenus" :key="menu.id" class="flex min-w-0 gap-2.5 rounded-xl border border-[#dce4ee] bg-white p-2.5 shadow-sm transition hover:shadow-md min-[390px]:gap-3 min-[390px]:p-3 sm:gap-3 sm:p-4">
                 <div class="h-[68px] w-[68px] shrink-0 overflow-hidden rounded-lg bg-[#edf3fa] min-[390px]:h-[76px] min-[390px]:w-[76px] sm:h-20 sm:w-20"><img v-if="menu.foto" :src="imageUrl(menu.foto)" :alt="menu.nama_menu" loading="lazy" class="h-full w-full object-cover" :class="Number(menu.stok) <= 0 ? 'grayscale' : ''"><div v-else class="flex h-full w-full items-center justify-center text-2xl font-bold text-[#0b3c6f]">{{ menu.nama_menu?.slice(0,1)?.toUpperCase() || 'M' }}</div></div>
-                <div class="min-w-0 flex-1"><div class="flex flex-wrap items-center gap-1.5"><span class="rounded-full bg-[#edf3fa] px-2 py-0.5 text-xs font-semibold capitalize text-[#0b3c6f]">{{ menu.kategori }}</span><span class="rounded-full px-2 py-0.5 text-xs font-semibold" :class="Number(menu.stok) > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'">{{ Number(menu.stok) > 0 ? 'Tersedia' : 'Habis' }}</span></div><h3 class="mt-1.5 line-clamp-2 break-words text-sm font-bold text-[#111827]">{{ menu.nama_menu }}</h3><p class="mt-1 text-sm font-bold text-[#0b3c6f]">{{ formatCurrency(menu.harga) }}</p><p class="mt-0.5 text-xs text-[#64748b]">Stok: {{ formatNumber(menu.stok) }}</p><p v-if="menu.deskripsi" class="mt-1 line-clamp-2 text-xs leading-4 text-[#64748b]">{{ menu.deskripsi }}</p><div class="mt-2.5 grid grid-cols-2 gap-1.5"><button type="button" class="h-8 rounded-lg bg-[#edf3fa] px-2 text-xs font-semibold text-[#0b3c6f] hover:bg-[#dce8f6]" @click="openStock(menu)">Atur stok</button><button type="button" class="h-8 rounded-lg border border-[#dce4ee] px-2 text-xs font-semibold text-[#334155] hover:bg-[#f8fafc]" @click="openEdit(menu)">Ubah menu</button></div></div>
+                <div class="min-w-0 flex-1"><div class="flex flex-wrap items-center gap-1.5"><span class="rounded-full bg-[#edf3fa] px-2 py-0.5 text-xs font-semibold capitalize text-[#0b3c6f]">{{ menu.kategori }}</span><span class="rounded-full px-2 py-0.5 text-xs font-semibold" :class="Number(menu.stok) > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'">{{ Number(menu.stok) > 0 ? 'Tersedia' : 'Habis' }}</span></div><h3 class="mt-1.5 line-clamp-2 break-words text-sm font-bold text-[#111827]">{{ menu.nama_menu }}</h3><p class="mt-1 text-sm font-bold text-[#0b3c6f]">{{ formatCurrency(menu.harga) }}</p><p class="mt-0.5 text-xs text-[#64748b]">Stok: {{ formatNumber(menu.stok) }}</p><p v-if="menu.deskripsi" class="mt-1 line-clamp-2 text-xs leading-4 text-[#64748b]">{{ menu.deskripsi }}</p><div class="mt-2.5 grid grid-cols-3 gap-1.5"><button type="button" class="h-8 rounded-lg bg-[#edf3fa] px-2 text-xs font-semibold text-[#0b3c6f] hover:bg-[#dce8f6]" @click="openStock(menu)">Stok</button><button type="button" class="h-8 rounded-lg border border-[#dce4ee] px-2 text-xs font-semibold text-[#0b3c6f] hover:bg-[#f8fafc]" @click="openAddons(menu)">Add-On{{ menu.addon_groups?.length ? ` (${menu.addon_groups.length})` : '' }}</button><button type="button" class="h-8 rounded-lg border border-[#dce4ee] px-2 text-xs font-semibold text-[#334155] hover:bg-[#f8fafc]" @click="openEdit(menu)">Ubah</button></div></div>
             </li>
         </ul>
     </div>
@@ -278,5 +397,86 @@ async function deleteMenu(menu) {
     <!-- ATUR STOK -->
     <div v-if="stockMenu" class="fixed inset-0 z-[85] flex items-end justify-center bg-[#0f172a]/55 sm:items-center sm:p-4" @click.self="!savingStock && (stockMenu = null)">
         <form class="w-full max-w-sm space-y-4 rounded-t-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl sm:rounded-2xl sm:p-5" @submit.prevent="saveStock"><div class="flex items-center justify-between"><div><h3 class="text-lg font-bold text-[#111827]">Atur stok</h3><p class="mt-0.5 text-xs text-[#64748b]">{{ stockMenu.nama_menu }}</p></div><button type="button" class="h-9 w-9 rounded-full bg-[#f1f5f9] text-lg" :disabled="savingStock" @click="stockMenu = null">×</button></div><div class="flex items-center gap-2"><button type="button" class="h-11 w-12 rounded-lg border border-[#dce4ee] text-xl text-[#0b3c6f]" @click="stockValue = changeStock(stockValue,-1)">−</button><input v-model.number="stockValue" type="number" min="0" step="1" inputmode="numeric" class="h-11 min-w-0 flex-1 rounded-lg border border-[#dce4ee] text-center text-lg font-bold outline-none focus:border-[#0b3c6f]"><button type="button" class="h-11 w-12 rounded-lg border border-[#dce4ee] text-xl text-[#0b3c6f]" @click="stockValue = changeStock(stockValue,1)">+</button></div><p v-if="stockError" class="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{{ stockError }}</p><div class="grid grid-cols-2 gap-2"><button type="button" class="h-10 rounded-lg border border-rose-200 text-sm font-semibold text-rose-600" @click="stockValue = 0">Tandai habis</button><button type="submit" :disabled="savingStock" class="h-10 rounded-lg bg-[#0b3c6f] text-sm font-semibold text-white">{{ savingStock ? 'Menyimpan...' : 'Simpan stok' }}</button></div></form>
+    </div>
+
+    <!-- ATUR ADD-ON MENU -->
+    <div v-if="addonMenu" class="fixed inset-0 z-[85] flex items-end justify-center bg-[#0f172a]/55 sm:items-center sm:p-5" @click.self="!savingAddons && (addonMenu = null)">
+        <form role="dialog" aria-modal="true" class="flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:max-h-[90dvh] sm:max-w-2xl sm:rounded-2xl" @submit.prevent="saveAddons">
+            <header class="flex shrink-0 items-center justify-between gap-3 border-b border-[#edf1f6] px-4 py-3.5 sm:px-6">
+                <div class="min-w-0">
+                    <h3 class="truncate text-lg font-bold text-[#111827]">Atur Add-On Menu</h3>
+                    <p class="mt-0.5 truncate text-xs text-[#64748b]">{{ addonMenu.nama_menu }} · Tambah opsi wajib (mis. level pedas) atau opsional (mis. topping).</p>
+                </div>
+                <button type="button" aria-label="Tutup" :disabled="savingAddons" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#f1f5f9] text-lg text-[#475569] disabled:opacity-50" @click="addonMenu = null">×</button>
+            </header>
+
+            <div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
+                <div v-if="!addonGroupsDraft.length" class="rounded-xl border border-dashed border-[#cbd5e1] bg-[#f8fafc] px-4 py-8 text-center">
+                    <p class="text-sm font-semibold text-[#111827]">Belum ada grup add-on</p>
+                    <p class="mt-1 text-xs text-[#64748b]">Tambahkan grup seperti Tingkat Kepedasan (Wajib) atau Ekstra Topping (Opsional).</p>
+                    <button type="button" class="mt-3 h-9 rounded-lg bg-[#0b3c6f] px-4 text-xs font-semibold text-white hover:bg-[#164d80]" @click="addAddonGroup">+ Tambah grup add-on</button>
+                </div>
+
+                <div v-for="(group, groupIndex) in addonGroupsDraft" :key="groupIndex" class="space-y-3 rounded-xl border border-[#dce4ee] bg-[#fafbfd] p-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-xs font-bold uppercase tracking-wide text-[#0b3c6f]">Grup #{{ groupIndex + 1 }}</span>
+                        <button type="button" class="text-xs font-semibold text-rose-600 hover:underline" @click="removeAddonGroup(groupIndex)">Hapus grup</button>
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto]">
+                        <label class="block text-xs font-medium text-[#334155]">
+                            Nama grup
+                            <input v-model="group.nama_grup" type="text" maxlength="100" required placeholder="Contoh: Tingkat Kepedasan / Ekstra Topping" class="mt-1 h-9 w-full rounded-lg border border-[#dce4ee] bg-white px-3 text-sm outline-none focus:border-[#0b3c6f]">
+                        </label>
+                        <div>
+                            <span class="block text-xs font-medium text-[#334155]">Sifat pilihan</span>
+                            <div class="mt-1 grid grid-cols-2 gap-1.5">
+                                <button type="button" class="h-9 rounded-lg border px-3 text-xs font-semibold" :class="group.is_required ? 'border-[#0b3c6f] bg-[#edf3fa] text-[#0b3c6f]' : 'border-[#dce4ee] bg-white text-[#475569]'" @click="toggleGroupRequired(group, true)">Wajib</button>
+                                <button type="button" class="h-9 rounded-lg border px-3 text-xs font-semibold" :class="!group.is_required ? 'border-[#0b3c6f] bg-[#edf3fa] text-[#0b3c6f]' : 'border-[#dce4ee] bg-white text-[#475569]'" @click="toggleGroupRequired(group, false)">Opsional</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <label class="block text-xs font-medium text-[#334155]">
+                            Minimal pilih
+                            <input v-model.number="group.min_pilih" type="number" :min="group.is_required ? 1 : 0" class="mt-1 h-9 w-full rounded-lg border border-[#dce4ee] bg-white px-3 text-sm outline-none focus:border-[#0b3c6f]">
+                        </label>
+                        <label class="block text-xs font-medium text-[#334155]">
+                            Maksimal pilih <span class="text-[#94a3b8]">(0 = bebas)</span>
+                            <input v-model.number="group.max_pilih" type="number" min="0" class="mt-1 h-9 w-full rounded-lg border border-[#dce4ee] bg-white px-3 text-sm outline-none focus:border-[#0b3c6f]">
+                        </label>
+                    </div>
+
+                    <div class="space-y-2 border-t border-[#e5eaf1] pt-3">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-semibold text-[#334155]">Daftar opsi</span>
+                            <button type="button" class="text-xs font-semibold text-[#0b3c6f] hover:underline" @click="addAddonOption(group)">+ Tambah opsi</button>
+                        </div>
+
+                        <div v-for="(option, optIndex) in group.options" :key="optIndex" class="grid grid-cols-1 gap-2 rounded-lg border border-[#e5eaf1] bg-white p-2.5 sm:grid-cols-[1fr_130px_auto_auto] sm:items-center">
+                            <input v-model="option.nama_opsi" type="text" maxlength="100" required placeholder="Nama opsi (mis. Level 1 / Telur)" class="h-9 rounded-md border border-[#dce4ee] px-2.5 text-xs outline-none focus:border-[#0b3c6f]">
+                            <input v-model.number="option.harga_tambahan" type="number" min="0" step="500" placeholder="Harga (0=Gratis)" class="h-9 rounded-md border border-[#dce4ee] px-2.5 text-xs outline-none focus:border-[#0b3c6f]">
+                            <label class="inline-flex cursor-pointer items-center gap-1.5 px-1 text-xs text-[#334155]">
+                                <input v-model="option.is_available" type="checkbox" class="h-4 w-4 rounded border-[#cbd5e1] text-[#0b3c6f]">
+                                <span>Tersedia</span>
+                            </label>
+                            <button type="button" :disabled="group.options.length <= 1" class="h-8 rounded-md px-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-35" @click="removeAddonOption(group, optIndex)">Hapus</button>
+                        </div>
+                    </div>
+                </div>
+
+                <button v-if="addonGroupsDraft.length" type="button" class="h-9 w-full rounded-lg border border-dashed border-[#0b3c6f]/40 bg-[#edf3fa]/40 text-xs font-semibold text-[#0b3c6f] hover:bg-[#edf3fa]" @click="addAddonGroup">
+                    + Tambah grup add-on lainnya
+                </button>
+
+                <p v-if="addonError" role="alert" class="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{{ addonError }}</p>
+            </div>
+
+            <footer class="flex shrink-0 items-center justify-end gap-2 border-t border-[#edf1f6] bg-white px-4 py-3.5 sm:px-6">
+                <button type="button" :disabled="savingAddons" class="h-10 rounded-lg border border-[#dce4ee] px-5 text-sm font-semibold text-[#475569] disabled:opacity-50" @click="addonMenu = null">Batal</button>
+                <button type="submit" :disabled="savingAddons" class="h-10 rounded-lg bg-[#0b3c6f] px-5 text-sm font-semibold text-white disabled:opacity-50">{{ savingAddons ? 'Menyimpan...' : 'Simpan add-on' }}</button>
+            </footer>
+        </form>
     </div>
 </template>

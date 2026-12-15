@@ -471,6 +471,12 @@ onBeforeUnmount(() => {
                                         <div class="min-w-0 flex-1">
                                             <p class="text-sm font-semibold leading-5 text-[#111827]">{{ item.nama_menu }}</p>
                                             <p class="mt-1 text-xs text-[#66758a]">{{ item.jumlah }} × {{ formatRupiah(item.harga) }}</p>
+                                            <ul v-if="item.addons?.length" class="mt-1 space-y-0.5 text-xs text-[#475569]">
+                                                <li v-for="(addon, idx) in item.addons" :key="idx">
+                                                    + {{ addon.nama_grup ? `${addon.nama_grup}: ` : '' }}{{ addon.nama_opsi }}
+                                                    <span v-if="Number(addon.harga_tambahan) > 0">(+{{ formatRupiah(addon.harga_tambahan) }})</span>
+                                                </li>
+                                            </ul>
                                             <p v-if="item.catatan" class="mt-1 text-xs text-[#66758a]">Catatan: {{ item.catatan }}</p>
                                         </div>
                                         <p class="shrink-0 text-sm font-bold text-[#111827]">{{ formatRupiah(item.harga * item.jumlah) }}</p>

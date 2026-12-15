@@ -143,7 +143,7 @@ Route::prefix('stan')
 
             return Inertia::render('Stan/Menu', [
                 'stan' => $stan,
-                'menus' => $stan ? $stan->menus()->latest()->get() : collect(),
+                'menus' => $stan ? $stan->menus()->with('addonGroups.options')->latest()->get() : collect(),
             ]);
         })->name('menu');
 
@@ -297,7 +297,7 @@ Route::prefix('mahasiswa')
 
         Route::get('/menu', function (StanAvailabilityService $availabilityService) {
             $stans = Stan::query()
-                ->with(['pengaturanOperasional', 'menus' => fn ($q) => $q->orderBy('nama_menu')])
+                ->with(['pengaturanOperasional', 'menus' => fn ($q) => $q->where('kategori', '!=', 'add on')->with('addonGroups.options')->orderBy('nama_menu')])
                 ->withAvg('ulasans', 'rating')
                 ->withCount('ulasans')
                 ->where('status', 'aktif')
@@ -311,7 +311,8 @@ Route::prefix('mahasiswa')
                 });
 
             $menus = Menu::query()
-                ->with('stan')
+                ->with(['stan', 'addonGroups.options'])
+                ->where('kategori', '!=', 'add on')
                 ->whereHas('stan', fn ($q) => $q->where('status', 'aktif'))
                 ->latest()
                 ->get();
@@ -324,7 +325,7 @@ Route::prefix('mahasiswa')
 
         Route::get('/menu/{menu}', function (int $menu, StanAvailabilityService $availabilityService) {
             $menuModel = Menu::query()
-                ->with(['stan.pengaturanOperasional', 'stan.menus' => fn ($q) => $q->orderBy('nama_menu')])
+                ->with(['stan.pengaturanOperasional', 'addonGroups.options', 'stan.menus' => fn ($q) => $q->where('kategori', '!=', 'add on')->with('addonGroups.options')->orderBy('nama_menu')])
                 ->whereHas('stan', fn ($q) => $q->where('status', 'aktif'))
                 ->findOrFail($menu);
 
@@ -368,7 +369,7 @@ Route::prefix('mahasiswa')
 
         Route::get('/tenant/{stan}', function (int $stan, StanAvailabilityService $availabilityService) {
             $stanModel = Stan::query()
-                ->with(['pengaturanOperasional', 'menus' => fn ($q) => $q->orderBy('nama_menu')])
+                ->with(['pengaturanOperasional', 'menus' => fn ($q) => $q->where('kategori', '!=', 'add on')->with('addonGroups.options')->orderBy('nama_menu')])
                 ->where('status', 'aktif')
                 ->findOrFail($stan);
 

@@ -4,6 +4,7 @@ import { Head, Link, router } from '@inertiajs/vue3'
 import MahasiswaLayout from '../../Layouts/MahasiswaLayout.vue'
 import MahasiswaIcon from '../../Components/Mahasiswa/MahasiswaIcon.vue'
 import FoodCard from '../../Components/Mahasiswa/FoodCard.vue'
+import MenuAddonSelector from '../../Components/Mahasiswa/MenuAddonSelector.vue'
 import { mahasiswaStore, formatRupiah, imageUrl, normalizeCategory } from '../../Utils/mahasiswa'
 
 defineOptions({ layout: MahasiswaLayout })
@@ -16,6 +17,8 @@ const props = defineProps({
 
 const quantity = ref(1)
 const note = ref('')
+const selectedAddons = ref([])
+const addonSummary = ref({ addonTotal: 0, isValid: true })
 const adding = ref(false)
 const toast = ref('')
 let toastTimer = null
@@ -65,6 +68,9 @@ const tenant = computed(() => {
 const inCartQuantity = computed(() => menuData.value ? mahasiswaStore.getCartQuantity(menuData.value.id) : 0)
 const remainingStock = computed(() => menuData.value ? Math.max(0, menuData.value.stok - inCartQuantity.value) : 0)
 const isFavorite = computed(() => menuData.value ? mahasiswaStore.isMenuFavorite(menuData.value.id) : false)
+const addonGroups = computed(() => Array.isArray(props.menu?.addon_groups) ? props.menu.addon_groups : [])
+const unitPrice = computed(() => (menuData.value?.harga || 0) + Number(addonSummary.value.addonTotal || 0))
+const totalPrice = computed(() => unitPrice.value * Number(quantity.value || 1))
 
 async function toggleFavorite() {
     if (!menuData.value) return
@@ -77,7 +83,7 @@ async function toggleFavorite() {
 }
 
 async function addMainMenu() {
-    if (!menuData.value || remainingStock.value <= 0 || adding.value) return
+    if (!menuData.value || remainingStock.value <= 0 || adding.value || !addonSummary.value.isValid) return
     if (tenant.value && !tenant.value.is_open) {
         showToast(`${tenant.value.nama_stan} sedang tutup saat ini.`)
         return
@@ -85,9 +91,10 @@ async function addMainMenu() {
     adding.value = true
     toast.value = ''
     try {
-        await mahasiswaStore.addToCart(menuData.value, tenant.value, quantity.value, note.value)
+        await mahasiswaStore.addToCart(menuData.value, tenant.value, quantity.value, note.value, selectedAddons.value)
         showToast(`${quantity.value}× ${menuData.value.nama_menu} ditambahkan ke keranjang`)
         note.value = ''
+        selectedAddons.value = []
         quantity.value = 1
     } catch (error) {
         showToast(error.message || 'Gagal menambahkan menu ke keranjang.')
@@ -184,7 +191,14 @@ function openMenu(item) {
                         </div>
                     </div>
 
-                    <div class="space-y-3 border-t border-[#edf1f6] pt-4">
+                    <div class="space-y-4 border-t border-[#edf1f6] pt-4">
+                        <MenuAddonSelector
+                            v-if="addonGroups.length"
+                            v-model="selectedAddons"
+                            :groups="addonGroups"
+                            @change="addonSummary = $event"
+                        />
+
                         <div>
                             <label class="text-sm font-semibold text-[#111827]">Catatan untuk tenant (opsional)</label>
                             <input v-model="note" type="text" maxlength="500" placeholder="Contoh: pedas sedang, tanpa bawang..." class="mt-1.5 h-10 w-full rounded-lg border border-[#dce4ee] px-3 text-sm text-[#111827] outline-none focus:border-[#0b3c6f]">
@@ -201,9 +215,9 @@ function openMenu(item) {
                                 </button>
                             </div>
 
-                            <button type="button" class="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-[#0b3c6f] px-4 text-sm font-semibold text-white hover:bg-[#164d80] disabled:bg-slate-300" :disabled="remainingStock <= 0 || (tenant && !tenant.is_open) || adding" @click="addMainMenu">
+                            <button type="button" class="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-[#0b3c6f] px-4 text-sm font-semibold text-white hover:bg-[#164d80] disabled:bg-slate-300" :disabled="remainingStock <= 0 || (tenant && !tenant.is_open) || adding || !addonSummary.isValid" @click="addMainMenu">
                                 <MahasiswaIcon name="cart" :size="16" />
-                                {{ adding ? 'Menambahkan...' : (menuData.stok <= 0 ? 'Stok habis' : (tenant && !tenant.is_open ? 'Stan sedang tutup' : (remainingStock <= 0 ? 'Stok sudah di keranjang' : 'Tambah ke keranjang'))) }}
+                                {{ adding ? 'Menambahkan...' : (menuData.stok <= 0 ? 'Stok habis' : (tenant && !tenant.is_open ? 'Stan sedang tutup' : (remainingStock <= 0 ? 'Stok sudah di keranjang' : (!addonSummary.isValid ? 'Pilih opsi wajib dahulu' : `Tambah · ${formatRupiah(totalPrice)}`)))) }}
                             </button>
 
                             <Link href="/mahasiswa/cart" class="inline-flex h-10 items-center justify-center rounded-lg border border-[#dce4ee] px-4 text-sm font-semibold text-[#0b3c6f] hover:bg-[#f5f7fa]">

@@ -55,6 +55,11 @@
                             <tr>
                                 <td style="padding:3px 0;color:#111111;vertical-align:top;">
                                     {{ $item->jumlah }}x {{ $item->nama_menu }}
+                                    @if (! empty($item->addons))
+                                        @foreach ($item->addons as $addon)
+                                            <div style="font-size:11px;color:#52525b;">+ {{ ! empty($addon['nama_grup']) ? $addon['nama_grup'] . ': ' : '' }}{{ $addon['nama_opsi'] ?? '' }}@if ((int) ($addon['harga_tambahan'] ?? 0) > 0) (+Rp {{ number_format((int) $addon['harga_tambahan'], 0, ',', '.') }})@endif</div>
+                                        @endforeach
+                                    @endif
                                     @if ($item->catatan)
                                         <div style="font-size:11px;color:#52525b;">Catatan: {{ $item->catatan }}</div>
                                     @endif

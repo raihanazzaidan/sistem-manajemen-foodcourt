@@ -192,6 +192,12 @@ onMounted(() => {
                         <div v-for="item in group.items" :key="item.id" class="mt-2 flex justify-between gap-3 text-sm">
                             <div class="min-w-0">
                                 <span class="text-[#66758a]">{{ item.quantity }}× {{ item.name }}</span>
+                                <ul v-if="item.addons?.length" class="mt-0.5 space-y-0.5 text-xs text-[#475569]">
+                                    <li v-for="(addon, idx) in item.addons" :key="idx">
+                                        + {{ addon.nama_grup ? `${addon.nama_grup}: ` : '' }}{{ addon.nama_opsi }}
+                                        <span v-if="Number(addon.harga_tambahan) > 0">(+{{ formatRupiah(addon.harga_tambahan) }})</span>
+                                    </li>
+                                </ul>
                                 <p v-if="item.note" class="mt-0.5 truncate text-xs text-[#66758a]">Catatan: {{ item.note }}</p>
                             </div>
                             <span class="shrink-0 font-semibold text-[#111827]">{{ formatRupiah(item.price * item.quantity) }}</span>

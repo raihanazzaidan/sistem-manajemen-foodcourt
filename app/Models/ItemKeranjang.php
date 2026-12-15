@@ -12,7 +12,19 @@ class ItemKeranjang extends Model
         'id_menu',
         'jumlah',
         'catatan',
+        'addons',
+        'addon_signature',
     ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'addons' => 'array',
+        ];
+    }
 
     public function keranjang(): BelongsTo
     {

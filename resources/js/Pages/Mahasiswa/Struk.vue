@@ -88,6 +88,9 @@ onMounted(() => {
                         <tr v-for="item in pesanan.menu_pesanans || []" :key="item.id">
                             <td class="py-1 align-top">
                                 {{ item.jumlah }}x {{ item.nama_menu }}
+                                <div v-for="(addon, idx) in item.addons || []" :key="idx" class="text-[11px] text-[#555]">
+                                    + {{ addon.nama_grup ? `${addon.nama_grup}: ` : '' }}{{ addon.nama_opsi }}<span v-if="Number(addon.harga_tambahan) > 0"> (+{{ formatRupiah(addon.harga_tambahan) }})</span>
+                                </div>
                                 <div v-if="item.catatan" class="text-[11px] text-[#555]">
                                     Catatan: {{ item.catatan }}
                                 </div>

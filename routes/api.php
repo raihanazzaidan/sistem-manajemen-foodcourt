@@ -14,6 +14,7 @@ use App\Http\Controllers\Mahasiswa\ProfilController;
 use App\Http\Controllers\Mahasiswa\UlasanController;
 use App\Http\Controllers\MejaController;
 use App\Http\Controllers\MidtransWebhookController;
+use App\Http\Controllers\Stan\MenuAddonController;
 use App\Http\Controllers\Stan\MenuController;
 use App\Http\Controllers\Stan\OperasionalController;
 use App\Http\Controllers\Stan\PendapatanController;
@@ -122,6 +123,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('stan', [StanController::class, 'store']);
         Route::put('stan/{stan}', [StanController::class, 'update'])->whereNumber('stan');
         Route::apiResource('menu', MenuController::class)->except(['index', 'show']);
+        Route::get('stan/menu/{menu}/addons', [MenuAddonController::class, 'index'])->whereNumber('menu');
+        Route::put('stan/menu/{menu}/addons', [MenuAddonController::class, 'sync'])->whereNumber('menu');
 
         Route::get('stan/operasional', [OperasionalController::class, 'index']);
         Route::put('stan/operasional', [OperasionalController::class, 'update']);

@@ -571,7 +571,7 @@ onBeforeUnmount(() => {
                 <Link href="/mahasiswa/menu" class="shrink-0 text-sm font-semibold text-[#0b3c6f] hover:underline">Lihat semua</Link>
             </div>
 
-            <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
                 <button
                     v-for="(category, index) in menuCategories"
                     :key="category.id"
@@ -601,11 +601,6 @@ onBeforeUnmount(() => {
                             <line x1="6" y1="2" x2="6" y2="4"/>
                             <line x1="10" y1="2" x2="10" y2="4"/>
                             <line x1="14" y1="2" x2="14" y2="4"/>
-                        </svg>
-                        <svg v-else-if="category.id === 'Add On'" viewBox="0 0 24 24" class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <circle cx="12" cy="12" r="9"/>
-                            <path d="M12 8v8"/>
-                            <path d="M8 12h8"/>
                         </svg>
                         <svg v-else viewBox="0 0 24 24" class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <rect x="3" y="3" width="7" height="7" rx="1"/>

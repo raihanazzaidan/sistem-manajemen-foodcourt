@@ -3,7 +3,8 @@ import { computed, onMounted, ref } from 'vue'
 import { Head, Link } from '@inertiajs/vue3'
 import MahasiswaLayout from '../../Layouts/MahasiswaLayout.vue'
 import MahasiswaIcon from '../../Components/Mahasiswa/MahasiswaIcon.vue'
-import { mahasiswaStore, formatRupiah } from '../../Utils/mahasiswa'
+import MenuAddonSelector from '../../Components/Mahasiswa/MenuAddonSelector.vue'
+import { mahasiswaStore, formatRupiah, imageUrl } from '../../Utils/mahasiswa'
 
 defineOptions({ layout: MahasiswaLayout })
 
@@ -12,6 +13,14 @@ const clearingCart = ref(false)
 const confirmClear = ref(false)
 const editingNoteId = ref(null)
 const noteDraft = ref('')
+const editingAddonItem = ref(null)
+const addonModalMode = ref('edit')
+const addonDraft = ref([])
+const addonSummary = ref({ addonTotal: 0, isValid: true })
+const savingAddons = ref(false)
+const addonModalError = ref('')
+const quickAddingId = ref(null)
+const carouselRefs = ref({})
 const errorMessage = ref('')
 
 const cart = computed(() => mahasiswaStore.state.cart)
@@ -61,6 +70,104 @@ async function saveNote(item) {
         errorMessage.value = error.message || 'Gagal memperbarui catatan item.'
     } finally {
         busyItemId.value = null
+    }
+}
+
+function startEditAddons(item) {
+    addonModalMode.value = 'edit'
+    editingAddonItem.value = item
+    addonDraft.value = (item.addons || []).map(addon => Number(addon.id_option)).filter(id => id > 0)
+    addonModalError.value = ''
+}
+
+function startAddWithAddons(menu) {
+    addonModalMode.value = 'add'
+    editingAddonItem.value = {
+        id: menu.id,
+        menuId: menu.id,
+        name: menu.nama_menu,
+        basePrice: Number(menu.harga || 0),
+        price: Number(menu.harga || 0),
+        quantity: 1,
+        addonGroups: Array.isArray(menu.addon_groups) ? menu.addon_groups : [],
+    }
+    addonDraft.value = []
+    addonModalError.value = ''
+}
+
+function closeAddonModal() {
+    if (savingAddons.value) return
+    editingAddonItem.value = null
+    addonDraft.value = []
+    addonModalError.value = ''
+}
+
+async function saveAddons() {
+    if (!editingAddonItem.value || !addonSummary.value.isValid || savingAddons.value) return
+    savingAddons.value = true
+    addonModalError.value = ''
+    try {
+        if (addonModalMode.value === 'add') {
+            await mahasiswaStore.addToCart(
+                { id: editingAddonItem.value.menuId },
+                null,
+                1,
+                '',
+                addonDraft.value,
+            )
+        } else {
+            await mahasiswaStore.updateItemAddons(editingAddonItem.value.id, addonDraft.value)
+        }
+        editingAddonItem.value = null
+        addonDraft.value = []
+    } catch (error) {
+        addonModalError.value = error.message || 'Gagal memperbarui add-on item.'
+    } finally {
+        savingAddons.value = false
+    }
+}
+
+function stanSuggestions(group) {
+    const rawList = mahasiswaStore.state.cartStanMenus?.[String(group.id)]
+    if (!Array.isArray(rawList) || !rawList.length) return []
+
+    const inCartMenuIds = new Set(group.items.map(item => Number(item.menuId)))
+
+    return rawList
+        .filter(menu => Number(menu.stok || 0) - mahasiswaStore.getCartQuantity(menu.id) > 0)
+        .sort((a, b) => {
+            const aInCart = inCartMenuIds.has(Number(a.id)) ? 1 : 0
+            const bInCart = inCartMenuIds.has(Number(b.id)) ? 1 : 0
+            return aInCart - bInCart
+        })
+}
+
+function setCarouselRef(groupId, el) {
+    if (el) {
+        carouselRefs.value[String(groupId)] = el
+    }
+}
+
+function scrollCarousel(groupId, direction) {
+    const el = carouselRefs.value[String(groupId)]
+    if (!el) return
+    el.scrollBy({ left: direction * 260, behavior: 'smooth' })
+}
+
+async function handleQuickAdd(menu) {
+    if (quickAddingId.value) return
+    if (Array.isArray(menu.addon_groups) && menu.addon_groups.length > 0) {
+        startAddWithAddons(menu)
+        return
+    }
+    quickAddingId.value = menu.id
+    errorMessage.value = ''
+    try {
+        await mahasiswaStore.addToCart(menu, null, 1, '', [])
+    } catch (error) {
+        errorMessage.value = error.message || 'Gagal menambahkan menu ke keranjang.'
+    } finally {
+        quickAddingId.value = null
     }
 }
 
@@ -145,6 +252,12 @@ onMounted(() => {
                                 <div class="min-w-0 flex-1">
                                     <p class="line-clamp-2 text-sm font-semibold text-[#111827] sm:truncate">{{ item.name }}</p>
                                     <p class="mt-1 text-sm font-bold text-[#0b3c6f]">{{ formatRupiah(item.price) }}</p>
+                                    <ul v-if="item.addons?.length" class="mt-1.5 space-y-0.5 text-xs text-[#475569]">
+                                        <li v-for="(addon, idx) in item.addons" :key="idx">
+                                            + {{ addon.nama_grup ? `${addon.nama_grup}: ` : '' }}{{ addon.nama_opsi }}
+                                            <span v-if="Number(addon.harga_tambahan) > 0" class="text-[#0b3c6f]">(+{{ formatRupiah(addon.harga_tambahan) }})</span>
+                                        </li>
+                                    </ul>
                                     <p class="mt-0.5 text-xs text-[#66758a]">Stok tersedia: {{ item.stok }}</p>
 
                                     <div v-if="editingNoteId === item.id" class="mt-2 flex flex-wrap items-center gap-1.5">
@@ -159,6 +272,15 @@ onMounted(() => {
                                     <p v-else-if="item.note" class="mt-1 line-clamp-2 text-xs text-[#66758a]">Catatan: {{ item.note }}</p>
 
                                     <div class="mt-1.5 flex flex-wrap items-center gap-3">
+                                        <button
+                                            v-if="item.addonGroups?.length"
+                                            type="button"
+                                            class="text-xs font-medium text-[#0b3c6f] hover:underline disabled:opacity-50"
+                                            :disabled="busyItemId === item.id"
+                                            @click="startEditAddons(item)"
+                                        >
+                                            Edit add-on
+                                        </button>
                                         <button type="button" class="text-xs font-medium text-[#0b3c6f] hover:underline disabled:opacity-50" :disabled="busyItemId === item.id" @click="startEditNote(item)">
                                             {{ item.note ? 'Ubah catatan' : '+ Tambah catatan' }}
                                         </button>
@@ -175,12 +297,73 @@ onMounted(() => {
                                         <MahasiswaIcon name="minus" class="mx-auto" :size="14" />
                                     </button>
                                     <span class="w-6 text-center text-sm font-bold text-[#111827]">{{ item.quantity }}</span>
-                                    <button type="button" aria-label="Tambah jumlah" class="h-9 w-8 text-[#0b3c6f] disabled:opacity-40" :disabled="busyItemId === item.id || item.quantity >= item.stok" @click="updateQuantity(item, item.quantity + 1)">
+                                    <button type="button" aria-label="Tambah jumlah" class="h-9 w-8 text-[#0b3c6f] disabled:opacity-40" :disabled="busyItemId === item.id || mahasiswaStore.getCartQuantity(item.menuId) >= item.stok" @click="updateQuantity(item, item.quantity + 1)">
                                         <MahasiswaIcon name="plus" class="mx-auto" :size="14" />
                                     </button>
                                 </div>
                             </div>
                         </article>
+                    </div>
+
+                    <div v-if="stanSuggestions(group).length" class="border-t border-[#edf1f6] bg-[#fafbfd] px-3.5 py-3.5 sm:px-4">
+                        <div class="mb-2.5 flex items-center justify-between gap-2">
+                            <p class="text-xs font-bold text-[#111827] sm:text-sm">
+                                Lengkapi pesanan dari {{ group.name }}
+                            </p>
+                            <div class="hidden items-center gap-1.5 sm:flex">
+                                <button
+                                    type="button"
+                                    aria-label="Geser menu ke kiri"
+                                    class="flex h-7 w-7 items-center justify-center rounded-full border border-[#dce4ee] bg-white text-xs text-[#0b3c6f] transition hover:bg-[#edf3fa]"
+                                    @click="scrollCarousel(group.id, -1)"
+                                >
+                                    ‹
+                                </button>
+                                <button
+                                    type="button"
+                                    aria-label="Geser menu ke kanan"
+                                    class="flex h-7 w-7 items-center justify-center rounded-full border border-[#dce4ee] bg-white text-xs text-[#0b3c6f] transition hover:bg-[#edf3fa]"
+                                    @click="scrollCarousel(group.id, 1)"
+                                >
+                                    ›
+                                </button>
+                            </div>
+                        </div>
+
+                        <div
+                            :ref="el => setCarouselRef(group.id, el)"
+                            class="flex snap-x snap-mandatory gap-2.5 overflow-x-auto pb-1 [scrollbar-width:thin]"
+                        >
+                            <article
+                                v-for="menu in stanSuggestions(group)"
+                                :key="menu.id"
+                                class="flex w-[248px] shrink-0 snap-start items-center gap-2.5 rounded-xl border border-[#dce4ee] bg-white p-2.5 transition hover:border-[#b8c9dc]"
+                            >
+                                <img
+                                    :src="imageUrl(menu.foto, 'menu')"
+                                    :alt="menu.nama_menu"
+                                    loading="lazy"
+                                    class="h-14 w-14 shrink-0 rounded-lg bg-[#edf3fa] object-cover"
+                                >
+                                <div class="min-w-0 flex-1">
+                                    <p class="truncate text-xs font-bold text-[#111827]">{{ menu.nama_menu }}</p>
+                                    <p class="mt-0.5 text-xs font-extrabold text-[#0b3c6f]">{{ formatRupiah(menu.harga) }}</p>
+                                    <div class="mt-1.5 flex items-center justify-between gap-2">
+                                        <span class="truncate text-[10px] font-medium text-[#64748b]">
+                                            {{ menu.addon_groups?.length ? 'Bisa kustom' : `Stok ${menu.stok}` }}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            :disabled="Number(quickAddingId) === Number(menu.id)"
+                                            class="inline-flex h-7 shrink-0 items-center justify-center rounded-lg border border-[#0b3c6f] bg-white px-2.5 text-[11px] font-semibold text-[#0b3c6f] transition hover:bg-[#0b3c6f] hover:text-white disabled:opacity-50"
+                                            @click="handleQuickAdd(menu)"
+                                        >
+                                            {{ Number(quickAddingId) === Number(menu.id) ? '...' : (menu.addon_groups?.length ? 'Pilih' : '+ Tambah') }}
+                                        </button>
+                                    </div>
+                                </div>
+                            </article>
+                        </div>
                     </div>
                 </section>
 
@@ -221,5 +404,71 @@ onMounted(() => {
                 Jelajahi menu
             </Link>
         </section>
+
+        <Teleport to="body">
+            <div
+                v-if="editingAddonItem"
+                class="fixed inset-0 z-[90] flex items-end justify-center bg-[#0f172a]/50 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
+                @click.self="closeAddonModal"
+            >
+                <div class="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-[#dce4ee] bg-white shadow-2xl sm:rounded-2xl">
+                    <div class="flex items-start justify-between gap-3 border-b border-[#edf1f6] px-5 py-4">
+                        <div class="min-w-0">
+                            <h3 class="truncate text-base font-bold text-[#111827]">
+                                {{ addonModalMode === 'add' ? `Pilih Add-On · ${editingAddonItem.name}` : `Edit Add-On · ${editingAddonItem.name}` }}
+                            </h3>
+                            <p class="mt-0.5 text-xs font-semibold text-[#0b3c6f]">
+                                Harga dasar {{ formatRupiah(editingAddonItem.basePrice ?? editingAddonItem.price) }} · {{ editingAddonItem.quantity }}× porsi
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            aria-label="Tutup modal edit add-on"
+                            :disabled="savingAddons"
+                            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#dce4ee] text-[#64748b] hover:bg-[#f5f7fa] hover:text-[#111827] disabled:opacity-50"
+                            @click="closeAddonModal"
+                        >
+                            ✕
+                        </button>
+                    </div>
+
+                    <div class="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+                        <MenuAddonSelector
+                            v-model="addonDraft"
+                            :groups="editingAddonItem.addonGroups"
+                            @change="addonSummary = $event"
+                        />
+                        <p v-if="addonModalError" class="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{{ addonModalError }}</p>
+                    </div>
+
+                    <div class="flex items-center justify-between gap-3 border-t border-[#edf1f6] bg-[#fafbfd] px-5 py-4">
+                        <div>
+                            <p class="text-[11px] text-[#64748b]">Subtotal item</p>
+                            <p class="text-sm font-extrabold text-[#0b3c6f]">
+                                {{ formatRupiah(((editingAddonItem.basePrice ?? editingAddonItem.price) + addonSummary.addonTotal) * editingAddonItem.quantity) }}
+                            </p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button
+                                type="button"
+                                :disabled="savingAddons"
+                                class="h-10 rounded-lg border border-[#dce4ee] bg-white px-4 text-sm font-semibold text-[#475569] hover:bg-[#f8fafc] disabled:opacity-50"
+                                @click="closeAddonModal"
+                            >
+                                Batal
+                            </button>
+                            <button
+                                type="button"
+                                :disabled="!addonSummary.isValid || savingAddons"
+                                class="h-10 rounded-lg bg-[#0b3c6f] px-5 text-sm font-semibold text-white transition hover:bg-[#164d80] disabled:cursor-not-allowed disabled:bg-slate-300"
+                                @click="saveAddons"
+                            >
+                                {{ savingAddons ? 'Menyimpan...' : (addonModalMode === 'add' ? 'Tambah ke keranjang' : 'Simpan') }}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
     </div>
 </template>

@@ -14,6 +14,7 @@ use App\Models\Refund;
 use App\Models\Transaksi;
 use App\Services\ActivityLogger;
 use App\Services\IpaymuService;
+use App\Services\MenuAddonService;
 use App\Services\MidtransQrisService;
 use App\Services\StanAvailabilityService;
 use Illuminate\Http\JsonResponse;
@@ -67,6 +68,8 @@ class CheckoutController extends Controller
             'items.*.id_menu' => ['required_with:items', 'integer', Rule::exists('menus', 'id')->whereNull('deleted_at')],
             'items.*.jumlah' => ['required_with:items', 'integer', 'min:1'],
             'items.*.catatan' => ['nullable', 'string', 'max:500'],
+            'items.*.addons' => ['nullable', 'array'],
+            'items.*.addons.*' => ['integer'],
         ]);
 
         $user = $request->user();
@@ -81,6 +84,7 @@ class CheckoutController extends Controller
             }
         }
 
+        $addonService = app(MenuAddonService::class);
         $usingDatabaseCart = empty($validated['items']);
         $keranjang = null;
 
@@ -101,6 +105,7 @@ class CheckoutController extends Controller
                     'id_menu' => (int) $item->id_menu,
                     'jumlah' => (int) $item->jumlah,
                     'catatan' => $item->catatan,
+                    'addons' => $addonService->extractOptionIds($item->addons ?? []),
                 ])
                 ->all();
         } else {
@@ -109,6 +114,7 @@ class CheckoutController extends Controller
                     'id_menu' => (int) $item['id_menu'],
                     'jumlah' => (int) $item['jumlah'],
                     'catatan' => $item['catatan'] ?? null,
+                    'addons' => $item['addons'] ?? [],
                 ])
                 ->all();
         }
@@ -131,7 +137,8 @@ class CheckoutController extends Controller
                 $requestedItems,
                 $usingDatabaseCart,
                 $keranjang,
-                $expiryMinutes
+                $expiryMinutes,
+                $addonService
             ): Transaksi {
                 // Urutkan berdasarkan id_menu sebelum row-lock untuk mencegah deadlock antar pembeli
                 $sortedItems = collect($requestedItems)
@@ -141,7 +148,7 @@ class CheckoutController extends Controller
                 $preparedItems = [];
                 foreach ($sortedItems as $reqItem) {
                     $menu = Menu::kurangiStokAman($reqItem['id_menu'], $reqItem['jumlah']);
-                    $menu->loadMissing('stan');
+                    $menu->loadMissing(['stan', 'addonGroups.options']);
 
                     if ($menu->stan === null || $menu->stan->status !== 'aktif') {
                         throw ValidationException::withMessages([
@@ -151,12 +158,17 @@ class CheckoutController extends Controller
                     // Validasi buka/tutup outlet, jadwal mingguan/khusus, dan tipe layanan.
                     app(StanAvailabilityService::class)->assertCanAcceptOrder($menu->stan, $validated['tipe_order']);
 
+                    $resolvedAddons = $addonService->resolveAndValidate($menu, $reqItem['addons'] ?? []);
+                    $unitPrice = (int) $menu->harga + $resolvedAddons['harga_addons'];
+
                     $preparedItems[] = [
                         'menu' => $menu,
                         'id_stan' => (int) $menu->id_stan,
                         'jumlah' => (int) $reqItem['jumlah'],
-                        'harga' => (int) $menu->harga,
-                        'subtotal' => (int) $menu->harga * (int) $reqItem['jumlah'],
+                        'harga' => $unitPrice,
+                        'harga_addons' => $resolvedAddons['harga_addons'],
+                        'addons' => $resolvedAddons['addons'],
+                        'subtotal' => $unitPrice * (int) $reqItem['jumlah'],
                         'catatan' => $reqItem['catatan'],
                     ];
                 }
@@ -201,6 +213,8 @@ class CheckoutController extends Controller
                             'harga' => $stanItem['harga'],
                             'jumlah' => $stanItem['jumlah'],
                             'catatan' => $stanItem['catatan'],
+                            'addons' => $stanItem['addons'] !== [] ? $stanItem['addons'] : null,
+                            'harga_addons' => $stanItem['harga_addons'],
                         ]);
                     }
                 }
@@ -488,7 +502,7 @@ class CheckoutController extends Controller
     public function reorder(Request $request, string $kodeTransaksi, StanAvailabilityService $availabilityService): JsonResponse
     {
         $transaksi = $this->findAuthorizedTransaksi($request, $kodeTransaksi);
-        $transaksi->loadMissing(['pesanans.stan.pengaturanOperasional', 'pesanans.menuPesanans.menu']);
+        $transaksi->loadMissing(['pesanans.stan.pengaturanOperasional', 'pesanans.menuPesanans.menu.addonGroups.options']);
 
         $isCompleted = $transaksi->status_pembayaran === 'paid'
             && $transaksi->pesanans->contains(fn (Pesanan $pesanan): bool => $pesanan->status === 'selesai');
@@ -500,10 +514,11 @@ class CheckoutController extends Controller
             ], 422);
         }
 
+        $addonService = app(MenuAddonService::class);
         $addedCount = 0;
         $skipped = [];
 
-        DB::transaction(function () use ($request, $transaksi, $availabilityService, &$addedCount, &$skipped): void {
+        DB::transaction(function () use ($request, $transaksi, $availabilityService, $addonService, &$addedCount, &$skipped): void {
             $keranjang = Keranjang::query()
                 ->firstOrCreate(['id_pembeli' => $request->user()->id]);
 
@@ -532,13 +547,23 @@ class CheckoutController extends Controller
                         continue;
                     }
 
-                    $existingItem = ItemKeranjang::query()
+                    try {
+                        $resolvedAddons = $addonService->resolveAndValidate(
+                            $menu,
+                            $addonService->extractOptionIds($orderItem->addons ?? [])
+                        );
+                    } catch (ValidationException) {
+                        $skipped[] = "{$menuName} (opsi add-on sudah berubah atau tidak tersedia)";
+
+                        continue;
+                    }
+
+                    $totalInCartForMenu = (int) ItemKeranjang::query()
                         ->where('id_keranjang', $keranjang->id)
                         ->where('id_menu', $menu->id)
-                        ->first();
+                        ->sum('jumlah');
 
-                    $existingQty = (int) ($existingItem?->jumlah ?? 0);
-                    $availableToAdd = max(0, (int) $menu->stok - $existingQty);
+                    $availableToAdd = max(0, (int) $menu->stok - $totalInCartForMenu);
 
                     if ($availableToAdd <= 0) {
                         $skipped[] = "{$menuName} (jumlah di keranjang sudah mencapai batas stok)";
@@ -548,18 +573,41 @@ class CheckoutController extends Controller
 
                     $qtyToAdd = min((int) $orderItem->jumlah, $availableToAdd);
                     $incomingNote = trim((string) ($orderItem->catatan ?? ''));
+                    $normalizedNote = $incomingNote !== '' ? $incomingNote : null;
+
+                    $existingItem = ItemKeranjang::query()
+                        ->where('id_keranjang', $keranjang->id)
+                        ->where('id_menu', $menu->id)
+                        ->where(function ($query) use ($resolvedAddons): void {
+                            if ($resolvedAddons['signature'] === '') {
+                                $query->whereNull('addon_signature')->orWhere('addon_signature', '');
+                            } else {
+                                $query->where('addon_signature', $resolvedAddons['signature']);
+                            }
+                        })
+                        ->where(function ($query) use ($normalizedNote): void {
+                            if ($normalizedNote === null) {
+                                $query->whereNull('catatan')->orWhere('catatan', '');
+                            } else {
+                                $query->where('catatan', $normalizedNote);
+                            }
+                        })
+                        ->first();
 
                     if ($existingItem !== null) {
                         $existingItem->update([
-                            'jumlah' => $existingQty + $qtyToAdd,
-                            'catatan' => $incomingNote !== '' ? $incomingNote : $existingItem->catatan,
+                            'jumlah' => (int) $existingItem->jumlah + $qtyToAdd,
+                            'addons' => $resolvedAddons['addons'] !== [] ? $resolvedAddons['addons'] : null,
+                            'addon_signature' => $resolvedAddons['signature'] !== '' ? $resolvedAddons['signature'] : null,
                         ]);
                     } else {
                         ItemKeranjang::query()->create([
                             'id_keranjang' => $keranjang->id,
                             'id_menu' => $menu->id,
                             'jumlah' => $qtyToAdd,
-                            'catatan' => $incomingNote !== '' ? $incomingNote : null,
+                            'catatan' => $normalizedNote,
+                            'addons' => $resolvedAddons['addons'] !== [] ? $resolvedAddons['addons'] : null,
+                            'addon_signature' => $resolvedAddons['signature'] !== '' ? $resolvedAddons['signature'] : null,
                         ]);
                     }
 

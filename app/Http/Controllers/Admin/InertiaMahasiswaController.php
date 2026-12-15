@@ -70,7 +70,13 @@ class InertiaMahasiswaController extends Controller
                         'name' => $menuItem->nama_menu,
                         'quantity' => (int) $menuItem->jumlah,
                         'price' => (int) round((float) $menuItem->harga),
-                        'addons' => [],
+                        'addons' => collect($menuItem->addons ?? [])
+                            ->map(fn (array $addon): array => [
+                                'name' => trim(($addon['nama_grup'] ?? '').': '.($addon['nama_opsi'] ?? ''), ': '),
+                                'price' => (int) ($addon['harga_tambahan'] ?? 0),
+                            ])
+                            ->values()
+                            ->all(),
                     ])
                     ->values()
                     ->all();

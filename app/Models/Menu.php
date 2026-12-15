@@ -2,10 +2,11 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Validation\ValidationException;
 
 class Menu extends Model
@@ -35,6 +36,13 @@ class Menu extends Model
     public function deletedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'deleted_by');
+    }
+
+    public function addonGroups(): HasMany
+    {
+        return $this->hasMany(MenuAddonGroup::class, 'id_menu')
+            ->orderBy('urutan')
+            ->orderBy('id');
     }
 
     public function getStatusKetersediaanAttribute(): string // calvin : tambah status_ketersediaan ///////////
