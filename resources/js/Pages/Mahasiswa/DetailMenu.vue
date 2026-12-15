@@ -131,7 +131,7 @@ function openMenu(item) {
 
         <section v-if="menuData" class="overflow-hidden rounded-2xl border border-[#dce4ee] bg-white shadow-sm">
             <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,420px)_1fr]">
-                <div class="aspect-[4/3] w-full bg-[#edf3fa] lg:aspect-auto lg:h-full">
+                <div class="aspect-square w-full bg-[#edf3fa] lg:self-start">
                     <img :src="menuData.foto" :alt="menuData.nama_menu" class="h-full w-full object-cover">
                 </div>
 
