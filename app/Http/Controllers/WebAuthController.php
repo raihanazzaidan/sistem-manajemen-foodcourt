@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\EmailDomain;
 use App\Services\ActivityLogger;
 use Closure;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
@@ -94,13 +93,13 @@ class WebAuthController extends Controller
         return Inertia::location($targetUrl);
     }
 
-    public function logout(Request $request): RedirectResponse
+    public function logout(Request $request): Response
     {
         Auth::guard('web')->logout();
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('login');
+        return Inertia::location(route('login'));
     }
 }
