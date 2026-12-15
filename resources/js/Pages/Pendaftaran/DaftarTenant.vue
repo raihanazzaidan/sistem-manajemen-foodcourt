@@ -314,7 +314,7 @@ function submit() {
             <!-- GAMBAR FOODCOURT -->
             <aside class="foodcourt-image relative z-20 h-[230px] w-full bg-transparent sm:h-[270px] lg:absolute lg:inset-y-0 lg:left-0 lg:h-full lg:w-[64%] lg:min-h-0 lg:overflow-visible">
                 <img
-                    src="/images/Eatery-unesa.webp"
+                    src="/images/eatery-unesa.webp"
                     alt="Ilustrasi Foodcourt UNESA"
                     fetchpriority="high"
                     class="foodcourt-image-content absolute inset-0 h-full w-full"

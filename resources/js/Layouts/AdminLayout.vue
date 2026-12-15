@@ -122,14 +122,14 @@ onBeforeUnmount(() => {
     <div class="h-screen w-full overflow-hidden bg-[#f5f7fa] text-[#111827]" style="font-family: Inter, Arial, sans-serif;">
 
         <!-- TOPBAR -->
-        <header class="fixed left-0 top-0 z-50 flex h-[76px] min-h-[76px] w-full items-center justify-between gap-2 bg-[#0b3c6f] px-3 py-2 text-white sm:h-[88px] sm:min-h-[88px] sm:px-5 lg:px-7">
+        <header class="fixed left-0 top-0 z-50 flex h-[76px] min-h-[76px] w-full items-center justify-between gap-2 bg-[#0b3c6f] px-3 py-2 text-white shadow-sm sm:h-[88px] sm:min-h-[88px] sm:px-5 lg:px-7">
             <div class="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
-                <button type="button" class="shrink-0 rounded-md p-1 hover:bg-white/10 lg:hidden" @click="toggleSidebar" aria-label="Buka navigasi">
+                <button type="button" class="shrink-0 rounded-md p-1.5 text-white transition hover:bg-white/10 lg:hidden" @click="toggleSidebar" aria-label="Buka navigasi">
                     <AdminIcon name="menu" :size="24" />
                 </button>
 
                 <!-- LOGO UNESA -->
-                <div class="flex h-11 w-11 shrink-0 items-center justify-center sm:h-18 sm:w-18">
+                <div class="flex h-11 w-11 shrink-0 items-center justify-center sm:h-16 sm:w-16">
                     <img
                         src="/images/unesa.webp"
                         alt="Logo Universitas Negeri Surabaya"
@@ -144,9 +144,9 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="flex shrink-0 items-center gap-2 sm:gap-4">
-                <div class="hidden text-right sm:block">
-                    <p class="text-sm font-semibold text-white">{{ adminName }}</p>
-                    <p class="text-xs text-[#d7e2ef]">Administrator</p>
+                <div class="hidden max-w-[250px] text-right sm:block">
+                    <p class="truncate text-sm font-semibold text-white">{{ adminName }}</p>
+                    <p class="mt-0.5 text-xs text-[#d7e2ef]">Administrator</p>
                 </div>
 
                 <!-- NOTIFIKASI DROPDOWN -->
@@ -245,7 +245,7 @@ onBeforeUnmount(() => {
                     </div>
                 </div>
 
-                <div class="flex h-9 w-9 items-center justify-center rounded-full bg-white text-xs font-bold text-[#0b3c6f] sm:h-10 sm:w-10 sm:text-sm">
+                <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-xs font-bold text-[#0b3c6f] shadow-sm ring-2 ring-white/25 sm:h-10 sm:w-10 sm:text-sm">
                     {{ adminInitials }}
                 </div>
             </div>

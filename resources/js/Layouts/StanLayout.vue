@@ -331,17 +331,17 @@ onBeforeUnmount(() => {
         style="font-family: Inter, Arial, sans-serif;">
 <!-- HEADER -->
         <header
-            class="fixed left-0 top-0 z-50 flex h-[76px] min-h-[76px] w-full items-center justify-between gap-2 bg-[#0b3c6f] px-3 py-2 text-white sm:h-[88px] sm:min-h-[88px] sm:px-5 lg:px-7">
+            class="fixed left-0 top-0 z-50 flex h-[76px] min-h-[76px] w-full items-center justify-between gap-2 bg-[#0b3c6f] px-3 py-2 text-white shadow-sm sm:h-[88px] sm:min-h-[88px] sm:px-5 lg:px-7">
             <div class="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
                 <button
                     type="button"
-                    class="shrink-0 rounded-md p-1 text-white transition hover:bg-white/10 lg:hidden"
+                    class="shrink-0 rounded-md p-1.5 text-white transition hover:bg-white/10 lg:hidden"
                     @click="sidebarOpen = true"
                     aria-label="Buka navigasi">
                     <AdminIcon name="menu" :size="24" />
                 </button>
 
-                <div class="flex h-11 w-11 shrink-0 items-center justify-center sm:h-18 sm:w-18">
+                <div class="flex h-11 w-11 shrink-0 items-center justify-center sm:h-16 sm:w-16">
                     <img
                         src="/images/unesa.webp"
                         alt="Logo Universitas Negeri Surabaya"
@@ -361,10 +361,11 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="flex shrink-0 items-center gap-2 sm:gap-4">
-                <div class="hidden max-w-[220px] text-right sm:block">
+                <div class="hidden max-w-[250px] text-right sm:block">
                     <p class="truncate text-sm font-semibold text-white">
                         {{ storeName }}
                     </p>
+                    <p class="mt-0.5 text-xs text-[#d7e2ef]">Penjual / Stan</p>
                 </div>
 
 <!-- NOTIFIKASI -->
