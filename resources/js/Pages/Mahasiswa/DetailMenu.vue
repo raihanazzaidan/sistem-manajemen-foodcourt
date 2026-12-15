@@ -11,6 +11,7 @@ defineOptions({ layout: MahasiswaLayout })
 const props = defineProps({
     menuId: { type: [String, Number], default: null },
     menu: { type: Object, default: null },
+    ratingSummary: { type: Object, default: () => ({ avg: 0, count: 0, reviews: [] }) },
 })
 
 const quantity = ref(1)
@@ -63,6 +64,17 @@ const tenant = computed(() => {
 
 const inCartQuantity = computed(() => menuData.value ? mahasiswaStore.getCartQuantity(menuData.value.id) : 0)
 const remainingStock = computed(() => menuData.value ? Math.max(0, menuData.value.stok - inCartQuantity.value) : 0)
+const isFavorite = computed(() => menuData.value ? mahasiswaStore.isMenuFavorite(menuData.value.id) : false)
+
+async function toggleFavorite() {
+    if (!menuData.value) return
+    try {
+        const payload = await mahasiswaStore.toggleFavoriteMenu(menuData.value.id)
+        showToast(payload.message || 'Status favorit menu diperbarui.')
+    } catch (error) {
+        showToast(error.message || 'Gagal memperbarui favorit.')
+    }
+}
 
 async function addMainMenu() {
     if (!menuData.value || remainingStock.value <= 0 || adding.value) return
@@ -118,11 +130,31 @@ function openMenu(item) {
 
                 <div class="flex flex-col justify-between gap-5 p-5 sm:p-6">
                     <div class="space-y-3">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <span class="rounded-full bg-[#edf3fa] px-3 py-1 text-xs font-bold text-[#0b3c6f]">{{ menuData.kategori }}</span>
-                            <span class="rounded-full px-3 py-1 text-xs font-semibold" :class="menuData.stok > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'">
-                                {{ menuData.stok > 0 ? `Tersedia ${menuData.stok}` : 'Stok habis' }}
-                            </span>
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="rounded-full bg-[#edf3fa] px-3 py-1 text-xs font-bold text-[#0b3c6f]">{{ menuData.kategori }}</span>
+                                <span class="rounded-full px-3 py-1 text-xs font-semibold" :class="menuData.stok > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'">
+                                    {{ menuData.stok > 0 ? `Tersedia ${menuData.stok}` : 'Stok habis' }}
+                                </span>
+                                <span class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">
+                                    <MahasiswaIcon name="star-filled" :size="12" class="text-amber-500" />
+                                    <template v-if="ratingSummary?.count > 0">
+                                        {{ Number(ratingSummary.avg).toFixed(1) }} ({{ ratingSummary.count }})
+                                    </template>
+                                    <template v-else>Belum ada ulasan</template>
+                                </span>
+                            </div>
+
+                            <button
+                                type="button"
+                                class="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition"
+                                :class="isFavorite ? 'border-rose-200 bg-rose-50 text-rose-600' : 'border-[#dce4ee] bg-white text-[#475569] hover:border-rose-200 hover:text-rose-600'"
+                                :aria-pressed="isFavorite"
+                                @click="toggleFavorite"
+                            >
+                                <MahasiswaIcon :name="isFavorite ? 'heart-filled' : 'heart'" :size="14" />
+                                <span>{{ isFavorite ? 'Favorit' : 'Simpan' }}</span>
+                            </button>
                         </div>
 
                         <h1 class="text-2xl font-bold tracking-tight text-[#111827] sm:text-3xl">{{ menuData.nama_menu }}</h1>
@@ -135,8 +167,18 @@ function openMenu(item) {
                                 <Link :href="`/mahasiswa/tenant/${tenant.id}`" class="block truncate text-sm font-bold text-[#111827] hover:text-[#0b3c6f]">
                                     {{ tenant.nama_stan }}
                                 </Link>
-                                <p class="mt-0.5 text-xs text-[#66758a]">
-                                    {{ tenant.is_open ? 'Buka' : 'Tutup' }} · {{ tenant.eta }}
+                                <p class="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-[#66758a]">
+                                    <span>{{ tenant.is_open ? 'Buka' : 'Tutup' }}</span>
+                                    <span>·</span>
+                                    <span>{{ tenant.eta }}</span>
+                                    <span>·</span>
+                                    <span class="inline-flex items-center gap-1 font-semibold text-[#111827]">
+                                        <MahasiswaIcon name="star-filled" :size="12" class="text-amber-500" />
+                                        <template v-if="Number(tenant.rating_count) > 0">
+                                            {{ Number(tenant.rating_avg).toFixed(1) }} ({{ tenant.rating_count }})
+                                        </template>
+                                        <template v-else>Belum ada ulasan</template>
+                                    </span>
                                 </p>
                             </div>
                         </div>
@@ -174,6 +216,34 @@ function openMenu(item) {
                         </p>
                     </div>
                 </div>
+            </div>
+        </section>
+
+        <section v-if="ratingSummary?.reviews?.length" class="space-y-3">
+            <div class="flex items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-base font-bold text-[#111827] sm:text-lg">Ulasan pembeli</h2>
+                    <p class="mt-0.5 text-xs text-[#66758a]">Penilaian dari mahasiswa yang memesan menu ini.</p>
+                </div>
+                <span class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-700 ring-1 ring-inset ring-amber-200">
+                    <MahasiswaIcon name="star-filled" :size="13" class="text-amber-500" />
+                    {{ Number(ratingSummary.avg).toFixed(1) }} / 5
+                </span>
+            </div>
+
+            <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <article v-for="review in ratingSummary.reviews" :key="review.id" class="rounded-xl border border-[#dce4ee] bg-white p-4 shadow-sm">
+                    <div class="flex items-center justify-between gap-2">
+                        <p class="truncate text-sm font-bold text-[#111827]">{{ review.user_name }}</p>
+                        <span class="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-amber-600">
+                            <MahasiswaIcon name="star-filled" :size="13" class="text-amber-500" />
+                            {{ review.rating }}/5
+                        </span>
+                    </div>
+                    <p v-if="review.komentar" class="mt-1.5 text-xs leading-5 text-[#475569]">{{ review.komentar }}</p>
+                    <p v-else class="mt-1.5 text-xs italic text-[#94a3b8]">Memberikan penilaian bintang {{ review.rating }}.</p>
+                    <p class="mt-2 text-[11px] text-[#94a3b8]">{{ review.created_at }}</p>
+                </article>
             </div>
         </section>
 

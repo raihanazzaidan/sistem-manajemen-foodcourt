@@ -22,6 +22,7 @@ const tenantFilter = ref('Semua Tenant')
 const sort = ref('rekomendasi')
 const onlyOpen = ref(false)
 const onlyAvailable = ref(false)
+const onlyFavorites = ref(false)
 const toast = ref('')
 let toastTimer = null
 let lenis = null
@@ -55,22 +56,26 @@ const tenantOptions = computed(() => ['Semua Tenant', ...normalizedTenants.value
 
 const groupedTenants = computed(() => normalizedTenants.value
     .filter(tenant => (tenantFilter.value === 'Semua Tenant' || tenant.nama_stan === tenantFilter.value) && (!onlyOpen.value || tenant.is_open))
-    .map(tenant => ({
-        ...tenant,
-        menus: tenant.menus.filter(menu => {
-            const matchesCategory = category.value === 'Semua' || menu.kategori === category.value
-            const matchesAvailability = !onlyAvailable.value || Number(menu.stok) > 0
-            const matchesSearch = `${menu.nama_menu} ${menu.deskripsi} ${tenant.nama_stan}`.toLowerCase().includes(search.value.toLowerCase())
+    .map(tenant => {
+        const tenantFavorited = mahasiswaStore.isStanFavorite(tenant.id)
+        return {
+            ...tenant,
+            menus: tenant.menus.filter(menu => {
+                const matchesCategory = category.value === 'Semua' || menu.kategori === category.value
+                const matchesAvailability = !onlyAvailable.value || Number(menu.stok) > 0
+                const matchesFavorite = !onlyFavorites.value || tenantFavorited || mahasiswaStore.isMenuFavorite(menu.id)
+                const matchesSearch = `${menu.nama_menu} ${menu.deskripsi} ${tenant.nama_stan}`.toLowerCase().includes(search.value.toLowerCase())
 
-            return matchesCategory && matchesAvailability && matchesSearch
-        }).sort((a, b) => sort.value === 'harga-rendah'
-            ? a.harga - b.harga
-            : sort.value === 'harga-tinggi'
-                ? b.harga - a.harga
-                : sort.value === 'nama'
-                    ? a.nama_menu.localeCompare(b.nama_menu)
-                    : b.stok - a.stok),
-    }))
+                return matchesCategory && matchesAvailability && matchesFavorite && matchesSearch
+            }).sort((a, b) => sort.value === 'harga-rendah'
+                ? a.harga - b.harga
+                : sort.value === 'harga-tinggi'
+                    ? b.harga - a.harga
+                    : sort.value === 'nama'
+                        ? a.nama_menu.localeCompare(b.nama_menu)
+                        : b.stok - a.stok),
+        }
+    })
     .filter(tenant => tenant.menus.length))
 
 function resetAllFilters() {
@@ -80,6 +85,7 @@ function resetAllFilters() {
     sort.value = 'rekomendasi'
     onlyOpen.value = false
     onlyAvailable.value = false
+    onlyFavorites.value = false
 }
 
 function getRevealObserver() {
@@ -184,6 +190,15 @@ async function addMenu(menu, tenant) {
 function openMenu(menu) {
     router.visit(`/mahasiswa/menu/${menu.id}`)
 }
+
+async function toggleTenantFavorite(tenant) {
+    try {
+        const payload = await mahasiswaStore.toggleFavoriteStan(tenant.id)
+        showToast(payload.message || 'Status favorit tenant diperbarui.')
+    } catch (error) {
+        showToast(error.message || 'Gagal memperbarui favorit tenant.')
+    }
+}
 </script>
 
 <template>
@@ -238,9 +253,13 @@ function openMenu(menu) {
                     <button type="button" class="rounded-full px-3 py-2 text-xs font-semibold transition" :class="onlyAvailable ? 'bg-emerald-700 text-white' : 'border border-[#dce4ee] bg-white text-[#475569] hover:bg-[#f5f7fa]'" @click="onlyAvailable = !onlyAvailable">
                         Stok tersedia
                     </button>
+                    <button type="button" class="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold transition" :class="onlyFavorites ? 'bg-rose-600 text-white' : 'border border-[#dce4ee] bg-white text-[#475569] hover:border-rose-200 hover:text-rose-600'" @click="onlyFavorites = !onlyFavorites">
+                        <MahasiswaIcon :name="onlyFavorites ? 'heart-filled' : 'heart'" :size="13"/>
+                        Favorit Saya
+                    </button>
                 </div>
 
-                <button v-if="search || category !== 'Semua' || tenantFilter !== 'Semua Tenant' || sort !== 'rekomendasi' || onlyOpen || onlyAvailable" type="button" class="text-xs font-semibold text-[#0b3c6f] hover:underline" @click="resetAllFilters">
+                <button v-if="search || category !== 'Semua' || tenantFilter !== 'Semua Tenant' || sort !== 'rekomendasi' || onlyOpen || onlyAvailable || onlyFavorites" type="button" class="text-xs font-semibold text-[#0b3c6f] hover:underline" @click="resetAllFilters">
                     Reset filter
                 </button>
             </div>
@@ -260,14 +279,39 @@ function openMenu(menu) {
                                 {{ tenant.is_open ? 'Buka' : 'Tutup' }}
                             </span>
                         </div>
-                        <p class="mt-0.5 text-xs text-[#66758a]">
-                            {{ tenant.kategori }} · {{ tenant.menus.length }} menu ditampilkan · {{ tenant.eta }}
+                        <p class="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-[#66758a]">
+                            <span>{{ tenant.kategori }}</span>
+                            <span>·</span>
+                            <span>{{ tenant.menus.length }} menu ditampilkan</span>
+                            <span>·</span>
+                            <span>{{ tenant.eta }}</span>
+                            <span>·</span>
+                            <span class="inline-flex items-center gap-1 font-semibold text-[#111827]">
+                                <MahasiswaIcon name="star-filled" :size="12" class="text-amber-500"/>
+                                <template v-if="Number(tenant.rating_count) > 0">
+                                    {{ Number(tenant.rating_avg).toFixed(1) }} ({{ tenant.rating_count }})
+                                </template>
+                                <template v-else>Belum ada ulasan</template>
+                            </span>
                         </p>
                     </div>
 
-                    <button type="button" class="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[#dce4ee] px-3.5 text-sm font-semibold text-[#0b3c6f] hover:bg-[#f5f7fa]" @click="router.visit(`/mahasiswa/tenant/${tenant.id}`)">
-                        Lihat tenant <MahasiswaIcon name="chevron-right" :size="14"/>
-                    </button>
+                    <div class="flex shrink-0 items-center gap-2">
+                        <button
+                            type="button"
+                            class="flex h-10 w-10 items-center justify-center rounded-lg border transition"
+                            :class="mahasiswaStore.isStanFavorite(tenant.id) ? 'border-rose-200 bg-rose-50 text-rose-600' : 'border-[#dce4ee] bg-white text-[#64748b] hover:border-rose-200 hover:text-rose-600'"
+                            :aria-label="mahasiswaStore.isStanFavorite(tenant.id) ? `Hapus ${tenant.nama_stan} dari favorit` : `Simpan ${tenant.nama_stan} ke favorit`"
+                            :aria-pressed="mahasiswaStore.isStanFavorite(tenant.id)"
+                            @click="toggleTenantFavorite(tenant)"
+                        >
+                            <MahasiswaIcon :name="mahasiswaStore.isStanFavorite(tenant.id) ? 'heart-filled' : 'heart'" :size="16"/>
+                        </button>
+
+                        <button type="button" class="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[#dce4ee] px-3.5 text-sm font-semibold text-[#0b3c6f] hover:bg-[#f5f7fa]" @click="router.visit(`/mahasiswa/tenant/${tenant.id}`)">
+                            Lihat tenant <MahasiswaIcon name="chevron-right" :size="14"/>
+                        </button>
+                    </div>
                 </div>
 
                 <div class="space-y-2.5">

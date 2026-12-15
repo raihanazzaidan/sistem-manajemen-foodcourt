@@ -2,10 +2,11 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Pesanan extends Model
 {
@@ -70,5 +71,10 @@ class Pesanan extends Model
     public function menuPesanans(): HasMany
     {
         return $this->hasMany(MenuPesanan::class, 'id_pesanan');
+    }
+
+    public function ulasan(): HasOne
+    {
+        return $this->hasOne(Ulasan::class, 'id_pesanan');
     }
 }

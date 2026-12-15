@@ -131,9 +131,13 @@ const state = reactive({
     cartError: '',
     orders: [],
     activeOrder: null,
+    favoriteMenuIds: [],
+    favoriteStanIds: [],
+    favoritesLoaded: false,
 })
 
 let cartFetchPromise = null
+let favoritesFetchPromise = null
 
 function findCartItem(itemIdOrMenuId) {
     return (
@@ -152,7 +156,11 @@ export const mahasiswaStore = {
         state.cartError = ''
         state.orders = []
         state.activeOrder = null
+        state.favoriteMenuIds = []
+        state.favoriteStanIds = []
+        state.favoritesLoaded = false
         cartFetchPromise = null
+        favoritesFetchPromise = null
     },
 
     async fetchCart(force = false) {
@@ -297,6 +305,93 @@ export const mahasiswaStore = {
             method: 'POST',
             body,
         })
+    },
+
+    async reorderTransaction(kodeTransaksi) {
+        const payload = await apiRequest(`/api/transaksi/${encodeURIComponent(kodeTransaksi)}/pesan-ulang`, {
+            method: 'POST',
+        })
+        await this.fetchCart(true)
+        return payload
+    },
+
+    async submitReview(pesananId, { rating, komentar = '' }) {
+        return apiRequest(`/api/pesanan/${Number(pesananId)}/ulasan`, {
+            method: 'POST',
+            body: {
+                rating: Number(rating),
+                komentar: komentar ? String(komentar).trim() : null,
+            },
+        })
+    },
+
+    async fetchFavorites(force = false) {
+        if (state.favoritesLoaded && !force) {
+            return {
+                menu_ids: state.favoriteMenuIds,
+                stan_ids: state.favoriteStanIds,
+            }
+        }
+        if (favoritesFetchPromise && !force) return favoritesFetchPromise
+        favoritesFetchPromise = apiRequest('/api/favorit')
+            .then(payload => {
+                state.favoriteMenuIds = Array.isArray(payload.data?.menu_ids) ? payload.data.menu_ids.map(Number) : []
+                state.favoriteStanIds = Array.isArray(payload.data?.stan_ids) ? payload.data.stan_ids.map(Number) : []
+                state.favoritesLoaded = true
+                return payload.data
+            })
+            .catch(() => ({
+                menu_ids: state.favoriteMenuIds,
+                stan_ids: state.favoriteStanIds,
+            }))
+            .finally(() => {
+                favoritesFetchPromise = null
+            })
+        return favoritesFetchPromise
+    },
+
+    async toggleFavoriteMenu(menuId) {
+        const id = Number(menuId)
+        const previous = [...state.favoriteMenuIds]
+        const exists = previous.includes(id)
+        state.favoriteMenuIds = exists ? previous.filter(item => item !== id) : [...previous, id]
+
+        try {
+            const payload = await apiRequest(`/api/favorit/menu/${id}`, { method: 'POST' })
+            if (Array.isArray(payload.data?.menu_ids)) {
+                state.favoriteMenuIds = payload.data.menu_ids.map(Number)
+            }
+            return payload
+        } catch (error) {
+            state.favoriteMenuIds = previous
+            throw error
+        }
+    },
+
+    async toggleFavoriteStan(stanId) {
+        const id = Number(stanId)
+        const previous = [...state.favoriteStanIds]
+        const exists = previous.includes(id)
+        state.favoriteStanIds = exists ? previous.filter(item => item !== id) : [...previous, id]
+
+        try {
+            const payload = await apiRequest(`/api/favorit/stan/${id}`, { method: 'POST' })
+            if (Array.isArray(payload.data?.stan_ids)) {
+                state.favoriteStanIds = payload.data.stan_ids.map(Number)
+            }
+            return payload
+        } catch (error) {
+            state.favoriteStanIds = previous
+            throw error
+        }
+    },
+
+    isMenuFavorite(menuId) {
+        return state.favoriteMenuIds.includes(Number(menuId))
+    },
+
+    isStanFavorite(stanId) {
+        return state.favoriteStanIds.includes(Number(stanId))
     },
 
     async updateProfile(data) {

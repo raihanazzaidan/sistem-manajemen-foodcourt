@@ -330,6 +330,19 @@ onBeforeUnmount(() => {
                     <p v-if="cancelOrderError" class="mt-2 text-xs font-medium text-rose-700">{{ cancelOrderError }}</p>
                 </div>
 
+                <div v-else-if="order.status_pembayaran === 'paid'" class="flex flex-wrap items-center justify-between gap-3 border-t border-[#edf1f6] bg-[#fafbfd] px-4 py-3 sm:px-5">
+                    <p class="text-xs text-[#66758a]">Pembayaran telah terkonfirmasi. Anda dapat melihat atau mencetak bukti transaksi.</p>
+                    <a
+                        :href="`/mahasiswa/struk/${encodeURIComponent(order.kode_transaksi)}`"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[#dce4ee] bg-white px-3.5 text-xs font-semibold text-[#0b3c6f] transition hover:bg-[#edf3fa]"
+                    >
+                        <MahasiswaIcon name="receipt" :size="14"/>
+                        Lihat / Cetak Struk
+                    </a>
+                </div>
+
                 <!-- EXPIRED / CANCELLED / REFUNDED -->
                 <div v-else-if="['expired', 'cancelled', 'failed', 'refunded'].includes(order.status_pembayaran)" class="flex flex-wrap items-center justify-between gap-3 border-t border-rose-200 bg-rose-50 px-4 py-3 sm:px-5">
                     <div>

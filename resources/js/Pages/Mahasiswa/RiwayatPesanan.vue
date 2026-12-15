@@ -6,7 +6,7 @@ import 'lenis/dist/lenis.css'
 import { Head, Link, router } from '@inertiajs/vue3'
 import MahasiswaLayout from '../../Layouts/MahasiswaLayout.vue'
 import MahasiswaIcon from '../../Components/Mahasiswa/MahasiswaIcon.vue'
-import { formatRupiah, imageUrl } from '../../Utils/mahasiswa'
+import { formatRupiah, imageUrl, mahasiswaStore } from '../../Utils/mahasiswa'
 
 defineOptions({ layout: MahasiswaLayout })
 
@@ -18,6 +18,61 @@ const props = defineProps({
 
 const filter = ref(props.activeFilter || 'Semua')
 const transaksiList = ref(props.transaksis || [])
+const reorderingKode = ref('')
+const activeReviewPesananId = ref(null)
+const reviewRating = ref(5)
+const reviewComment = ref('')
+const submittingReview = ref(false)
+const toast = ref('')
+let toastTimer = null
+
+function showToast(message) {
+    toast.value = message
+    window.clearTimeout(toastTimer)
+    toastTimer = window.setTimeout(() => { toast.value = '' }, 3400)
+}
+
+async function reorder(order) {
+    if (!order?.kode_transaksi || reorderingKode.value) return
+    reorderingKode.value = order.kode_transaksi
+    try {
+        const payload = await mahasiswaStore.reorderTransaction(order.kode_transaksi)
+        showToast(payload.message || 'Menu berhasil ditambahkan ke keranjang.')
+    } catch (error) {
+        showToast(error.message || 'Gagal menambahkan pesanan ke keranjang.')
+    } finally {
+        reorderingKode.value = ''
+    }
+}
+
+function openReviewForm(pesanan) {
+    if (activeReviewPesananId.value === pesanan.id) {
+        activeReviewPesananId.value = null
+        return
+    }
+    activeReviewPesananId.value = pesanan.id
+    reviewRating.value = 5
+    reviewComment.value = ''
+}
+
+async function submitReview(pesanan) {
+    if (!pesanan?.id || submittingReview.value) return
+    submittingReview.value = true
+    try {
+        const payload = await mahasiswaStore.submitReview(pesanan.id, {
+            rating: reviewRating.value,
+            komentar: reviewComment.value,
+        })
+        pesanan.ulasan = payload.data
+        activeReviewPesananId.value = null
+        reviewComment.value = ''
+        showToast(payload.message || 'Ulasan berhasil disimpan.')
+    } catch (error) {
+        showToast(error.message || 'Gagal mengirim ulasan.')
+    } finally {
+        submittingReview.value = false
+    }
+}
 
 let lenisInstance = null
 let revealObserver = null
@@ -301,6 +356,82 @@ onBeforeUnmount(() => {
                                 {{ formatRupiah(item.harga * item.jumlah) }}
                             </span>
                         </div>
+
+                        <div v-if="pesanan.status === 'selesai'" class="bg-[#fafbfd] py-3">
+                            <div v-if="pesanan.ulasan" class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <div class="flex min-w-0 items-center gap-2">
+                                    <span class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 font-bold text-amber-700 ring-1 ring-inset ring-amber-200">
+                                        <MahasiswaIcon name="star-filled" :size="12" class="text-amber-500"/>
+                                        {{ pesanan.ulasan.rating }}/5
+                                    </span>
+                                    <span class="truncate text-[#66758a]">
+                                        {{ pesanan.ulasan.komentar || `Ulasan untuk ${pesanan.stan?.nama_stan || 'tenant'}` }}
+                                    </span>
+                                </div>
+                                <span class="text-[11px] font-medium text-emerald-700">Sudah diulas</span>
+                            </div>
+
+                            <div v-else>
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-xs text-[#66758a]">
+                                        Bagaimana pesanan dari <strong class="font-semibold text-[#111827]">{{ pesanan.stan?.nama_stan || 'tenant' }}</strong>?
+                                    </span>
+                                    <button
+                                        type="button"
+                                        class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#dce4ee] bg-white px-3 text-xs font-semibold text-[#0b3c6f] transition hover:bg-[#edf3fa]"
+                                        @click="openReviewForm(pesanan)"
+                                    >
+                                        <MahasiswaIcon name="star" :size="13"/>
+                                        {{ activeReviewPesananId === pesanan.id ? 'Tutup' : 'Beri Ulasan' }}
+                                    </button>
+                                </div>
+
+                                <form v-if="activeReviewPesananId === pesanan.id" class="mt-3 space-y-2.5 rounded-xl border border-[#dce4ee] bg-white p-3" @submit.prevent="submitReview(pesanan)">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="text-xs font-semibold text-[#111827]">Rating:</span>
+                                        <div class="flex items-center gap-1">
+                                            <button
+                                                v-for="star in 5"
+                                                :key="star"
+                                                type="button"
+                                                class="rounded p-1 transition hover:scale-110"
+                                                :class="star <= reviewRating ? 'text-amber-500' : 'text-[#cbd5e1]'"
+                                                :aria-label="`Beri ${star} bintang`"
+                                                @click="reviewRating = star"
+                                            >
+                                                <MahasiswaIcon :name="star <= reviewRating ? 'star-filled' : 'star'" :size="18"/>
+                                            </button>
+                                        </div>
+                                        <span class="text-xs font-semibold text-[#66758a]">{{ reviewRating }} / 5</span>
+                                    </div>
+
+                                    <input
+                                        v-model="reviewComment"
+                                        type="text"
+                                        maxlength="500"
+                                        placeholder="Tulis komentar singkat (opsional)..."
+                                        class="h-9 w-full rounded-lg border border-[#dce4ee] bg-[#fafbfd] px-3 text-xs text-[#111827] outline-none focus:border-[#0b3c6f]"
+                                    >
+
+                                    <div class="flex justify-end gap-2">
+                                        <button
+                                            type="button"
+                                            class="h-8 rounded-lg border border-[#dce4ee] px-3 text-xs font-semibold text-[#66758a] hover:bg-[#f5f7fa]"
+                                            @click="activeReviewPesananId = null"
+                                        >
+                                            Batal
+                                        </button>
+                                        <button
+                                            type="submit"
+                                            class="h-8 rounded-lg bg-[#0b3c6f] px-3.5 text-xs font-semibold text-white transition hover:bg-[#164d80] disabled:bg-slate-300"
+                                            :disabled="submittingReview"
+                                        >
+                                            {{ submittingReview ? 'Mengirim...' : 'Kirim Ulasan' }}
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
                     </template>
                 </div>
 
@@ -316,14 +447,38 @@ onBeforeUnmount(() => {
                         </p>
                     </div>
 
-                    <button
-                        type="button"
-                        class="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-[#0b3c6f] px-4 text-sm font-semibold text-white transition hover:bg-[#164d80]"
-                        @click="router.visit(order.status_pembayaran === 'pending' ? `/mahasiswa/pembayaran?order=${encodeURIComponent(order.kode_transaksi)}` : `/mahasiswa/status-pesanan/${encodeURIComponent(order.kode_transaksi)}`)"
-                    >
-                        {{ order.status_pembayaran === 'pending' ? 'Lanjutkan bayar' : 'Detail status' }}
-                        <MahasiswaIcon name="chevron-right" :size="15"/>
-                    </button>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <a
+                            v-if="order.status_pembayaran === 'paid'"
+                            :href="`/mahasiswa/struk/${encodeURIComponent(order.kode_transaksi)}`"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[#dce4ee] bg-white px-3.5 text-sm font-semibold text-[#0b3c6f] transition hover:bg-[#edf3fa]"
+                        >
+                            <MahasiswaIcon name="receipt" :size="15"/>
+                            Struk
+                        </a>
+
+                        <button
+                            v-if="summaryStatus(order) === 'selesai'"
+                            type="button"
+                            class="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[#dce4ee] bg-white px-3.5 text-sm font-semibold text-[#0b3c6f] transition hover:bg-[#edf3fa] disabled:cursor-not-allowed disabled:opacity-60"
+                            :disabled="reorderingKode === order.kode_transaksi"
+                            @click="reorder(order)"
+                        >
+                            <MahasiswaIcon name="cart" :size="15"/>
+                            {{ reorderingKode === order.kode_transaksi ? 'Memproses...' : 'Pesan Lagi' }}
+                        </button>
+
+                        <button
+                            type="button"
+                            class="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-[#0b3c6f] px-4 text-sm font-semibold text-white transition hover:bg-[#164d80]"
+                            @click="router.visit(order.status_pembayaran === 'pending' ? `/mahasiswa/pembayaran?order=${encodeURIComponent(order.kode_transaksi)}` : `/mahasiswa/status-pesanan/${encodeURIComponent(order.kode_transaksi)}`)"
+                        >
+                            {{ order.status_pembayaran === 'pending' ? 'Lanjutkan bayar' : 'Detail status' }}
+                            <MahasiswaIcon name="chevron-right" :size="15"/>
+                        </button>
+                    </div>
                 </div>
             </article>
         </section>
@@ -381,6 +536,11 @@ onBeforeUnmount(() => {
                 </span>
             </div>
         </div>
+    </div>
+
+    <div v-if="toast" class="fixed inset-x-3 z-[80] flex items-center justify-between gap-3 rounded-xl bg-[#111827] px-4 py-3 text-sm font-medium text-white shadow-xl sm:inset-x-auto sm:left-1/2 sm:w-auto sm:max-w-md sm:-translate-x-1/2" :class="mahasiswaStore.itemCount > 0 ? 'bottom-24' : 'bottom-5'">
+        <span class="min-w-0 flex-1">{{ toast }}</span>
+        <Link href="/mahasiswa/cart" class="shrink-0 font-bold text-[#f6c453] hover:underline">Lihat keranjang →</Link>
     </div>
 </template>
 

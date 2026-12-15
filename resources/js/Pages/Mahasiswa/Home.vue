@@ -99,6 +99,7 @@ function initLenisScroll() {
 
 const quickFilters = [
     { id: 'all', label: 'Semua menu' },
+    { id: 'favorite', label: 'Favorit Saya' },
     { id: 'cheap', label: 'Termurah' },
     { id: 'budget', label: 'Di bawah Rp15 ribu' },
     { id: 'available', label: 'Stok tersedia' },
@@ -155,9 +156,11 @@ function matchesMenu(menu, tenant) {
     const categoryMatch = activeCategory.value === 'Semua' || menu.kategori === activeCategory.value
 
     const filterMatch = activeQuickFilter.value === 'all'
-        || (activeQuickFilter.value === 'cheap' ? true
-            : activeQuickFilter.value === 'budget' ? Number(menu.harga) < 15000
-                : activeQuickFilter.value === 'available' ? Number(menu.stok) > 0 : true)
+        || (activeQuickFilter.value === 'favorite'
+            ? (mahasiswaStore.isMenuFavorite(menu.id) || mahasiswaStore.isStanFavorite(tenant.id))
+            : activeQuickFilter.value === 'cheap' ? true
+                : activeQuickFilter.value === 'budget' ? Number(menu.harga) < 15000
+                    : activeQuickFilter.value === 'available' ? Number(menu.stok) > 0 : true)
 
     const searchMatch = !keyword || `${menu.nama_menu} ${menu.deskripsi} ${tenant.nama_stan} ${tenant.kategori}`.toLowerCase().includes(keyword)
 
@@ -184,7 +187,15 @@ const visibleMenus = computed(() => visibleTenants.value.flatMap(tenant => tenan
 
 const featuredMenus = computed(() => [...visibleMenus.value]
     .sort((a, b) => activeQuickFilter.value === 'cheap' ? a.harga - b.harga : b.stok - a.stok)
-    .slice(0, 4))
+    .slice(0, 10))
+
+const featuredScroller = ref(null)
+
+function scrollFeatured(direction) {
+    const el = featuredScroller.value
+    if (!el) return
+    el.scrollBy({ left: direction * 360, behavior: 'smooth' })
+}
 
 const failedCategoryImages = ref({})
 
@@ -241,6 +252,24 @@ function selectQuickFilter(filterId) {
     activeQuickFilter.value = filterId
 }
 
+async function toggleFavoriteMenu(menu) {
+    try {
+        const payload = await mahasiswaStore.toggleFavoriteMenu(menu.id)
+        showToast(payload.message || 'Status favorit menu diperbarui.')
+    } catch (error) {
+        showToast(error.message || 'Gagal memperbarui favorit menu.')
+    }
+}
+
+async function toggleFavoriteStan(tenant) {
+    try {
+        const payload = await mahasiswaStore.toggleFavoriteStan(tenant.id)
+        showToast(payload.message || 'Status favorit tenant diperbarui.')
+    } catch (error) {
+        showToast(error.message || 'Gagal memperbarui favorit tenant.')
+    }
+}
+
 function openRecentOrder(order) {
     if (!order?.kode_transaksi || order.kode_transaksi === '-') return
     router.visit(
@@ -248,6 +277,48 @@ function openRecentOrder(order) {
             ? `/mahasiswa/pembayaran?order=${encodeURIComponent(order.kode_transaksi)}`
             : `/mahasiswa/status-pesanan/${encodeURIComponent(order.kode_transaksi)}`
     )
+}
+
+const recentReviewsMap = ref({})
+const activeRecentReviewId = ref(null)
+const recentReviewRating = ref(5)
+const recentReviewComment = ref('')
+const submittingRecentReview = ref(false)
+
+function getOrderReview(order) {
+    return recentReviewsMap.value[order.id] ?? order.ulasan ?? null
+}
+
+function openRecentReview(order) {
+    if (activeRecentReviewId.value === order.id) {
+        activeRecentReviewId.value = null
+        return
+    }
+    activeRecentReviewId.value = order.id
+    recentReviewRating.value = 5
+    recentReviewComment.value = ''
+}
+
+async function submitRecentReview(order) {
+    if (!order?.id || submittingRecentReview.value) return
+    submittingRecentReview.value = true
+    try {
+        const payload = await mahasiswaStore.submitReview(order.id, {
+            rating: recentReviewRating.value,
+            komentar: recentReviewComment.value,
+        })
+        recentReviewsMap.value[order.id] = {
+            rating: payload.data?.rating ?? recentReviewRating.value,
+            komentar: payload.data?.komentar ?? (recentReviewComment.value.trim() || null),
+        }
+        activeRecentReviewId.value = null
+        recentReviewComment.value = ''
+        showToast(payload.message || 'Ulasan berhasil disimpan.')
+    } catch (error) {
+        showToast(error.message || 'Gagal mengirim ulasan.')
+    } finally {
+        submittingRecentReview.value = false
+    }
 }
 
 function resetFilters() {
@@ -364,7 +435,7 @@ onBeforeUnmount(() => {
             </span>
         </div>
 
-        <section v-reveal="110" class="flex justify-center">
+        <section v-reveal="110" class="sticky -top-5 z-30 -mx-4 flex justify-center bg-[#f5f7fa]/95 px-4 pt-1.5 pb-2.5 backdrop-blur-sm sm:-top-7 sm:-mx-6 sm:px-6 lg:-top-8 lg:-mx-8 lg:px-8 xl:-mx-9 xl:px-9">
             <label class="flex h-12 w-full max-w-[950px] items-center gap-3 rounded-full border border-[#d9e0e8] bg-white px-5 shadow-sm transition focus-within:border-[#0b3c6f] focus-within:shadow-md sm:h-[56px] sm:px-6">
                 <MahasiswaIcon name="search" :size="20" class="shrink-0 text-[#64748b]"/>
                 <input v-model="search" type="search" placeholder="Cari menu atau nama tenant..." class="min-w-0 flex-1 bg-transparent text-[13px] text-[#172033] outline-none placeholder:text-[#94a3b8] sm:text-sm">
@@ -407,16 +478,70 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
-                <button v-for="order in recentOrders.slice(0, 3)" :key="order.id" type="button" class="flex items-center justify-between gap-3 rounded-xl border border-[#e1e7ef] bg-white p-3.5 text-left transition hover:border-[#b8c9dc] hover:shadow-sm" :disabled="!order.kode_transaksi || order.kode_transaksi === '-'" @click="openRecentOrder(order)">
-                    <div class="min-w-0 flex-1">
-                        <p class="truncate text-xs font-bold text-[#172033]">{{ order.nama_stan }} · {{ order.nomor_antrean }}</p>
-                        <p class="mt-0.5 truncate text-[11px] text-[#66758a]">{{ order.kode_transaksi }} · {{ order.created_at }}</p>
+                <article v-for="order in recentOrders.slice(0, 3)" :key="order.id" class="rounded-xl border border-[#e1e7ef] bg-white p-3.5 transition hover:border-[#b8c9dc] hover:shadow-sm">
+                    <div class="flex items-center justify-between gap-3">
+                        <button type="button" class="min-w-0 flex-1 text-left" :disabled="!order.kode_transaksi || order.kode_transaksi === '-'" @click="openRecentOrder(order)">
+                            <p class="truncate text-xs font-bold text-[#172033]">{{ order.nama_stan }} · {{ order.nomor_antrean }}</p>
+                            <p class="mt-0.5 truncate text-[11px] text-[#66758a]">{{ order.kode_transaksi }} · {{ order.created_at }}</p>
+                        </button>
+
+                        <div class="shrink-0 text-right">
+                            <div class="flex items-center justify-end gap-1.5">
+                                <span class="inline-block rounded-full bg-[#edf3fa] px-2.5 py-0.5 text-[10px] font-semibold capitalize text-[#0b3c6f]">{{ order.status }}</span>
+                                <template v-if="order.status === 'selesai'">
+                                    <span v-if="getOrderReview(order)" class="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 ring-1 ring-inset ring-amber-200">
+                                        <MahasiswaIcon name="star-filled" :size="10" class="text-amber-500"/>
+                                        {{ getOrderReview(order).rating }}/5
+                                    </span>
+                                    <button
+                                        v-else
+                                        type="button"
+                                        class="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 transition hover:bg-amber-100"
+                                        @click.stop="openRecentReview(order)"
+                                    >
+                                        <MahasiswaIcon name="star" :size="10" class="text-amber-500"/>
+                                        Beri Rating
+                                    </button>
+                                </template>
+                            </div>
+                            <p class="mt-1 text-xs font-bold text-[#172033]">{{ formatRupiah(order.total_harga) }}</p>
+                        </div>
                     </div>
-                    <div class="shrink-0 text-right">
-                        <span class="inline-block rounded-full bg-[#edf3fa] px-2.5 py-0.5 text-[10px] font-semibold capitalize text-[#0b3c6f]">{{ order.status }}</span>
-                        <p class="mt-1 text-xs font-bold text-[#172033]">{{ formatRupiah(order.total_harga) }}</p>
-                    </div>
-                </button>
+
+                    <form v-if="activeRecentReviewId === order.id" class="mt-3 space-y-2 border-t border-[#edf1f6] pt-2.5" @submit.prevent="submitRecentReview(order)">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-0.5">
+                                <button
+                                    v-for="star in 5"
+                                    :key="star"
+                                    type="button"
+                                    class="rounded p-0.5 transition hover:scale-110"
+                                    :class="star <= recentReviewRating ? 'text-amber-500' : 'text-[#cbd5e1]'"
+                                    :aria-label="`Beri ${star} bintang`"
+                                    @click="recentReviewRating = star"
+                                >
+                                    <MahasiswaIcon :name="star <= recentReviewRating ? 'star-filled' : 'star'" :size="16"/>
+                                </button>
+                            </div>
+                            <span class="text-[11px] font-semibold text-[#66758a]">{{ recentReviewRating }}/5</span>
+                        </div>
+                        <input
+                            v-model="recentReviewComment"
+                            type="text"
+                            maxlength="500"
+                            placeholder="Komentar singkat (opsional)..."
+                            class="h-8 w-full rounded-lg border border-[#dce4ee] bg-[#fafbfd] px-2.5 text-xs text-[#111827] outline-none focus:border-[#0b3c6f]"
+                        >
+                        <div class="flex justify-end gap-1.5">
+                            <button type="button" class="h-7 rounded-md border border-[#dce4ee] px-2.5 text-[11px] font-semibold text-[#66758a] hover:bg-[#f5f7fa]" @click="activeRecentReviewId = null">
+                                Batal
+                            </button>
+                            <button type="submit" class="h-7 rounded-md bg-[#0b3c6f] px-3 text-[11px] font-semibold text-white hover:bg-[#164d80] disabled:bg-slate-300" :disabled="submittingRecentReview">
+                                {{ submittingRecentReview ? 'Mengirim...' : 'Kirim' }}
+                            </button>
+                        </div>
+                    </form>
+                </article>
             </div>
         </section>
 
@@ -509,15 +634,50 @@ onBeforeUnmount(() => {
                     <h2 class="text-base font-bold text-[#172033] sm:text-lg">Rekomendasi untukmu</h2>
                     <p class="mt-0.5 text-xs text-[#66758a] sm:text-[13px]">Menu pilihan dari berbagai tenant Foodcourt UNESA.</p>
                 </div>
-                <Link href="/mahasiswa/menu" class="shrink-0 text-xs font-semibold text-[#0b3c6f] hover:underline sm:text-[13px]">Lihat semua</Link>
+                <div class="flex items-center gap-2">
+                    <div class="hidden items-center gap-1 sm:flex">
+                        <button
+                            type="button"
+                            aria-label="Geser rekomendasi ke kiri"
+                            class="flex h-8 w-8 items-center justify-center rounded-full border border-[#dce4ee] bg-white text-[#0b3c6f] transition hover:bg-[#edf3fa]"
+                            @click="scrollFeatured(-1)"
+                        >
+                            <MahasiswaIcon name="chevron-left" :size="15"/>
+                        </button>
+                        <button
+                            type="button"
+                            aria-label="Geser rekomendasi ke kanan"
+                            class="flex h-8 w-8 items-center justify-center rounded-full border border-[#dce4ee] bg-white text-[#0b3c6f] transition hover:bg-[#edf3fa]"
+                            @click="scrollFeatured(1)"
+                        >
+                            <MahasiswaIcon name="chevron-right" :size="15"/>
+                        </button>
+                    </div>
+                    <Link href="/mahasiswa/menu" class="shrink-0 text-xs font-semibold text-[#0b3c6f] hover:underline sm:text-[13px]">Lihat semua</Link>
+                </div>
             </div>
 
-            <div class="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4 2xl:grid-cols-5">
-                <article v-for="(item, index) in featuredMenus" :key="item.id" v-reveal="index * 65" class="group min-w-0 overflow-hidden rounded-xl border border-[#e5eaf1] bg-white transition hover:border-[#c8d7e8] hover:shadow-md">
-                    <button type="button" class="relative block aspect-[1.18/1] w-full overflow-hidden bg-[#edf3fa] text-left" @click="selectMenu(item)">
-                        <img :src="item.foto" :alt="item.nama_menu" loading="lazy" class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]">
-                        <span class="absolute left-2 top-2 max-w-[calc(100%-16px)] truncate rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-bold text-[#0b3c6f] shadow-sm">{{ item.kategori }}</span>
-                    </button>
+            <div
+                ref="featuredScroller"
+                class="flex min-w-0 snap-x snap-mandatory gap-3 overflow-x-auto pb-1.5 scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-4"
+            >
+                <article v-for="(item, index) in featuredMenus" :key="item.id" v-reveal="index * 65" class="group w-[172px] shrink-0 snap-start overflow-hidden rounded-xl border border-[#e5eaf1] bg-white transition hover:border-[#c8d7e8] hover:shadow-md sm:w-[205px] lg:w-[220px]">
+                    <div class="relative aspect-[1.18/1] w-full overflow-hidden bg-[#edf3fa]">
+                        <button type="button" class="block h-full w-full text-left" @click="selectMenu(item)">
+                            <img :src="item.foto" :alt="item.nama_menu" loading="lazy" class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]">
+                        </button>
+                        <span class="pointer-events-none absolute left-2 top-2 max-w-[calc(100%-48px)] truncate rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-bold text-[#0b3c6f] shadow-sm">{{ item.kategori }}</span>
+                        <button
+                            type="button"
+                            class="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white/95 shadow-sm transition hover:scale-105"
+                            :class="mahasiswaStore.isMenuFavorite(item.id) ? 'text-rose-600' : 'text-[#64748b] hover:text-rose-600'"
+                            :aria-label="mahasiswaStore.isMenuFavorite(item.id) ? `Hapus ${item.nama_menu} dari favorit` : `Simpan ${item.nama_menu} ke favorit`"
+                            :aria-pressed="mahasiswaStore.isMenuFavorite(item.id)"
+                            @click.stop="toggleFavoriteMenu(item)"
+                        >
+                            <MahasiswaIcon :name="mahasiswaStore.isMenuFavorite(item.id) ? 'heart-filled' : 'heart'" :size="15"/>
+                        </button>
+                    </div>
 
                     <div class="space-y-1.5 p-2.5 sm:p-3">
                         <div class="flex items-center justify-between gap-1 text-[11px] text-[#66758a] sm:text-xs">
@@ -574,12 +734,31 @@ onBeforeUnmount(() => {
                                 <span>{{ tenant.allMenus.length }} menu</span>
                                 <span>·</span>
                                 <span>{{ tenant.eta }}</span>
+                                <span>·</span>
+                                <span class="inline-flex items-center gap-1 font-semibold text-[#172033]">
+                                    <MahasiswaIcon name="star-filled" :size="12" class="text-amber-500"/>
+                                    <template v-if="Number(tenant.rating_count) > 0">
+                                        {{ Number(tenant.rating_avg).toFixed(1) }} ({{ tenant.rating_count }})
+                                    </template>
+                                    <template v-else>Belum ada ulasan</template>
+                                </span>
                             </div>
                         </div>
 
                         <span class="hidden shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold sm:inline-flex" :class="tenant.is_open ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'">
                             <span class="h-1.5 w-1.5 rounded-full" :class="tenant.is_open ? 'bg-emerald-500' : 'bg-rose-500'"></span>{{ tenant.is_open ? 'Buka' : 'Tutup' }}
                         </span>
+
+                        <button
+                            type="button"
+                            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition sm:h-10 sm:w-10"
+                            :class="mahasiswaStore.isStanFavorite(tenant.id) ? 'border-rose-200 bg-rose-50 text-rose-600' : 'border-[#dce4ee] bg-white text-[#64748b] hover:border-rose-200 hover:text-rose-600'"
+                            :aria-label="mahasiswaStore.isStanFavorite(tenant.id) ? `Hapus ${tenant.nama_stan} dari favorit` : `Simpan ${tenant.nama_stan} ke favorit`"
+                            :aria-pressed="mahasiswaStore.isStanFavorite(tenant.id)"
+                            @click="toggleFavoriteStan(tenant)"
+                        >
+                            <MahasiswaIcon :name="mahasiswaStore.isStanFavorite(tenant.id) ? 'heart-filled' : 'heart'" :size="16"/>
+                        </button>
 
                         <button type="button" class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[#dce4ee] px-3 text-xs font-semibold text-[#0b3c6f] transition hover:bg-[#edf3fa] sm:h-10 sm:px-3.5 sm:text-[13px]" @click="selectTenant(tenant)">
                             Lihat tenant <MahasiswaIcon name="chevron-right" :size="14"/>

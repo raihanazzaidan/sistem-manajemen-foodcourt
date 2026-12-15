@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Stan;
 
 use App\Http\Controllers\Controller;
+use App\Mail\StrukTransaksiMail;
 use App\Models\Meja;
 use App\Models\Menu;
 use App\Models\Pesanan;
@@ -16,6 +17,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -75,7 +78,8 @@ class PesananController extends Controller
 
                 return $query->whereBetween('created_at', [$start, $end]);
             })
-            ->oldest()
+            ->latest()
+            ->orderByDesc('id')
             ->get();
 
         return response()->json([
@@ -109,7 +113,9 @@ class PesananController extends Controller
 
         $newStatus = $validated['status'];
 
-        $updatedPesanan = DB::transaction(function () use ($pesanan, $newStatus): Pesanan {
+        $completedTransaksiId = null;
+
+        $updatedPesanan = DB::transaction(function () use ($pesanan, $newStatus, &$completedTransaksiId): Pesanan {
             /** @var Pesanan $lockedPesanan */
             $lockedPesanan = Pesanan::query()
                 ->with('menuPesanans')
@@ -189,6 +195,9 @@ class PesananController extends Controller
                             ->exists();
 
                         if (! $hasIncompleteOrders) {
+                            if ($lockedTransaksi->status !== 'selesai') {
+                                $completedTransaksiId = $lockedTransaksi->id;
+                            }
                             $lockedTransaksi->update(['status' => 'selesai']);
                         }
                     }
@@ -208,6 +217,9 @@ class PesananController extends Controller
                         ->exists();
 
                     if (! $hasIncompleteOrders) {
+                        if ($lockedTransaksi->status !== 'selesai') {
+                            $completedTransaksiId = $lockedTransaksi->id;
+                        }
                         $lockedTransaksi->update(['status' => 'selesai']);
                     }
                 }
@@ -228,6 +240,24 @@ class PesananController extends Controller
             $user,
             ['pesanan_id' => $updatedPesanan->id, 'status' => $newStatus]
         );
+
+        if ($completedTransaksiId !== null) {
+            $completedTransaksi = Transaksi::query()
+                ->with(['pembeli.mahasiswa', 'pesanans.stan', 'pesanans.meja', 'pesanans.menuPesanans'])
+                ->find($completedTransaksiId);
+
+            $recipientEmail = $completedTransaksi?->pembeli?->email;
+            if ($completedTransaksi !== null && filled($recipientEmail)) {
+                try {
+                    Mail::to($recipientEmail)->send(new StrukTransaksiMail($completedTransaksi));
+                } catch (\Throwable $e) {
+                    Log::warning('Gagal mengirim email struk digital transaksi.', [
+                        'transaksi_id' => $completedTransaksi->id,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+            }
+        }
 
         return response()->json([
             'success' => true,

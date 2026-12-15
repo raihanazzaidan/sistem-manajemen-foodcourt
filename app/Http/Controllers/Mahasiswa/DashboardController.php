@@ -46,6 +46,7 @@ class DashboardController extends Controller
                 'stan:id,nama_stan',
                 'meja:id,nomor',
                 'transaksi:id,kode_transaksi,status_pembayaran',
+                'ulasan:id,id_pesanan,rating,komentar',
             ])
             ->where('id_pembeli', $user->id)
             ->latest()
@@ -61,6 +62,10 @@ class DashboardController extends Controller
                 'status' => $pesanan->status,
                 'total_harga' => (int) round((float) $pesanan->total_harga),
                 'created_at' => $pesanan->created_at?->timezone('Asia/Jakarta')->translatedFormat('d M Y, H.i') ?? '-',
+                'ulasan' => $pesanan->ulasan ? [
+                    'rating' => (int) $pesanan->ulasan->rating,
+                    'komentar' => $pesanan->ulasan->komentar,
+                ] : null,
             ])
             ->values();
 
@@ -71,6 +76,8 @@ class DashboardController extends Controller
             ->with([
                 'menus' => fn ($query) => $query->orderBy('nama_menu'),
             ])
+            ->withAvg('ulasans', 'rating')
+            ->withCount('ulasans')
             ->where('status', 'aktif')
             ->orderBy('nama_stan')
             ->get();
@@ -100,6 +107,8 @@ class DashboardController extends Controller
                 'estimasi_siap' => $hasPengaturanStan
                     ? ($stan->pengaturanOperasional?->estimasi_siap ?? '10-15 mnt')
                     : '10-15 mnt',
+                'rating_avg' => $stan->ulasans_avg_rating !== null ? round((float) $stan->ulasans_avg_rating, 1) : 0,
+                'rating_count' => (int) ($stan->ulasans_count ?? 0),
                 'menus' => $stan->menus
                     ->where('stok', '>', 0)
                     ->take(4)

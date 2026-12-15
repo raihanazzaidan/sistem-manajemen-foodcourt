@@ -8,8 +8,10 @@ use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\IpaymuWebhookController;
 use App\Http\Controllers\Mahasiswa\CheckoutController;
+use App\Http\Controllers\Mahasiswa\FavoritController;
 use App\Http\Controllers\Mahasiswa\KeranjangController;
 use App\Http\Controllers\Mahasiswa\ProfilController;
+use App\Http\Controllers\Mahasiswa\UlasanController;
 use App\Http\Controllers\MejaController;
 use App\Http\Controllers\MidtransWebhookController;
 use App\Http\Controllers\Stan\MenuController;
@@ -68,6 +70,12 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('transaksi/{kodeTransaksi}/status', [CheckoutController::class, 'checkStatus']);
         Route::post('transaksi/{kodeTransaksi}/batal', [CheckoutController::class, 'cancel']);
         Route::post('transaksi/{kodeTransaksi}/refund', [CheckoutController::class, 'requestRefund']);
+        Route::post('transaksi/{kodeTransaksi}/pesan-ulang', [CheckoutController::class, 'reorder']);
+        Route::post('pesanan/{pesanan}/ulasan', [UlasanController::class, 'store'])->whereNumber('pesanan');
+
+        Route::get('favorit', [FavoritController::class, 'index']);
+        Route::post('favorit/menu/{menu}', [FavoritController::class, 'toggleMenu'])->whereNumber('menu');
+        Route::post('favorit/stan/{stan}', [FavoritController::class, 'toggleStan'])->whereNumber('stan');
 
         Route::put('mahasiswa/profil', [ProfilController::class, 'updateProfile']);
         Route::put('mahasiswa/password', [ProfilController::class, 'updatePassword']);

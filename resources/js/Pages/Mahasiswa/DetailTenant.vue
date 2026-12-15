@@ -11,6 +11,7 @@ defineOptions({ layout: MahasiswaLayout })
 const props = defineProps({
     tenantId: { type: [String, Number], default: null },
     stan: { type: Object, default: null },
+    ratingSummary: { type: Object, default: () => ({ avg: 0, count: 0, reviews: [] }) },
 })
 
 const toast = ref('')
@@ -45,6 +46,18 @@ const tenant = computed(() => {
         })),
     }
 })
+
+const isTenantFavorite = computed(() => tenant.value ? mahasiswaStore.isStanFavorite(tenant.value.id) : false)
+
+async function toggleTenantFavorite() {
+    if (!tenant.value) return
+    try {
+        const payload = await mahasiswaStore.toggleFavoriteStan(tenant.value.id)
+        showToast(payload.message || 'Status favorit tenant diperbarui.')
+    } catch (error) {
+        showToast(error.message || 'Gagal memperbarui favorit tenant.')
+    }
+}
 
 async function addMenu(menu) {
     if (tenant.value && !tenant.value.is_open) {
@@ -93,11 +106,32 @@ function openMenu(menu) {
                         <span>{{ tenant.eta }}</span>
                         <span>·</span>
                         <span>{{ tenant.menus.filter(item => item.stok > 0).length }} menu tersedia</span>
+                        <span>·</span>
+                        <span class="inline-flex items-center gap-1 font-semibold text-[#111827]">
+                            <MahasiswaIcon name="star-filled" :size="13" class="text-amber-500" />
+                            <template v-if="ratingSummary?.count > 0">
+                                {{ Number(ratingSummary.avg).toFixed(1) }} ({{ ratingSummary.count }} ulasan)
+                            </template>
+                            <template v-else>Belum ada ulasan</template>
+                        </span>
                     </div>
                 </div>
-                <Link href="/mahasiswa/cart" class="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0b3c6f] px-4 text-sm font-semibold text-white hover:bg-[#164d80]">
-                    <MahasiswaIcon name="cart" :size="16" /> Keranjang {{ mahasiswaStore.itemCount }}
-                </Link>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button
+                        type="button"
+                        class="inline-flex h-10 items-center gap-2 rounded-lg border px-3.5 text-sm font-semibold transition"
+                        :class="isTenantFavorite ? 'border-rose-200 bg-rose-50 text-rose-600' : 'border-[#dce4ee] bg-white text-[#475569] hover:border-rose-200 hover:text-rose-600'"
+                        :aria-pressed="isTenantFavorite"
+                        @click="toggleTenantFavorite"
+                    >
+                        <MahasiswaIcon :name="isTenantFavorite ? 'heart-filled' : 'heart'" :size="16" />
+                        <span>{{ isTenantFavorite ? 'Difavoritkan' : 'Favoritkan' }}</span>
+                    </button>
+
+                    <Link href="/mahasiswa/cart" class="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0b3c6f] px-4 text-sm font-semibold text-white hover:bg-[#164d80]">
+                        <MahasiswaIcon name="cart" :size="16" /> Keranjang {{ mahasiswaStore.itemCount }}
+                    </Link>
+                </div>
             </div>
         </section>
 
@@ -111,6 +145,34 @@ function openMenu(menu) {
             </div>
             <div v-else class="rounded-xl border border-dashed border-[#cbd5e1] bg-white px-4 py-10 text-center text-sm text-[#66758a]">
                 Tenant ini belum memiliki menu tersedia.
+            </div>
+        </section>
+
+        <section v-if="ratingSummary?.reviews?.length" class="space-y-3">
+            <div class="flex items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-base font-bold text-[#111827] sm:text-lg">Ulasan pembeli</h2>
+                    <p class="mt-0.5 text-xs text-[#66758a]">Penilaian dari mahasiswa yang telah menyelesaikan pesanan.</p>
+                </div>
+                <span class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-700 ring-1 ring-inset ring-amber-200">
+                    <MahasiswaIcon name="star-filled" :size="13" class="text-amber-500" />
+                    {{ Number(ratingSummary.avg).toFixed(1) }} / 5
+                </span>
+            </div>
+
+            <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <article v-for="review in ratingSummary.reviews" :key="review.id" class="rounded-xl border border-[#dce4ee] bg-white p-4 shadow-sm">
+                    <div class="flex items-center justify-between gap-2">
+                        <p class="truncate text-sm font-bold text-[#111827]">{{ review.user_name }}</p>
+                        <span class="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-amber-600">
+                            <MahasiswaIcon name="star-filled" :size="13" class="text-amber-500" />
+                            {{ review.rating }}/5
+                        </span>
+                    </div>
+                    <p v-if="review.komentar" class="mt-1.5 text-xs leading-5 text-[#475569]">{{ review.komentar }}</p>
+                    <p v-else class="mt-1.5 text-xs italic text-[#94a3b8]">Memberikan penilaian bintang {{ review.rating }}.</p>
+                    <p class="mt-2 text-[11px] text-[#94a3b8]">{{ review.created_at }}</p>
+                </article>
             </div>
         </section>
     </div>

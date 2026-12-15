@@ -58,4 +58,9 @@ class User extends Authenticatable
     {
         return $this->hasMany(Pesanan::class, 'id_pembeli');
     }
+
+    public function favorits(): HasMany
+    {
+        return $this->hasMany(Favorit::class, 'id_user');
+    }
 }

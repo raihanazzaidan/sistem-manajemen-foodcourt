@@ -279,4 +279,51 @@ class StanAuditFixesTest extends TestCase
 
         $this->assertSame(10, $foreignMenu->fresh()->stok);
     }
+
+    public function test_pesanan_stan_diurutkan_dari_yang_terbaru(): void
+    {
+        $penjual = User::factory()->create(['role' => 'penjual']);
+        $stan = Stan::create([
+            'id_user' => $penjual->id,
+            'nama_stan' => 'Stan Urutan',
+            'kategori' => 'makanan berat',
+            'status' => 'aktif',
+        ]);
+
+        $lama = Pesanan::create([
+            'id_stan' => $stan->id,
+            'tipe_order' => 'take-away',
+            'tipe_pesanan' => 'walk-in',
+            'status' => 'sedang diproses',
+            'nomor_antrean' => 'S1-001',
+            'total_harga' => 15000,
+        ]);
+        $lama->forceFill(['created_at' => now()->subHour()])->save();
+
+        $baru = Pesanan::create([
+            'id_stan' => $stan->id,
+            'tipe_order' => 'take-away',
+            'tipe_pesanan' => 'walk-in',
+            'status' => 'sedang diproses',
+            'nomor_antrean' => 'S1-002',
+            'total_harga' => 20000,
+        ]);
+        $baru->forceFill(['created_at' => now()])->save();
+
+        Sanctum::actingAs($penjual);
+
+        $apiResponse = $this->getJson('/api/stan/pesanan')
+            ->assertOk();
+        $apiIds = collect($apiResponse->json('data.pesanans'))->pluck('id')->all();
+        $this->assertSame([$baru->id, $lama->id], $apiIds);
+
+        $this->actingAs($penjual)
+            ->get('/stan/pesanan')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Stan/Pesanan')
+                ->where('pesanans.0.id', $baru->id)
+                ->where('pesanans.1.id', $lama->id)
+            );
+    }
 }

@@ -25,6 +25,12 @@ const showFloatingCart = computed(() => {
     return !hiddenPrefixes.some(prefix => currentPath.value.startsWith(prefix))
 })
 
+const showCartShortcut = computed(() => {
+    if (showFloatingCart.value) return false
+    const hiddenPrefixes = ['/mahasiswa/cart', '/mahasiswa/checkout', '/mahasiswa/pembayaran']
+    return !hiddenPrefixes.some(prefix => currentPath.value.startsWith(prefix))
+})
+
 const navigation = [
     { label: 'Beranda', description: 'Temukan menu pilihan', icon: 'home', href: '/mahasiswa/home' },
     { label: 'Jelajah Menu & Tenant', description: 'Lihat seluruh pilihan kuliner', icon: 'store', href: '/mahasiswa/menu' },
@@ -35,6 +41,68 @@ const navigation = [
 ]
 
 const notifications = ref([])
+const readyAlert = ref(null)
+let notificationPollTimer = null
+let readyAlertTimer = null
+const READY_NOTIFIED_KEY = 'foodcourt_notified_ready_orders'
+
+function readNotifiedReadyKeys() {
+    try {
+        const raw = window.sessionStorage.getItem(READY_NOTIFIED_KEY)
+        const parsed = raw ? JSON.parse(raw) : []
+        return new Set(Array.isArray(parsed) ? parsed.map(String) : [])
+    } catch {
+        return new Set()
+    }
+}
+
+function saveNotifiedReadyKeys(set) {
+    try {
+        window.sessionStorage.setItem(READY_NOTIFIED_KEY, JSON.stringify([...set].slice(-50)))
+    } catch {
+        // Abaikan jika sessionStorage tidak tersedia.
+    }
+}
+
+function playReadyChime() {
+    try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext
+        if (!AudioCtx) return
+        const ctx = new AudioCtx()
+        const notes = [659.25, 880]
+        notes.forEach((freq, idx) => {
+            const osc = ctx.createOscillator()
+            const gain = ctx.createGain()
+            osc.type = 'sine'
+            osc.frequency.value = freq
+            const start = ctx.currentTime + idx * 0.14
+            gain.gain.setValueAtTime(0.001, start)
+            gain.gain.exponentialRampToValueAtTime(0.12, start + 0.02)
+            gain.gain.exponentialRampToValueAtTime(0.001, start + 0.28)
+            osc.connect(gain)
+            gain.connect(ctx.destination)
+            osc.start(start)
+            osc.stop(start + 0.3)
+        })
+        window.setTimeout(() => ctx.close().catch(() => {}), 800)
+    } catch {
+        // Abaikan jika browser memblokir audio otomatis.
+    }
+}
+
+function triggerReadyAlert(trx, readyPesanans) {
+    const stanLabel = readyPesanans.map(p => `${p.stan?.nama_stan || 'Tenant'} (${p.nomor_antrean})`).join(', ')
+    readyAlert.value = {
+        kode: trx.kode_transaksi,
+        stanLabel,
+        href: `/mahasiswa/status-pesanan/${encodeURIComponent(trx.kode_transaksi)}`,
+    }
+    playReadyChime()
+    window.clearTimeout(readyAlertTimer)
+    readyAlertTimer = window.setTimeout(() => {
+        readyAlert.value = null
+    }, 10000)
+}
 
 const notificationPrefs = computed(() => {
     const raw = user.value.mahasiswa?.preferensi_notifikasi || {}
@@ -61,25 +129,44 @@ async function loadNotifications() {
         const items = []
 
         if (prefs.orderUpdates && ordersRes.status === 'fulfilled') {
+            const notifiedSet = readNotifiedReadyKeys()
+            let newlyReady = null
+
             ordersRes.value
                 .filter(trx => trx.status_pembayaran === 'pending' || (trx.pesanans || []).some(p => ['sedang diproses', 'siap diambil'].includes(p.status)))
-                .slice(0, 4)
+                .slice(0, 6)
                 .forEach(trx => {
-                    const ready = (trx.pesanans || []).some(p => p.status === 'siap diambil')
+                    const readyPesanans = (trx.pesanans || []).filter(p => p.status === 'siap diambil')
+                    const ready = readyPesanans.length > 0
 
-                    items.push({
-                        id: `trx-${trx.id}`,
-                        title: trx.status_pembayaran === 'pending'
-                            ? `Menunggu pembayaran · ${trx.kode_transaksi}`
-                            : ready
-                                ? `Pesanan siap diambil · ${trx.kode_transaksi}`
-                                : `Pesanan sedang diproses · ${trx.kode_transaksi}`,
-                        description: (trx.pesanans || []).map(p => `${p.stan?.nama_stan || 'Tenant'} (${p.nomor_antrean})`).join(', ') || 'Pantau status pesananmu.',
-                        href: trx.status_pembayaran === 'pending'
-                            ? `/mahasiswa/pembayaran?order=${encodeURIComponent(trx.kode_transaksi)}`
-                            : `/mahasiswa/status-pesanan/${encodeURIComponent(trx.kode_transaksi)}`,
-                    })
+                    if (ready) {
+                        const unseenReady = readyPesanans.filter(p => !notifiedSet.has(String(p.id)))
+                        if (unseenReady.length > 0) {
+                            unseenReady.forEach(p => notifiedSet.add(String(p.id)))
+                            newlyReady = { trx, readyPesanans: unseenReady }
+                        }
+                    }
+
+                    if (items.length < 4) {
+                        items.push({
+                            id: `trx-${trx.id}`,
+                            title: trx.status_pembayaran === 'pending'
+                                ? `Menunggu pembayaran · ${trx.kode_transaksi}`
+                                : ready
+                                    ? `Pesanan siap diambil · ${trx.kode_transaksi}`
+                                    : `Pesanan sedang diproses · ${trx.kode_transaksi}`,
+                            description: (trx.pesanans || []).map(p => `${p.stan?.nama_stan || 'Tenant'} (${p.nomor_antrean})`).join(', ') || 'Pantau status pesananmu.',
+                            href: trx.status_pembayaran === 'pending'
+                                ? `/mahasiswa/pembayaran?order=${encodeURIComponent(trx.kode_transaksi)}`
+                                : `/mahasiswa/status-pesanan/${encodeURIComponent(trx.kode_transaksi)}`,
+                        })
+                    }
                 })
+
+            if (newlyReady) {
+                saveNotifiedReadyKeys(notifiedSet)
+                triggerReadyAlert(newlyReady.trx, newlyReady.readyPesanans)
+            }
         }
 
         if (prefs.announcements && announcementsRes.status === 'fulfilled') {
@@ -142,24 +229,40 @@ function handleKeydown(event) {
     if (event.key === 'Escape') closeOverlays()
 }
 
+function handleVisibilityChange() {
+    if (document.visibilityState === 'visible') {
+        loadNotifications()
+    }
+}
+
 onMounted(() => {
     document.addEventListener('mousedown', handleOutsideClick)
     document.addEventListener('keydown', handleKeydown)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
     mahasiswaStore.fetchCart()
+    mahasiswaStore.fetchFavorites()
     loadNotifications()
+    notificationPollTimer = window.setInterval(() => {
+        if (document.visibilityState === 'visible') {
+            loadNotifications()
+        }
+    }, 15000)
 })
 
 onBeforeUnmount(() => {
     document.removeEventListener('mousedown', handleOutsideClick)
     document.removeEventListener('keydown', handleKeydown)
+    document.removeEventListener('visibilitychange', handleVisibilityChange)
+    window.clearInterval(notificationPollTimer)
+    window.clearTimeout(readyAlertTimer)
 })
 </script>
 
 <template>
-    <div class="h-[100dvh] min-h-[100dvh] w-full overflow-hidden bg-[#f5f7fa] text-[#111827]" style="font-family: Inter, Arial, sans-serif;">
+    <div class="h-[100dvh] min-h-[100dvh] w-full overflow-hidden bg-[#f5f7fa] text-[#111827] print:h-auto print:min-h-0 print:overflow-visible print:bg-white" style="font-family: Inter, Arial, sans-serif;">
 
         <!-- HEADER -->
-        <header class="fixed left-0 top-0 z-50 flex h-[76px] min-h-[76px] w-full items-center justify-between gap-2 bg-[#0b3c6f] px-3 py-2 text-white shadow-sm sm:h-[88px] sm:min-h-[88px] sm:px-5 lg:px-7">
+        <header class="fixed left-0 top-0 z-50 flex h-[76px] min-h-[76px] w-full items-center justify-between gap-2 bg-[#0b3c6f] px-3 py-2 text-white shadow-sm sm:h-[88px] sm:min-h-[88px] sm:px-5 lg:px-7 print:hidden">
             <div class="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
                 <button type="button" class="shrink-0 rounded-md p-1.5 text-white transition hover:bg-white/10 lg:hidden" aria-label="Buka navigasi" :aria-expanded="sidebarOpen" @click="sidebarOpen = true">
                     <MahasiswaIcon name="menu" :size="24"/>
@@ -225,11 +328,41 @@ onBeforeUnmount(() => {
             </div>
         </header>
 
+        <!-- NOTIFIKASI REAL-TIME PESANAN SIAP DIAMBIL -->
+        <div
+            v-if="readyAlert"
+            role="status"
+            aria-live="polite"
+            class="fixed right-3 top-[84px] z-[75] w-[calc(100%-24px)] max-w-sm rounded-2xl border border-emerald-200 bg-white p-4 shadow-2xl ring-1 ring-emerald-500/15 sm:right-6 sm:top-[96px]"
+        >
+            <div class="flex items-start gap-3">
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                    <MahasiswaIcon name="bell" :size="20"/>
+                </span>
+                <div class="min-w-0 flex-1">
+                    <p class="text-sm font-bold text-[#111827]">Pesanan Siap Diambil!</p>
+                    <p class="mt-0.5 text-xs leading-5 text-[#475569]">{{ readyAlert.stanLabel }}</p>
+                    <div class="mt-2.5 flex items-center gap-3">
+                        <Link
+                            :href="readyAlert.href"
+                            class="inline-flex h-8 items-center gap-1 rounded-lg bg-[#0b3c6f] px-3 text-xs font-semibold text-white transition hover:bg-[#164d80]"
+                            @click="readyAlert = null"
+                        >
+                            Lihat Status <MahasiswaIcon name="chevron-right" :size="13"/>
+                        </Link>
+                        <button type="button" class="text-xs font-semibold text-[#66758a] hover:text-[#111827]" @click="readyAlert = null">
+                            Tutup
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <!-- AREA UTAMA -->
-        <div class="flex h-full w-full pt-[76px] sm:pt-[88px]">
+        <div class="flex h-full w-full pt-[76px] sm:pt-[88px] print:block print:h-auto print:pt-0">
 
             <!-- SIDEBAR DESKTOP -->
-            <aside class="group peer fixed left-0 top-[76px] z-40 hidden h-[calc(100dvh-76px)] w-[76px] flex-col overflow-x-hidden overflow-y-auto border-r border-[#164d80] bg-[#0b3c6f] px-2 py-6 transition-[width,padding] duration-200 ease-in-out hover:w-[270px] hover:px-4 sm:top-[88px] sm:h-[calc(100dvh-88px)] lg:flex">
+            <aside class="group peer fixed left-0 top-[76px] z-40 hidden h-[calc(100dvh-76px)] w-[76px] flex-col overflow-x-hidden overflow-y-auto border-r border-[#164d80] bg-[#0b3c6f] px-2 py-6 transition-[width,padding] duration-200 ease-in-out hover:w-[270px] hover:px-4 sm:top-[88px] sm:h-[calc(100dvh-88px)] lg:flex print:hidden">
                 <div class="mb-5 grid grid-cols-[24px_0fr] items-center justify-center gap-0 overflow-hidden border-b border-white/15 px-2 pb-4 transition-all duration-200 group-hover:grid-cols-[24px_1fr] group-hover:justify-start group-hover:gap-3 group-hover:px-3">
                     <span class="flex h-6 w-6 shrink-0 items-center justify-center text-white">
                         <MahasiswaIcon name="store" :size="22"/>
@@ -270,14 +403,14 @@ onBeforeUnmount(() => {
             </aside>
 
             <!-- KONTEN HALAMAN -->
-            <main class="h-full min-w-0 w-full flex-1 overflow-x-clip overflow-y-auto px-4 py-5 transition-[margin] duration-200 ease-in-out sm:px-6 sm:py-7 lg:ml-[76px] lg:px-8 xl:px-9 lg:py-8 lg:peer-hover:ml-[270px]" :class="showFloatingCart ? 'pb-28 sm:pb-28 lg:pb-32' : ''">
+            <main class="h-full min-w-0 w-full flex-1 overflow-x-clip overflow-y-auto px-4 py-5 transition-[margin] duration-200 ease-in-out sm:px-6 sm:py-7 lg:ml-[76px] lg:px-8 xl:px-9 lg:py-8 lg:peer-hover:ml-[270px] print:ml-0 print:h-auto print:overflow-visible print:p-0" :class="showFloatingCart ? 'pb-28 sm:pb-28 lg:pb-32' : ''">
                 <div class="mahasiswa-content min-w-0 w-full max-w-full">
                     <slot/>
                 </div>
             </main>
         </div>
 <!-- FLOATING CART BAR -->
-<div v-if="showFloatingCart" class="fixed inset-x-3 bottom-4 z-40 sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-auto lg:right-8 lg:bottom-7">
+<div v-if="showFloatingCart" class="fixed inset-x-3 bottom-4 z-40 sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-auto lg:right-8 lg:bottom-7 print:hidden">
     <Link href="/mahasiswa/cart" class="flex min-w-0 items-center justify-between gap-4 rounded-xl bg-[#0b3c6f] px-4 py-3 text-white shadow-xl ring-1 ring-white/15 transition hover:bg-[#164d80] sm:min-w-[260px] sm:gap-5 sm:px-5 sm:py-4 lg:min-w-[310px] lg:gap-6 lg:rounded-2xl lg:px-6 lg:py-5">
         <div class="flex items-center gap-3 lg:gap-4">
             <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#f6c453] text-sm font-extrabold text-[#172033] sm:h-10 sm:w-10 lg:h-12 lg:w-12 lg:rounded-xl lg:text-base">
@@ -295,6 +428,16 @@ onBeforeUnmount(() => {
         </span>
     </Link>
 </div>
+
+<!-- SHORTCUT KERANJANG POJOK KANAN BAWAH -->
+<Link
+    v-else-if="showCartShortcut"
+    href="/mahasiswa/cart"
+    aria-label="Buka keranjang"
+    class="fixed right-4 bottom-4 z-40 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0b3c6f] text-white shadow-lg ring-1 ring-white/15 transition hover:bg-[#164d80] sm:right-6 sm:bottom-6 sm:h-16 sm:w-16 lg:right-8 lg:bottom-7 print:hidden"
+>
+    <MahasiswaIcon name="cart" :size="26"/>
+</Link>
 
         <!-- DRAWER TABLET DAN MOBILE -->
         <div v-if="sidebarOpen" class="fixed inset-0 z-[60] lg:hidden">

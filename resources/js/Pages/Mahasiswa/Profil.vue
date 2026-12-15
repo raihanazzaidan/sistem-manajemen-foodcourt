@@ -29,6 +29,8 @@ const saved = ref(false)
 const profileError = ref('')
 const securityOpen = ref(false)
 const helpOpen = ref(false)
+const termsOpen = ref(false)
+const privacyOpen = ref(false)
 const savingPassword = ref(false)
 const passwordMessage = ref('')
 const passwordError = ref('')
@@ -407,23 +409,92 @@ onBeforeUnmount(() => {
                         </div>
                     </div>
 
-                    <button type="button" class="mt-4 flex w-full items-center justify-between rounded-lg px-1 py-2 text-left text-sm font-semibold text-[#111827] transition hover:text-[#0b3c6f]" @click="helpOpen = !helpOpen">
+                    <button type="button" class="mt-4 flex w-full items-center justify-between rounded-lg px-1 py-2 text-left text-sm font-semibold text-[#111827] transition hover:text-[#0b3c6f]" :aria-expanded="helpOpen" @click="helpOpen = !helpOpen">
                         <span>Pusat bantuan Foodcourt UNESA</span>
-                        <MahasiswaIcon name="chevron-down" :size="16" :class="helpOpen ? 'rotate-180' : ''"/>
+                        <MahasiswaIcon name="chevron-down" :size="16" class="transition-transform" :class="helpOpen ? 'rotate-180' : ''"/>
                     </button>
 
-                    <p v-if="helpOpen" class="rounded-lg bg-[#f5f7fa] px-3 py-3 text-xs leading-5 text-[#66758a]">
-                        Untuk kendala pemesanan, pembayaran, atau data akun, hubungi pengelola Foodcourt UNESA melalui kanal bantuan kampus.
-                    </p>
+                    <div v-if="helpOpen" class="mt-1 rounded-lg bg-[#f5f7fa] p-3 text-xs leading-5 text-[#66758a]">
+                        <p>
+                            Untuk kendala pemesanan, pembayaran, atau data akun, hubungi pengelola Foodcourt UNESA melalui kanal bantuan kampus.
+                        </p>
+                        <div class="mt-3 border-t border-[#e2e8f0] pt-2.5">
+                            <p class="font-semibold text-[#111827]">Hubungi Kami :</p>
+                            <div class="mt-2 space-y-1.5">
+                                <a
+                                    href="mailto:unesafoodcourt@gmail.com?subject=Bantuan%20Foodcourt%20UNESA"
+                                    class="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-xs font-medium text-[#111827] transition hover:bg-white hover:text-[#0b3c6f]"
+                                >
+                                    <MahasiswaIcon name="mail" :size="16" class="text-[#0b3c6f]"/>
+                                    <span>unesafoodcourt@gmail.com</span>
+                                </a>
+                                <a
+                                    href="https://wa.me/6281331033055"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-xs font-medium text-[#111827] transition hover:bg-white hover:text-[#059669]"
+                                >
+                                    <MahasiswaIcon name="whatsapp" :size="16" class="text-[#059669]"/>
+                                    <span>+62 813-3103-3055</span>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
 
                     <div class="mt-2 border-t border-[#edf1f6] pt-2">
-                        <div class="flex items-center justify-between gap-3 py-2 text-sm">
-                            <span class="text-[#111827]">Syarat penggunaan</span>
-                            <span class="text-xs text-[#66758a]">Informasi layanan</span>
+                        <button type="button" class="flex w-full items-center justify-between gap-3 rounded-lg px-1 py-2 text-left text-sm transition hover:text-[#0b3c6f]" :aria-expanded="termsOpen" @click="termsOpen = !termsOpen">
+                            <span class="font-medium text-[#111827]">Syarat penggunaan</span>
+                            <span class="flex items-center gap-1.5 text-xs text-[#66758a]">
+                                <span>Informasi layanan</span>
+                                <MahasiswaIcon name="chevron-down" :size="15" class="transition-transform" :class="termsOpen ? 'rotate-180' : ''"/>
+                            </span>
+                        </button>
+
+                        <div v-if="termsOpen" class="mt-1 mb-2 rounded-lg bg-[#f5f7fa] p-3 text-xs leading-5 text-[#66758a]">
+                            <p class="font-semibold text-[#111827]">Ketentuan Penggunaan Layanan Foodcourt UNESA</p>
+                            <ul class="mt-2 list-disc space-y-1.5 pl-4">
+                                <li>
+                                    <span class="font-medium text-[#111827]">Akun &amp; Akses:</span> Layanan ini ditujukan bagi mahasiswa dan sivitas akademika UNESA menggunakan akun email resmi/terdaftar. Anda bertanggung jawab penuh menjaga kerahasiaan kata sandi serta seluruh aktivitas pada akun Anda.
+                                </li>
+                                <li>
+                                    <span class="font-medium text-[#111827]">Pemesanan &amp; Antrean:</span> Pemesanan menu dapat dilakukan untuk layanan <em>Dine-in</em> (dengan pemilihan nomor meja) maupun <em>Takeaway</em>. Ketersediaan stok dan waktu penyiapan mengikuti status masing-masing stan.
+                                </li>
+                                <li>
+                                    <span class="font-medium text-[#111827]">Pembayaran QRIS:</span> Transaksi nontunai melalui QRIS memiliki batas waktu pembayaran. Apabila melewati batas waktu sebelum pembayaran terkonfirmasi, sistem akan membatalkan pesanan secara otomatis dan mengembalikan stok menu.
+                                </li>
+                                <li>
+                                    <span class="font-medium text-[#111827]">Pembatalan &amp; Refund:</span> Pembatalan mandiri hanya berlaku selama pesanan berstatus menunggu pembayaran. Pengajuan pengembalian dana (<em>refund</em>) untuk transaksi yang sudah dibayar akan diverifikasi terlebih dahulu oleh admin Foodcourt UNESA.
+                                </li>
+                                <li>
+                                    <span class="font-medium text-[#111827]">Penggunaan Wajar:</span> Pengguna dilarang melakukan pemesanan fiktif, penyalahgunaan sistem, atau tindakan yang mengganggu operasional stan dan layanan kampus.
+                                </li>
+                            </ul>
                         </div>
-                        <div class="flex items-center justify-between gap-3 py-2 text-sm">
-                            <span class="text-[#111827]">Kebijakan privasi</span>
-                            <span class="text-xs text-[#66758a]">Perlindungan data</span>
+
+                        <button type="button" class="flex w-full items-center justify-between gap-3 rounded-lg px-1 py-2 text-left text-sm transition hover:text-[#0b3c6f]" :aria-expanded="privacyOpen" @click="privacyOpen = !privacyOpen">
+                            <span class="font-medium text-[#111827]">Kebijakan privasi</span>
+                            <span class="flex items-center gap-1.5 text-xs text-[#66758a]">
+                                <span>Perlindungan data</span>
+                                <MahasiswaIcon name="chevron-down" :size="15" class="transition-transform" :class="privacyOpen ? 'rotate-180' : ''"/>
+                            </span>
+                        </button>
+
+                        <div v-if="privacyOpen" class="mt-1 rounded-lg bg-[#f5f7fa] p-3 text-xs leading-5 text-[#66758a]">
+                            <p class="font-semibold text-[#111827]">Perlindungan Data Pribadi Mahasiswa</p>
+                            <ul class="mt-2 list-disc space-y-1.5 pl-4">
+                                <li>
+                                    <span class="font-medium text-[#111827]">Data yang Dikumpulkan:</span> Kami menyimpan data identitas akun (nama, email, NIM, program studi, fakultas, serta ID Google bila masuk dengan Google), riwayat pesanan &amp; transaksi, preferensi notifikasi, serta log aktivitas keamanan akun.
+                                </li>
+                                <li>
+                                    <span class="font-medium text-[#111827]">Tujuan Penggunaan:</span> Data digunakan untuk memproses pesanan dan nomor antrean di stan, memverifikasi pembayaran QRIS dan pengajuan <em>refund</em>, menyampaikan pembaruan status pesanan/pengumuman sesuai preferensi Anda, serta menjaga keamanan sistem.
+                                </li>
+                                <li>
+                                    <span class="font-medium text-[#111827]">Keamanan &amp; Pihak Terkait:</span> Kata sandi disimpan dalam bentuk terenkripsi (<em>hash</em>). Informasi pesanan hanya diteruskan kepada stan terkait, admin pengelola Foodcourt UNESA, dan mitra gerbang pembayaran (<em>payment gateway</em>) untuk pemrosesan QRIS, tanpa diperjualbelikan kepada pihak ketiga.
+                                </li>
+                                <li>
+                                    <span class="font-medium text-[#111827]">Kendali Pengguna:</span> Anda dapat memperbarui nama, program studi, fakultas, kata sandi, dan preferensi notifikasi kapan saja melalui halaman Profil ini, atau menghubungi Pusat Bantuan Foodcourt UNESA untuk permintaan terkait data akun.
+                                </li>
+                            </ul>
                         </div>
                     </div>
                 </section>

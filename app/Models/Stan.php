@@ -2,12 +2,12 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 
 class Stan extends Model
 {
@@ -56,6 +56,11 @@ class Stan extends Model
     public function pengaturanOperasional(): HasOne
     {
         return $this->hasOne(PengaturanStan::class, 'id_stan');
+    }
+
+    public function ulasans(): HasMany
+    {
+        return $this->hasMany(Ulasan::class, 'id_stan');
     }
 
     public function deletedBy(): BelongsTo

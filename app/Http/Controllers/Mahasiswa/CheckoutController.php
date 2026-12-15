@@ -482,6 +482,124 @@ class CheckoutController extends Controller
         ], 201);
     }
 
+    /**
+     * Memasukkan kembali item dari transaksi selesai ke keranjang belanja.
+     */
+    public function reorder(Request $request, string $kodeTransaksi, StanAvailabilityService $availabilityService): JsonResponse
+    {
+        $transaksi = $this->findAuthorizedTransaksi($request, $kodeTransaksi);
+        $transaksi->loadMissing(['pesanans.stan.pengaturanOperasional', 'pesanans.menuPesanans.menu']);
+
+        $isCompleted = $transaksi->status_pembayaran === 'paid'
+            && $transaksi->pesanans->contains(fn (Pesanan $pesanan): bool => $pesanan->status === 'selesai');
+
+        if (! $isCompleted) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Fitur pesan lagi hanya tersedia untuk transaksi yang telah selesai.',
+            ], 422);
+        }
+
+        $addedCount = 0;
+        $skipped = [];
+
+        DB::transaction(function () use ($request, $transaksi, $availabilityService, &$addedCount, &$skipped): void {
+            $keranjang = Keranjang::query()
+                ->firstOrCreate(['id_pembeli' => $request->user()->id]);
+
+            foreach ($transaksi->pesanans as $pesanan) {
+                $stan = $pesanan->stan;
+
+                foreach ($pesanan->menuPesanans as $orderItem) {
+                    $menu = $orderItem->menu;
+                    $menuName = $orderItem->nama_menu ?? $menu?->nama_menu ?? 'Menu';
+
+                    if ($menu === null || $stan === null || $stan->status !== 'aktif') {
+                        $skipped[] = "{$menuName} (menu/stan tidak tersedia)";
+
+                        continue;
+                    }
+
+                    if (! $availabilityService->isCurrentlyOpen($stan)) {
+                        $skipped[] = "{$menuName} (stan {$stan->nama_stan} sedang tutup)";
+
+                        continue;
+                    }
+
+                    if ($menu->stok <= 0) {
+                        $skipped[] = "{$menuName} (stok habis)";
+
+                        continue;
+                    }
+
+                    $existingItem = ItemKeranjang::query()
+                        ->where('id_keranjang', $keranjang->id)
+                        ->where('id_menu', $menu->id)
+                        ->first();
+
+                    $existingQty = (int) ($existingItem?->jumlah ?? 0);
+                    $availableToAdd = max(0, (int) $menu->stok - $existingQty);
+
+                    if ($availableToAdd <= 0) {
+                        $skipped[] = "{$menuName} (jumlah di keranjang sudah mencapai batas stok)";
+
+                        continue;
+                    }
+
+                    $qtyToAdd = min((int) $orderItem->jumlah, $availableToAdd);
+                    $incomingNote = trim((string) ($orderItem->catatan ?? ''));
+
+                    if ($existingItem !== null) {
+                        $existingItem->update([
+                            'jumlah' => $existingQty + $qtyToAdd,
+                            'catatan' => $incomingNote !== '' ? $incomingNote : $existingItem->catatan,
+                        ]);
+                    } else {
+                        ItemKeranjang::query()->create([
+                            'id_keranjang' => $keranjang->id,
+                            'id_menu' => $menu->id,
+                            'jumlah' => $qtyToAdd,
+                            'catatan' => $incomingNote !== '' ? $incomingNote : null,
+                        ]);
+                    }
+
+                    $addedCount++;
+
+                    if ($qtyToAdd < (int) $orderItem->jumlah) {
+                        $skipped[] = "{$menuName} (ditambahkan {$qtyToAdd}× karena sisa stok terbatas)";
+                    }
+                }
+            }
+        });
+
+        if ($addedCount === 0) {
+            return response()->json([
+                'success' => false,
+                'message' => $skipped !== []
+                    ? 'Tidak ada menu yang dapat ditambahkan: '.implode(', ', $skipped).'.'
+                    : 'Tidak ada menu yang dapat ditambahkan ke keranjang.',
+                'data' => [
+                    'added_count' => 0,
+                    'skipped' => $skipped,
+                ],
+            ], 422);
+        }
+
+        $message = "{$addedCount} menu berhasil ditambahkan ke keranjang.";
+        if ($skipped !== []) {
+            $message .= ' Beberapa item disesuaikan/dilewati: '.implode(', ', $skipped).'.';
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => $message,
+            'data' => [
+                'added_count' => $addedCount,
+                'skipped' => $skipped,
+            ],
+        ]);
+    }
+
     protected function resolveGatewayForTransaksi(Transaksi $transaksi): PaymentGateway
     {
         $defaultGateway = strtolower(trim((string) config('services.payment_gateway', 'midtrans')));
