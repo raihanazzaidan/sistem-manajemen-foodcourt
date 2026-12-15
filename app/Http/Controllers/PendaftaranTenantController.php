@@ -8,6 +8,7 @@ use App\Services\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -118,32 +119,46 @@ class PendaftaranTenantController extends Controller
             ],
         ];
 
-        $application = PengajuanTenant::query()->create([
-            'kode_pendaftaran' => $kodePendaftaran,
-            'owner_name' => $validated['owner_name'],
-            'business_name' => $validated['stand_name'],
-            'email' => $email,
-            'password' => $validated['password'],
-            'phone' => $validated['phone'],
-            'ktp_number' => $validated['ktp_number'],
-            'category' => $validated['category'],
-            'description' => $validated['description'] ?? null,
-            'logo_path' => $logoPath,
-            'status' => 'terkirim',
-            'bank_name' => $hasCompleteBank ? $bankName : null,
-            'bank_account_name' => $hasCompleteBank ? $bankAccountName : null,
-            'bank_account_number' => $hasCompleteBank ? $bankAccountNumber : null,
-            'bank_account_status' => $hasCompleteBank ? 'menunggu' : 'belum_diisi',
-            'documents' => $documents,
-        ]);
+        $application = DB::transaction(function () use (
+            $kodePendaftaran,
+            $validated,
+            $email,
+            $logoPath,
+            $hasCompleteBank,
+            $bankName,
+            $bankAccountName,
+            $bankAccountNumber,
+            $documents
+        ): PengajuanTenant {
+            $application = PengajuanTenant::query()->create([
+                'kode_pendaftaran' => $kodePendaftaran,
+                'owner_name' => $validated['owner_name'],
+                'business_name' => $validated['stand_name'],
+                'email' => $email,
+                'password' => $validated['password'],
+                'phone' => $validated['phone'],
+                'ktp_number' => $validated['ktp_number'],
+                'category' => $validated['category'],
+                'description' => $validated['description'] ?? null,
+                'logo_path' => $logoPath,
+                'status' => 'terkirim',
+                'bank_name' => $hasCompleteBank ? $bankName : null,
+                'bank_account_name' => $hasCompleteBank ? $bankAccountName : null,
+                'bank_account_number' => $hasCompleteBank ? $bankAccountNumber : null,
+                'bank_account_status' => $hasCompleteBank ? 'menunggu' : 'belum_diisi',
+                'documents' => $documents,
+            ]);
 
-        ActivityLogger::log(
-            'Tambah',
-            'Pengajuan Tenant',
-            "Pendaftaran tenant baru {$application->business_name} ({$application->kode_pendaftaran})",
-            null,
-            ['pengajuan_id' => $application->id, 'kode_pendaftaran' => $application->kode_pendaftaran]
-        );
+            ActivityLogger::log(
+                'Tambah',
+                'Pengajuan Tenant',
+                "Pendaftaran tenant baru {$application->business_name} ({$application->kode_pendaftaran})",
+                null,
+                ['pengajuan_id' => $application->id, 'kode_pendaftaran' => $application->kode_pendaftaran]
+            );
+
+            return $application;
+        });
 
         return redirect()
             ->route('penjual.status-pendaftaran', ['kode' => $application->kode_pendaftaran])
