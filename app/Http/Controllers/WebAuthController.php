@@ -10,10 +10,11 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
+use Symfony\Component\HttpFoundation\Response;
 
 class WebAuthController extends Controller
 {
-    public function login(Request $request): RedirectResponse
+    public function login(Request $request): Response
     {
         if ($request->filled('email')) {
             $request->merge([
