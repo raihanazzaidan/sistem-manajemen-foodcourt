@@ -27,7 +27,6 @@ let toastTimer = null
 let lenisInstance = null
 let revealObserver = null
 
-// Satu observer untuk seluruh elemen yang menggunakan v-reveal.
 function getRevealObserver() {
     if (revealObserver || !('IntersectionObserver' in window)) return revealObserver
 
@@ -49,7 +48,6 @@ function getRevealObserver() {
     return revealObserver
 }
 
-// Directive animasi scroll reveal.
 const vReveal = {
     mounted(el, binding) {
         const delay = Math.min(Math.max(Number(binding.value) || 0, 0), 450)
@@ -78,7 +76,6 @@ const vReveal = {
     },
 }
 
-// Lenis dipasang pada area scroll internal MahasiswaLayout.
 function initLenisScroll() {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
 
@@ -337,11 +334,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <Head title="Beranda Mahasiswa · Foodcourt UNESA"/>
+    <Head title="Beranda | Foodcourt UNESA"/>
 
     <div class="space-y-6 sm:space-y-7 lg:space-y-8">
 
-        <!-- BANNER KULINER UNESA -->
         <section v-reveal class="w-full overflow-hidden rounded-2xl shadow-sm">
             <img
                 src="/images/banner.fc.png"
@@ -351,7 +347,6 @@ onBeforeUnmount(() => {
             >
         </section>
 
-        <!-- LOKASI PEMESANAN -->
         <div v-reveal="70" class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex min-w-0 items-center gap-2.5">
                 <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#eaf1f8] text-[#0b3c6f]">
@@ -369,7 +364,6 @@ onBeforeUnmount(() => {
             </span>
         </div>
 
-        <!-- PENCARIAN MENU -->
         <section v-reveal="110" class="flex justify-center">
             <label class="flex h-12 w-full max-w-[950px] items-center gap-3 rounded-full border border-[#d9e0e8] bg-white px-5 shadow-sm transition focus-within:border-[#0b3c6f] focus-within:shadow-md sm:h-[56px] sm:px-6">
                 <MahasiswaIcon name="search" :size="20" class="shrink-0 text-[#64748b]"/>
@@ -380,7 +374,6 @@ onBeforeUnmount(() => {
             </label>
         </section>
 
-        <!-- RINGKASAN STATISTIK -->
         <section v-if="!search.trim()" v-reveal="150" class="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
             <div class="flex min-h-[84px] flex-col justify-center rounded-xl border border-[#e1e7ef] bg-white px-4 py-3.5 shadow-sm sm:px-5">
                 <p class="text-[11px] font-semibold uppercase tracking-wide text-[#66758a]">Pesanan Aktif</p>
@@ -396,7 +389,17 @@ onBeforeUnmount(() => {
             </div>
         </section>
 
-        <!-- PESANAN TERAKHIR -->
+        <section v-if="!search.trim() && announcements.length" v-reveal="180" class="space-y-2.5">
+            <h2 class="text-sm font-bold text-[#172033] sm:text-base">Pengumuman Foodcourt</h2>
+            <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+                <article v-for="(item, index) in announcements" :key="item.id" v-reveal="index * 60" class="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
+                    <p class="text-[11px] font-semibold text-amber-800">{{ item.periode }}</p>
+                    <h3 class="mt-1 text-sm font-bold text-[#172033]">{{ item.judul }}</h3>
+                    <p class="mt-1 line-clamp-2 text-xs leading-5 text-[#475569]">{{ item.isi }}</p>
+                </article>
+            </div>
+        </section>
+
         <section v-if="!search.trim() && recentOrders.length" v-reveal="190" class="space-y-2.5">
             <div class="flex items-center justify-between gap-2">
                 <h2 class="text-sm font-bold text-[#172033] sm:text-base">Pesanan Terakhir</h2>
@@ -417,7 +420,6 @@ onBeforeUnmount(() => {
             </div>
         </section>
 
-        <!-- FILTER HORIZONTAL -->
         <section v-reveal="160" class="space-y-3 pt-1 sm:pt-2">
             <div class="flex items-center justify-between gap-3">
                 <div>
@@ -436,7 +438,6 @@ onBeforeUnmount(() => {
             </div>
         </section>
 
-        <!-- KATEGORI KULINER -->
         <section v-if="!search.trim()" v-reveal="190" class="space-y-4 rounded-xl border border-[#e1e7ef] bg-white px-4 py-5 shadow-sm sm:px-5 sm:py-6">
             <div class="flex items-center justify-between gap-3">
                 <div>
@@ -501,7 +502,7 @@ onBeforeUnmount(() => {
             </div>
         </section>
 
-        <!-- MENU REKOMENDASI -->
+        <!-- rekomendasi menu -->
         <section v-if="featuredMenus.length" v-reveal="210" class="space-y-3.5">
             <div class="flex items-end justify-between gap-3">
                 <div>
@@ -547,7 +548,7 @@ onBeforeUnmount(() => {
             </div>
         </section>
 
-        <!-- KATALOG TENANT -->
+        <!-- list stan -->
         <section v-reveal="180" class="space-y-4 sm:space-y-5">
             <div class="flex flex-wrap items-end justify-between gap-2">
                 <div>
@@ -559,7 +560,6 @@ onBeforeUnmount(() => {
             <div v-if="visibleTenants.length" class="space-y-5 sm:space-y-6">
                 <section v-for="(tenant, index) in visibleTenants" :key="tenant.id" v-reveal="index * 70" class="min-w-0 overflow-hidden rounded-xl border border-[#e1e7ef] bg-white">
 
-                    <!-- HEADER TENANT -->
                     <div class="flex min-w-0 items-center gap-3 border-b border-[#edf1f6] px-3.5 py-3.5 sm:px-4 sm:py-4">
                         <img :src="tenant.logo" :alt="tenant.nama_stan" loading="lazy" class="h-12 w-12 shrink-0 rounded-lg border border-[#e5eaf1] object-cover sm:h-14 sm:w-14">
 
