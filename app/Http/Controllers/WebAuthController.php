@@ -9,6 +9,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
+use Inertia\Inertia;
 
 class WebAuthController extends Controller
 {
@@ -82,12 +83,14 @@ class WebAuthController extends Controller
 
         ActivityLogger::log('Login', 'Akun', 'Login ke aplikasi', $user);
 
-        return match ($user->role) {
-            'admin' => redirect()->route('admin.dashboard'),
-            'penjual' => redirect()->route('stan.dashboard'),
-            'mahasiswa' => redirect()->route('mahasiswa.home'),
-            default => redirect('/'),
+        $targetUrl = match ($user->role) {
+            'admin' => route('admin.dashboard'),
+            'penjual' => route('stan.dashboard'),
+            'mahasiswa' => route('mahasiswa.home'),
+            default => url('/'),
         };
+
+        return Inertia::location($targetUrl);
     }
 
     public function logout(Request $request): RedirectResponse

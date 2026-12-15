@@ -340,7 +340,7 @@ onBeforeUnmount(() => {
 
         <section v-reveal class="w-full overflow-hidden rounded-2xl shadow-sm">
             <img
-                src="/images/banner.fc.png"
+                src="/images/banner-fc.webp"
                 alt="Foodcourt Universitas Negeri Surabaya"
                 fetchpriority="high"
                 class="block h-auto w-full"

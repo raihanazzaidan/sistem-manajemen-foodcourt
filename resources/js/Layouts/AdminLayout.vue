@@ -131,7 +131,7 @@ onBeforeUnmount(() => {
                 <!-- LOGO UNESA -->
                 <div class="flex h-11 w-11 shrink-0 items-center justify-center sm:h-18 sm:w-18">
                     <img
-                        src="/images/unesa.png"
+                        src="/images/unesa.webp"
                         alt="Logo Universitas Negeri Surabaya"
                         class="h-full w-full object-contain"
                     />
@@ -308,7 +308,7 @@ onBeforeUnmount(() => {
             <aside class="relative flex h-full w-[85vw] max-w-[300px] flex-col overflow-y-auto bg-[#0b3c6f] px-4 py-5 shadow-xl">
                 <div class="mb-6 flex items-center justify-between border-b border-white/15 pb-4">
                     <div class="flex items-center gap-3">
-                        <img src="/images/unesa.png" alt="Logo UNESA" class="h-10 w-10 object-contain" />
+                        <img src="/images/unesa.webp" alt="Logo UNESA" class="h-10 w-10 object-contain" />
                         <div>
                             <p class="text-sm font-bold text-white">ADMIN FOODCOURT</p>
                             <p class="text-[10px] text-[#d7e2ef]">UNIVERSITAS NEGERI SURABAYA</p>

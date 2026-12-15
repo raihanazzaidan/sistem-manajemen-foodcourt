@@ -218,7 +218,7 @@ function notifyIncomingOrder(order) {
         try {
             new Notification(`Pesanan baru ${code}`, {
                 body: `${buyer}${items.length ? ` • ${items.length} item` : ''}`,
-                icon: '/images/unesa.png',
+                icon: '/images/unesa.webp',
             })
         } catch {
             // Notifikasi sistem dapat dibatasi oleh browser.
@@ -343,7 +343,7 @@ onBeforeUnmount(() => {
 
                 <div class="flex h-11 w-11 shrink-0 items-center justify-center sm:h-18 sm:w-18">
                     <img
-                        src="/images/unesa.png"
+                        src="/images/unesa.webp"
                         alt="Logo Universitas Negeri Surabaya"
                         class="h-full w-full object-contain"
                     >
@@ -571,7 +571,7 @@ onBeforeUnmount(() => {
                 <div class="mb-5 flex items-center justify-between gap-3 border-b border-white/15 pb-4">
                     <div class="flex min-w-0 items-center gap-3">
                         <img
-                            src="/images/unesa.png"
+                            src="/images/unesa.webp"
                             alt="Logo UNESA"
                             class="h-10 w-10 shrink-0 object-contain"
                         >
