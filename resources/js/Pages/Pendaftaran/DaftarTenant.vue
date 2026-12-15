@@ -201,6 +201,8 @@ function getErrorStep(field) {
 }
 
 function submit() {
+    if (form.processing) return
+
     submitMessage.value = ''
     submitError.value = false
 
