@@ -15,6 +15,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 class PendaftaranTenantController extends Controller
 {
@@ -25,7 +26,7 @@ class PendaftaranTenantController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): SymfonyResponse
     {
         if ($request->filled('email')) {
             $request->merge([
@@ -160,9 +161,9 @@ class PendaftaranTenantController extends Controller
             return $application;
         });
 
-        return redirect()
-            ->route('penjual.status-pendaftaran', ['kode' => $application->kode_pendaftaran])
-            ->with('success', "Pendaftaran berhasil dikirim dengan nomor {$application->kode_pendaftaran}.");
+        session()->flash('success', "Pendaftaran berhasil dikirim dengan nomor {$application->kode_pendaftaran}.");
+
+        return Inertia::location(route('penjual.status-pendaftaran', ['kode' => $application->kode_pendaftaran]));
     }
 
     public function status(Request $request, ?string $kode = null): Response
