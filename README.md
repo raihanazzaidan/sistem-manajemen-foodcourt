@@ -10,10 +10,12 @@ Aplikasi web terintegrasi untuk operasional pemesanan makanan dan minuman di Foo
 
 ## Prasyarat Sistem
 
-- **PHP** `^8.3` (ekstensi: `pdo_mysql`, `sqlite3`, `mbstring`, `xml`, `curl`, `zip`, `gd`, `bcmath`, `intl`)
-- **Composer** `^2.7`
-- **Node.js** `^20` atau `^22` & **npm**
-- **MySQL 8.0+** atau **MariaDB 10.11+**
+- **PHP** `8.5` (ekstensi: `pdo_mysql`, `mbstring`, `xml`, `curl`, `zip`, `gd`, `bcmath`, `intl`)
+- **Composer**
+- **Node.js** dan **npm**
+- **MariaDB**
+- **Kredensial Google Cloud Console** (Client ID & Client Secret)
+- **Kredensial iPaymu** (Virtual Account & API Key)
 
 ## Instalasi Lokal
 
