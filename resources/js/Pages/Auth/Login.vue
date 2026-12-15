@@ -27,23 +27,18 @@ const submit = () => {
     <Head title="Masuk — Foodcourt UNESA"/>
 
     <main class="login-page relative min-h-screen overflow-hidden bg-[#082f56] lg:flex">
-
-        <!-- CLIP PATH GAMBAR -->
         <svg class="absolute h-0 w-0" aria-hidden="true">
             <defs>
-                <!-- Lengkungan vertikal desktop -->
                 <clipPath id="foodcourt-desktop-clip" clipPathUnits="objectBoundingBox">
                     <path d="M0 0 H.88 C.97 0 .90 .12 .91 .25 C.92 .38 .99 .50 .93 .62 C.88 .74 .82 .85 .87 .95 C.89 .98 .92 1 .90 1 H0 Z"/>
                 </clipPath>
 
-                <!-- Lengkungan horizontal mobile -->
                 <clipPath id="foodcourt-mobile-clip" clipPathUnits="objectBoundingBox">
                     <path d="M0 0 H1 V.89 C.83 .94 .68 .87 .50 .92 C.32 .98 .16 .89 0 .94 Z"/>
                 </clipPath>
             </defs>
         </svg>
 
-        <!-- GAMBAR FOODCOURT UNESA -->
         <section class="foodcourt-image pointer-events-none relative z-20 h-[230px] w-full overflow-hidden sm:h-[260px] lg:absolute lg:inset-y-0 lg:left-0 lg:h-full lg:w-[64%] lg:overflow-visible">
             <img
                 src="/images/Eatery-unesa.png"
@@ -51,7 +46,6 @@ const submit = () => {
                 class="foodcourt-image-content h-full w-full"
             >
 
-            <!-- GARIS KUNING MOBILE -->
             <svg
                 class="absolute inset-0 h-full w-full lg:hidden"
                 viewBox="0 0 1000 260"
@@ -67,7 +61,6 @@ const submit = () => {
                 />
             </svg>
 
-            <!-- GARIS KUNING DESKTOP -->
             <svg
                 class="absolute inset-0 hidden h-full w-full lg:block"
                 viewBox="0 0 1000 1000"
@@ -84,12 +77,8 @@ const submit = () => {
             </svg>
         </section>
 
-        <!-- PANEL LOGIN: TETAP LURUS -->
         <section class="relative z-10 flex min-h-[calc(100vh-230px)] w-full items-center justify-center bg-[#082f56] px-5 py-10 sm:min-h-[calc(100vh-260px)] sm:px-8 lg:ml-auto lg:min-h-screen lg:w-[42%] lg:px-10 lg:py-8">
-
             <div class="relative z-10 w-full max-w-[390px]">
-
-                <!-- HEADER LOGIN -->
                 <div class="mb-8">
                     <p class="text-[35px] font-bold uppercase text-[#f5b800]">
                         FOODCOURT UNESA
@@ -116,10 +105,8 @@ const submit = () => {
                     {{ flashError }}
                 </div>
 
-                <!-- FORM LOGIN -->
                 <form class="space-y-5" @submit.prevent="submit">
 
-                    <!-- EMAIL -->
                     <div>
                         <label for="email" class="mb-2 block text-[13px] font-semibold text-white">
                             Email
@@ -140,7 +127,6 @@ const submit = () => {
                         </p>
                     </div>
 
-                    <!-- PASSWORD -->
                     <div>
                         <label for="password" class="mb-2 block text-[13px] font-semibold text-white">
                             Password
@@ -170,8 +156,6 @@ const submit = () => {
                             {{ form.errors.password }}
                         </p>
                     </div>
-
-                    <!-- INGAT SAYA DAN LUPA PASSWORD -->
                     <div class="flex items-center justify-between gap-3 text-[12px]">
                         <label class="flex cursor-pointer items-center gap-2 text-[#d2deeb]">
                             <input
@@ -191,7 +175,6 @@ const submit = () => {
                         </button>
                     </div>
 
-                    <!-- INFORMASI LUPA PASSWORD -->
                     <div
                         v-if="showForgotNote"
                         class="rounded-xl border border-white/10 bg-white/[0.07] p-3 text-xs leading-5 text-[#d2deeb]"
@@ -199,7 +182,6 @@ const submit = () => {
                         Pemilik stand dapat mengajukan reset password melalui Admin Foodcourt UNESA. Mahasiswa silakan masuk menggunakan akun Google kampus.
                     </div>
 
-                    <!-- TOMBOL MASUK -->
                     <button
                         type="submit"
                         :disabled="form.processing"
@@ -209,15 +191,14 @@ const submit = () => {
                     </button>
                 </form>
 
-                <!-- PEMISAH GOOGLE -->
                 <div class="relative my-7 flex items-center justify-center">
                     <div class="w-full border-t border-white/20"></div>
                     <span class="absolute whitespace-nowrap bg-[#082f56] px-3 text-[11px] text-[#bdcddd]">
-                        atau masuk cepat
+                        atau
                     </span>
                 </div>
 
-                <!-- GOOGLE LOGIN -->
+                <!-- button login google -->
                 <a
                     href="/auth/google/redirect"
                     class="flex min-h-[49px] w-full items-center justify-center gap-3 rounded-xl border border-[#dce4ee] bg-white px-4 py-3 text-center text-[12px] font-semibold text-[#172033] transition hover:bg-[#f1f5f9]"
@@ -229,11 +210,11 @@ const submit = () => {
                         <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/>
                     </svg>
 
-                    <span>Masuk dengan Google (Khusus Mahasiswa @mhs.unesa.ac.id)</span>
+                    <span>Masuk dengan Google (@mhs.unesa.ac.id)</span>
                 </a>
 
                 <!-- INFORMASI PENGELOLA -->
-                <div class="mt-5 rounded-xl border border-white/10 bg-white/[0.07] p-4">
+                <!-- <div class="mt-5 rounded-xl border border-white/10 bg-white/[0.07] p-4">
                     <p class="text-[12px] font-bold text-white">
                         Khusus Pengelola
                     </p>
@@ -241,23 +222,15 @@ const submit = () => {
                     <p class="mt-1 text-[11px] leading-[18px] text-[#c6d5e5]">
                         Admin wajib menggunakan email universitas. Pemilik stand dapat masuk setelah registrasi disetujui.
                     </p>
-                </div>
+                </div> -->
 
-                <!-- PENDAFTARAN -->
-                <div class="mt-6 space-y-2 text-center text-[12px] text-[#c6d5e5]">
-                    <p>
-                        Belum punya akun?
-                        <Link href="/daftar-stand" class="font-bold text-[#f5b800] hover:underline">
-                            Daftar sekarang
-                        </Link>
-                    </p>
-                    <p>
-                        Sudah mendaftar stand?
-                        <Link href="/status-pendaftaran" class="font-bold text-[#f5b800] hover:underline">
-                            Cek status pendaftaran
-                        </Link>
-                    </p>
-                </div>
+                <!-- daftar stan -->
+                <p class="mt-6 text-center text-[12px] text-[#c6d5e5]">
+                    Belum punya akun?
+                    <Link href="/daftar-stand" class="font-bold text-[#f5b800] hover:underline">
+                        Daftar sekarang
+                    </Link>
+                </p>
             </div>
         </section>
     </main>
