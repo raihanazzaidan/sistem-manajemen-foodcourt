@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Link, router, usePage } from '@inertiajs/vue3'
 import MahasiswaIcon from '../Components/Mahasiswa/MahasiswaIcon.vue'
+import DashboardFooter from '../Components/DashboardFooter.vue'
 import { mahasiswaStore, formatRupiah } from '../Utils/mahasiswa'
 
 const page = usePage()
@@ -403,10 +404,11 @@ onBeforeUnmount(() => {
             </aside>
 
             <!-- KONTEN HALAMAN -->
-            <main class="h-full min-w-0 w-full flex-1 overflow-x-clip overflow-y-auto px-4 py-5 transition-[margin] duration-200 ease-in-out sm:px-6 sm:py-7 lg:ml-[76px] lg:px-8 xl:px-9 lg:py-8 lg:peer-hover:ml-[270px] print:ml-0 print:h-auto print:overflow-visible print:p-0" :class="showFloatingCart ? 'pb-28 sm:pb-28 lg:pb-32' : ''">
-                <div class="mahasiswa-content min-w-0 w-full max-w-full">
+            <main class="flex h-full min-w-0 w-full flex-1 flex-col overflow-x-clip overflow-y-auto transition-[margin] duration-200 ease-in-out lg:ml-[76px] lg:peer-hover:ml-[270px] print:ml-0 print:h-auto print:overflow-visible print:p-0">
+                <div class="mahasiswa-content min-w-0 w-full max-w-full grow shrink-0 px-4 py-5 sm:px-6 sm:py-7 lg:px-8 xl:px-9 lg:py-8 print:p-0">
                     <slot/>
                 </div>
+                <DashboardFooter :class="showFloatingCart ? 'pb-24 sm:pb-24 lg:pb-24' : ''" />
             </main>
         </div>
 <!-- FLOATING CART BAR -->
