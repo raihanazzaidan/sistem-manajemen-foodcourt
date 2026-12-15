@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { Link, router, usePage } from '@inertiajs/vue3'
 import AdminIcon from '../Components/AdminIcon.vue'
+import DashboardFooter from '../Components/DashboardFooter.vue'
 
 const sidebarOpen = ref(false)
 const notificationOpen = ref(false)
@@ -294,10 +295,11 @@ onBeforeUnmount(() => {
             </aside>
 
             <!-- KONTEN HALAMAN -->
-            <main class="min-w-0 h-full w-full flex-1 overflow-x-hidden overflow-y-auto px-4 py-5 pb-24 transition-[margin] duration-200 ease-in-out sm:px-6 sm:py-7 lg:ml-[76px] lg:px-9 lg:py-8 lg:pb-8 lg:peer-hover:ml-[270px]">
-                <div class="min-w-0 w-full max-w-full">
+            <main class="flex min-w-0 h-full w-full flex-1 flex-col overflow-x-hidden overflow-y-auto transition-[margin] duration-200 ease-in-out lg:ml-[76px] lg:peer-hover:ml-[270px]">
+                <div class="min-w-0 w-full max-w-full grow shrink-0 px-4 py-5 sm:px-6 sm:py-7 lg:px-9 lg:py-8">
                     <slot />
                 </div>
+                <DashboardFooter class="pb-20 lg:pb-0" />
             </main>
         </div>
 

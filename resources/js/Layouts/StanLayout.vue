@@ -3,6 +3,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Link, router, usePage } from '@inertiajs/vue3'
 import AdminIcon from '../Components/AdminIcon.vue'
+import DashboardFooter from '../Components/DashboardFooter.vue'
 import { imageUrl, localDate, setStanContext, stanRequest } from '../Utils/stan'
 
 const page = usePage()
@@ -543,11 +544,12 @@ onBeforeUnmount(() => {
 
 <!-- KONTEN HALAMAN -->
             <main
-                class="min-w-0 h-full w-full flex-1 overflow-x-clip overflow-y-auto px-3 py-4 pb-[calc(76px+env(safe-area-inset-bottom))] transition-[margin] duration-200 ease-in-out sm:px-6 sm:py-7 lg:ml-[76px] lg:px-8 xl:px-9 lg:py-8 lg:pb-8 lg:peer-hover:ml-[270px]"
+                class="flex min-w-0 h-full w-full flex-1 flex-col overflow-x-clip overflow-y-auto transition-[margin] duration-200 ease-in-out lg:ml-[76px] lg:peer-hover:ml-[270px]"
             >
-                <div class="stan-content min-w-0 w-full max-w-full">
+                <div class="stan-content min-w-0 w-full max-w-full grow shrink-0 px-3 py-4 sm:px-6 sm:py-7 lg:px-8 xl:px-9 lg:py-8">
                     <slot />
                 </div>
+                <DashboardFooter class="pb-[calc(76px+env(safe-area-inset-bottom))] lg:pb-0" />
             </main>
         </div>
 
