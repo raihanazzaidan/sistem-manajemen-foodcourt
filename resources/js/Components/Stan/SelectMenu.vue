@@ -99,10 +99,15 @@ function moveActive(step) {
 
 function onKeydown(event) {
     if (event.key === 'Escape') {
+        if (!open.value) return
         closeMenu()
         trigger.value?.focus()
         return
     }
+
+    const isTriggerFocused = document.activeElement === trigger.value
+    if (!open.value && !isTriggerFocused) return
+
     if (event.key === 'ArrowDown') {
         event.preventDefault()
         if (!open.value) openMenu()
@@ -150,8 +155,8 @@ onBeforeUnmount(() => {
             :disabled="disabled"
             :aria-expanded="open"
             aria-haspopup="listbox"
-            class="flex h-10 w-full min-w-0 items-center justify-between gap-3 rounded-lg border border-[#dce4ee] bg-white px-3 text-left text-sm text-[#334155] outline-none transition hover:border-[#aebed0] focus:border-[#0b3c6f] focus:ring-2 focus:ring-[#0b3c6f]/10 disabled:cursor-not-allowed disabled:bg-[#f5f7fa] disabled:opacity-60 sm:h-11"
-            :class="size === 'compact' ? 'h-9 sm:h-10' : ''"
+            class="flex w-full min-w-0 items-center justify-between gap-3 rounded-lg border border-[#dce4ee] bg-white px-3 text-left text-sm text-[#334155] outline-none transition hover:border-[#aebed0] focus:border-[#0b3c6f] focus:ring-2 focus:ring-[#0b3c6f]/10 disabled:cursor-not-allowed disabled:bg-[#f5f7fa] disabled:opacity-60"
+            :class="size === 'compact' ? 'h-9 sm:h-10' : 'h-10 sm:h-11'"
             @click="openMenu"
         >
             <span class="min-w-0 truncate" :class="selected ? 'text-[#1e293b]' : 'text-[#94a3b8]'">

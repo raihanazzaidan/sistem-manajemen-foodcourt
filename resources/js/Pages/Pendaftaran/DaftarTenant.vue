@@ -1,4 +1,4 @@
-﻿
+
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Head, Link, useForm } from '@inertiajs/vue3'
@@ -277,17 +277,17 @@ function submit() {
 
         <!-- HEADER -->
         <header class="relative z-30 flex h-[76px] w-full shrink-0 items-center border-b border-[#e5eaf1] bg-white">
-            <div class="flex w-full items-center justify-between gap-3 px-4 sm:px-7 lg:px-10">
-            <Link href="/masuk" class="flex min-w-0 items-center gap-3">
-                <img src="/images/unesa.png" alt="Logo UNESA" class="h-12 w-12 shrink-0 object-contain sm:h-14 sm:w-14">
+            <div class="flex w-full items-center justify-between gap-2 px-3 sm:gap-3 sm:px-7 lg:px-10">
+            <Link href="/masuk" class="flex min-w-0 items-center gap-2 sm:gap-3">
+                <img src="/images/unesa.png" alt="Logo UNESA" class="h-9 w-9 shrink-0 object-contain sm:h-14 sm:w-14">
                     <div class="min-w-0">
-        <p class="truncate text-base font-extrabold tracking-wide text-[#0b3c6f] sm:text-lg">FOODCOURT UNESA</p>
-        <p class="mt-1 text-xs font-semibold tracking-[0.16em] text-[#8a640e]">PORTAL TENANT</p>
+        <p class="truncate text-[13px] font-extrabold tracking-wide text-[#0b3c6f] sm:text-lg">FOODCOURT UNESA</p>
+        <p class="mt-0.5 text-[10px] font-semibold tracking-[0.12em] text-[#8a640e] sm:mt-1 sm:text-xs sm:tracking-[0.16em]">PORTAL TENANT</p>
     </div>
 </Link>
 
                 <!-- NAVIGASI CEK PENDAFTARAN DAN LOGIN -->
-                <div class="flex shrink-0 items-center gap-2 text-xs sm:gap-3 sm:text-sm">
+                <div class="flex shrink-0 items-center gap-1.5 text-xs sm:gap-3 sm:text-sm">
                     <Link
                         href="/status-pendaftaran"
                         class="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#dce4ee] bg-[#f8fafc] px-2.5 text-[11px] font-bold text-[#0b3c6f] transition hover:border-[#0b3c6f] hover:bg-[#edf3fa] sm:px-3 sm:text-xs"
@@ -297,8 +297,7 @@ function submit() {
                             <path stroke-linecap="round" stroke-linejoin="round" d="M8 4.5h8A2.5 2.5 0 0 1 18.5 7v13H5.5V7A2.5 2.5 0 0 1 8 4.5Z"/>
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5V3h6v1.5M8.5 10h7m-7 4h7m-7 4h4"/>
                         </svg>
-                        <span class="sm:hidden">Cek Status</span>
-                        <span class="hidden sm:inline">Cek Pendaftaran</span>
+                        <span>Cek Status</span>
                     </Link>
 
                     <span class="hidden text-[#66758a] lg:inline">Sudah memiliki akun?</span>
@@ -315,7 +314,7 @@ function submit() {
             <!-- GAMBAR FOODCOURT -->
             <aside class="foodcourt-image relative z-20 h-[230px] w-full bg-transparent sm:h-[270px] lg:absolute lg:inset-y-0 lg:left-0 lg:h-full lg:w-[64%] lg:min-h-0 lg:overflow-visible">
                 <img
-                    src="/images/eatery-unesa.png"
+                    src="/images/Eatery-unesa.png"
                     alt="Ilustrasi Foodcourt UNESA"
                     fetchpriority="high"
                     class="foodcourt-image-content absolute inset-0 h-full w-full"
@@ -358,8 +357,8 @@ function submit() {
             </aside>
 
             <!-- FORM REGISTER -->
-            <section class="register-form relative z-10 min-w-0 w-full bg-white px-4 py-6 sm:px-7 sm:py-7 lg:absolute lg:inset-y-0 lg:right-0 lg:flex lg:h-full lg:w-[42%] lg:min-h-0 lg:items-center lg:overflow-hidden lg:px-8 lg:py-3 xl:px-10">
-                <div class="w-full">
+            <section class="register-form relative z-10 min-w-0 w-full bg-white px-4 py-6 sm:px-7 sm:py-7 lg:absolute lg:inset-y-0 lg:right-0 lg:flex lg:h-full lg:w-[42%] lg:min-h-0 lg:items-start lg:overflow-y-auto lg:px-8 lg:py-3 xl:px-10">
+                <div class="my-auto w-full">
 
                     <!-- HEADER FORM -->
                     <div class="mb-4 lg:mb-3">

@@ -78,7 +78,7 @@ class MenuController extends Controller
             'harga' => ['required', 'integer', 'min:0'],
             'stok' => ['required', 'integer', 'min:0'],
             'kategori' => ['required', Rule::in(['makanan', 'minuman', 'add on'])],
-            'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif,bmp,avif', 'max:5120'],
+            'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
         ]);
 
         if ($request->hasFile('foto')) {
@@ -157,30 +157,35 @@ class MenuController extends Controller
             'harga' => ['sometimes', 'required', 'integer', 'min:0'],
             'stok' => ['sometimes', 'required', 'integer', 'min:0'],
             'kategori' => ['sometimes', 'required', Rule::in(['makanan', 'minuman', 'add on'])],
-            'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif,bmp,avif', 'max:5120'],
+            'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
         ]);
 
         if ($user->role !== 'admin') {
             unset($validated['id_stan']);
         }
 
-        if ($request->hasFile('foto')) {
-            if ($menu->foto && Storage::disk('public')->exists($menu->foto)) {
-                Storage::disk('public')->delete($menu->foto);
-            }
+        $oldFoto = $menu->foto;
+        $newFoto = null;
 
-            $validated['foto'] = $this->webpImageService->storeAsWebp(
+        if ($request->hasFile('foto')) {
+            $newFoto = $this->webpImageService->storeAsWebp(
                 file: $request->file('foto'),
                 directory: 'menus',
                 quality: 82,
                 maxDimension: 1400,
                 fieldName: 'foto'
             );
+            $validated['foto'] = $newFoto;
         } else {
             unset($validated['foto']);
         }
 
         $menu->update($validated);
+
+        if ($newFoto !== null && $oldFoto && $oldFoto !== $newFoto && Storage::disk('public')->exists($oldFoto)) {
+            Storage::disk('public')->delete($oldFoto);
+        }
+
         $menu->load('stan');
 
         ActivityLogger::log('Ubah', 'Menu', "Memperbarui menu {$menu->nama_menu}", $user, ['menu_id' => $menu->id]);

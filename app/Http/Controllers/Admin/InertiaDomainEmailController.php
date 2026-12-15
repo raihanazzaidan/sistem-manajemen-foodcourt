@@ -26,7 +26,9 @@ class InertiaDomainEmailController extends Controller
                 'domain' => $item->domain,
                 'keterangan' => $item->keterangan ?? '',
                 'is_active' => (bool) $item->is_active,
-                'updated_at' => $item->updated_at?->translatedFormat('d M Y, H:i') ?? '-',
+                'updated_at' => $item->updated_at
+                    ? $item->updated_at->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i').' WIB'
+                    : '-',
             ])
             ->values();
 

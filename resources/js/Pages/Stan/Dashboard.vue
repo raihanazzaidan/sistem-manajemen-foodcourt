@@ -15,7 +15,8 @@ const props = defineProps({
 })
 
 const stan = ref(props.stan)
-const orders = ref([...props.pesanans])
+const recentOrderList = ref([...props.pesanans])
+const todayOrderList = ref(props.pesanans.filter(order => localDate(order.created_at) === localDate()))
 const income = ref({
     total_pendapatan: 0,
     saldo_belum_dicairkan: 0,
@@ -30,12 +31,22 @@ const operational = ref(null)
 const loading = ref(false)
 const errorMessage = ref('')
 
-const todayOrders = computed(() => orders.value.filter(order => localDate(order.created_at) === localDate()))
+const todayOrders = computed(() => todayOrderList.value.filter(order => localDate(order.created_at) === localDate()))
 const processingOrders = computed(() => todayOrders.value.filter(order => order.status === 'sedang diproses'))
 const readyOrders = computed(() => todayOrders.value.filter(order => order.status === 'siap diambil'))
 const completedOrders = computed(() => todayOrders.value.filter(order => order.status === 'selesai'))
-const recentOrders = computed(() => [...orders.value].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 6))
-const isOpen = computed(() => operational.value ? (operational.value.is_currently_open ?? operational.value.is_open !== false) : true)
+const recentOrders = computed(() => [...recentOrderList.value].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 6))
+const isOpen = computed(() => stan.value?.status === 'aktif' && operational.value !== null && (operational.value.is_currently_open ?? operational.value.is_open !== false))
+const statusBadgeText = computed(() => {
+    if (stan.value?.status !== 'aktif') return 'Nonaktif'
+    if (operational.value === null) return 'Memuat...'
+    return isOpen.value ? 'Buka' : 'Tutup sementara'
+})
+const storeStatusText = computed(() => {
+    if (stan.value?.status !== 'aktif') return 'Nonaktif'
+    if (operational.value === null) return 'Memuat...'
+    return isOpen.value ? 'Beroperasi' : 'Tutup sementara'
+})
 const storeInitial = computed(() => (stan.value?.nama_stan || 'S').trim().slice(0, 1).toUpperCase())
 
 let isFetching = false
@@ -54,6 +65,7 @@ async function loadDashboard({ silent = false } = {}) {
         const requests = [
             stanRequest(`/api/stan/pesanan?tanggal=${today}`),
             stanRequest(`/api/stan/pendapatan?tanggal_mulai=${today}&tanggal_selesai=${today}`),
+            stanRequest('/api/stan/pendapatan'),
         ]
 
         if (!silent || operational.value === null) {
@@ -63,27 +75,37 @@ async function loadDashboard({ silent = false } = {}) {
         const results = await Promise.allSettled(requests)
 
         if (results[0].status === 'fulfilled') {
-            orders.value = Array.isArray(results[0].value.data?.pesanans) ? results[0].value.data.pesanans : []
+            const fetchedToday = Array.isArray(results[0].value.data?.pesanans) ? results[0].value.data.pesanans : []
+            todayOrderList.value = fetchedToday
+            if (fetchedToday.length > 0) {
+                const merged = new Map(recentOrderList.value.map(order => [Number(order.id), order]))
+                fetchedToday.forEach(order => merged.set(Number(order.id), order))
+                recentOrderList.value = [...merged.values()]
+                    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+                    .slice(0, 10)
+            }
         } else if (!silent) {
             errorMessage.value = results[0].reason?.message || 'Ringkasan pesanan gagal dimuat.'
         }
 
-        if (results[1].status === 'fulfilled') {
-            const summary = results[1].value.data?.ringkasan || {}
+        const todaySummary = results[1].status === 'fulfilled' ? (results[1].value.data?.ringkasan || {}) : null
+        const allTimeSummary = results[2].status === 'fulfilled' ? (results[2].value.data?.ringkasan || {}) : null
+
+        if (todaySummary || allTimeSummary) {
             income.value = {
-                total_pendapatan: Number(summary.total_pendapatan || 0),
-                saldo_belum_dicairkan: Number(summary.saldo_belum_dicairkan || 0),
-                saldo_sudah_dicairkan: Number(summary.saldo_sudah_dicairkan || 0),
-                jumlah_pesanan_lunas: Number(summary.jumlah_pesanan_lunas || 0),
-                jumlah_belum_dicairkan: Number(summary.jumlah_belum_dicairkan || 0),
-                jumlah_sudah_dicairkan: Number(summary.jumlah_sudah_dicairkan || 0),
-                jumlah_walk_in: Number(summary.jumlah_walk_in || 0),
-                total_walk_in: Number(summary.total_walk_in || 0),
+                total_pendapatan: Number(todaySummary?.total_pendapatan ?? income.value.total_pendapatan),
+                saldo_belum_dicairkan: Number(allTimeSummary?.saldo_belum_dicairkan ?? todaySummary?.saldo_belum_dicairkan ?? income.value.saldo_belum_dicairkan),
+                saldo_sudah_dicairkan: Number(allTimeSummary?.saldo_sudah_dicairkan ?? todaySummary?.saldo_sudah_dicairkan ?? income.value.saldo_sudah_dicairkan),
+                jumlah_pesanan_lunas: Number(todaySummary?.jumlah_pesanan_lunas ?? income.value.jumlah_pesanan_lunas),
+                jumlah_belum_dicairkan: Number(allTimeSummary?.jumlah_belum_dicairkan ?? todaySummary?.jumlah_belum_dicairkan ?? income.value.jumlah_belum_dicairkan),
+                jumlah_sudah_dicairkan: Number(allTimeSummary?.jumlah_sudah_dicairkan ?? todaySummary?.jumlah_sudah_dicairkan ?? income.value.jumlah_sudah_dicairkan),
+                jumlah_walk_in: Number(todaySummary?.jumlah_walk_in ?? income.value.jumlah_walk_in),
+                total_walk_in: Number(todaySummary?.total_walk_in ?? income.value.total_walk_in),
             }
         }
 
-        if (results[2]?.status === 'fulfilled') {
-            operational.value = results[2].value.data?.pengaturan || results[2].value.data || null
+        if (results[3]?.status === 'fulfilled') {
+            operational.value = results[3].value.data?.pengaturan || results[3].value.data || null
         }
     } finally {
         isFetching = false
@@ -140,7 +162,7 @@ onBeforeUnmount(() => {
                     <div class="mt-1.5 flex flex-wrap items-center gap-2">
                         <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold" :class="isOpen ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'">
                             <span class="h-1.5 w-1.5 rounded-full" :class="isOpen ? 'bg-emerald-500' : 'bg-slate-400'"></span>
-                            {{ isOpen ? 'Buka' : 'Tutup sementara' }}
+                            {{ statusBadgeText }}
                         </span>
 
                         <span class="text-xs text-[#64748b]">
@@ -150,10 +172,10 @@ onBeforeUnmount(() => {
                 </div>
             </div>
 
-            <div class="flex items-center gap-2 sm:shrink-0">
+            <div class="flex flex-wrap items-center gap-2 sm:flex-nowrap sm:shrink-0">
                 <button
                     type="button"
-                    class="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#dce4ee] px-4 text-sm font-semibold text-[#0b3c6f] transition hover:bg-[#f5f7fa] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+                    class="inline-flex h-10 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-[#dce4ee] px-3 text-sm font-semibold text-[#0b3c6f] transition hover:bg-[#f5f7fa] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none sm:px-4"
                     :disabled="loading"
                     @click="loadDashboard()"
                 >
@@ -163,7 +185,7 @@ onBeforeUnmount(() => {
 
                 <Link
                     href="/stan/profil"
-                    class="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#0b3c6f] px-4 text-sm font-semibold text-white transition hover:bg-[#164d80] sm:w-auto"
+                    class="inline-flex h-10 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#0b3c6f] px-3 text-sm font-semibold text-white transition hover:bg-[#164d80] sm:flex-none sm:px-4"
                 >
                     Pengaturan toko <span aria-hidden="true">→</span>
                 </Link>
@@ -330,7 +352,7 @@ onBeforeUnmount(() => {
                             Status Toko
                         </p>
                         <p class="mt-2 text-base font-bold text-[#111827]">
-                            {{ isOpen ? 'Beroperasi' : 'Tutup sementara' }}
+                            {{ storeStatusText }}
                         </p>
                     </div>
 

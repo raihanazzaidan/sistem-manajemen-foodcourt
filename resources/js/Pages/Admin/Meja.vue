@@ -1,7 +1,8 @@
-﻿
+
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
 import { Head } from '@inertiajs/vue3'
+import QRCode from 'qrcode'
 import AdminLayout from '../../Layouts/AdminLayout.vue'
 
 defineOptions({ layout: AdminLayout })
@@ -36,11 +37,13 @@ const mapDeletedMeja = meja => ({
     oleh: meja.oleh ?? '-',
 })
 
-const mejas = ref(props.mejas.map(normalizeMeja))
+const sortMejas = list => [...list].sort((first, second) => first.nomor.localeCompare(second.nomor, 'id', { numeric: true }))
+
+const mejas = ref(sortMejas(props.mejas.map(normalizeMeja)))
 const deletedMejas = ref([])
 
 watch(() => props.mejas, value => {
-    mejas.value = value.map(normalizeMeja)
+    mejas.value = sortMejas(value.map(normalizeMeja))
 })
 
 // STATE DAN FORM
@@ -308,13 +311,25 @@ const qrTarget = ref('')
 const qrLoading = ref(false)
 const qrError = ref('')
 
-function openQr(meja) {
+async function openQr(meja) {
     selectedMeja.value = meja
     showQrModal.value = true
-    qrLoading.value = false
+    qrLoading.value = true
     qrError.value = ''
+    qrImage.value = ''
     qrTarget.value = foodcourtUrl()
-    qrImage.value = `https://api.qrserver.com/v1/create-qr-code/?size=360x360&format=png&data=${encodeURIComponent(qrTarget.value)}`
+
+    try {
+        qrImage.value = await QRCode.toDataURL(qrTarget.value, {
+            width: 360,
+            margin: 2,
+            color: { dark: '#0b3c6f', light: '#ffffff' },
+        })
+    } catch {
+        qrError.value = 'QR Code gagal dibuat. Silakan coba lagi.'
+    } finally {
+        qrLoading.value = false
+    }
 }
 
 function closeQr() {
@@ -370,19 +385,19 @@ onMounted(() => loadDeletedMejas())
         <section class="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <article class="flex min-h-[135px] flex-col justify-between rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm">
                 <p class="text-sm font-medium text-[#111827]">Total Meja</p>
-                <p class="text-3xl font-bold text-[#0b3c6f]">{{ totalMeja }}</p>
+                <p class="text-3xl font-bold text-[#111827]">{{ totalMeja }}</p>
                 <p class="text-xs text-[#111827]">Seluruh meja terdaftar</p>
             </article>
 
             <article class="flex min-h-[135px] flex-col justify-between rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm">
                 <p class="text-sm font-medium text-[#111827]">Meja Aktif</p>
-                <p class="text-3xl font-bold text-emerald-600">{{ mejaAktif }}</p>
+                <p class="text-3xl font-bold text-[#111827]">{{ mejaAktif }}</p>
                 <p class="text-xs text-[#111827]">Meja yang dapat digunakan</p>
             </article>
 
             <article class="flex min-h-[135px] flex-col justify-between rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm">
                 <p class="text-sm font-medium text-[#111827]">Meja Nonaktif</p>
-                <p class="text-3xl font-bold text-red-600">{{ mejaNonaktif }}</p>
+                <p class="text-3xl font-bold text-[#111827]">{{ mejaNonaktif }}</p>
                 <p class="text-xs text-[#111827]">Meja yang dinonaktifkan</p>
             </article>
         </section>
@@ -437,8 +452,8 @@ onMounted(() => loadDeletedMejas())
                         <tr>
                             <th class="px-4 py-4 font-semibold text-[#111827]">No.</th>
                             <th class="px-4 py-4 font-semibold text-[#111827]">Nomor Meja</th>
-                            <th class="px-4 py-4 font-semibold text-[#111827]">Lokasi</th>
-                            <th class="px-4 py-4 font-semibold text-[#111827]">Tanggal Dibuat</th>
+                            <th class="px-4 py-4 font-semibold text-[#111827]">{{ activeTab === 'daftar' ? 'Lokasi' : 'Dihapus Oleh' }}</th>
+                            <th class="px-4 py-4 font-semibold text-[#111827]">{{ activeTab === 'daftar' ? 'Tanggal Dibuat' : 'Tanggal Dihapus' }}</th>
                             <th v-if="activeTab === 'daftar'" class="px-4 py-4 font-semibold text-[#111827]">Status</th>
                             <th class="px-4 py-4 text-center font-semibold text-[#111827]">Aksi</th>
                         </tr>
@@ -450,7 +465,7 @@ onMounted(() => loadDeletedMejas())
                             <td class="px-4 py-4">
                                 <span class="inline-flex h-10 min-w-12 items-center justify-center rounded-lg bg-[#edf3fa] px-3 font-bold text-[#0b3c6f]">{{ meja.nomor }}</span>
                             </td>
-                            <td class="px-4 py-4 font-medium text-[#111827]">{{ meja.lokasi || '-' }}</td>
+                            <td class="px-4 py-4 font-medium text-[#111827]">{{ activeTab === 'daftar' ? (meja.lokasi || '-') : (meja.oleh || '-') }}</td>
                             <td class="px-4 py-4 text-gray-600">{{ meja.tanggal }}</td>
                             <td v-if="activeTab === 'daftar'" class="px-4 py-4">
                                 <span class="rounded-full px-3 py-1 text-xs font-semibold" :class="statusClass(meja.status)">{{ meja.status }}</span>
@@ -547,12 +562,11 @@ onMounted(() => loadDeletedMejas())
             </div>
 
             <p class="break-all text-center text-xs text-gray-400">{{ qrTarget }}</p>
-            <p class="mt-4 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-800">Alamat QR masih menggunakan domain contoh. Sesuaikan dengan alamat katalog publik sebelum QR digunakan secara operasional.</p>
 
             <div class="qr-screen-actions mt-6 flex flex-col-reverse gap-2 sm:flex-row">
                 <button type="button" @click="closeQr" class="flex-1 rounded-lg border border-gray-300 px-4 py-3 text-sm font-semibold text-gray-600">Tutup</button>
-                <button type="button" @click="downloadQr" :disabled="!qrImage" class="flex-1 rounded-lg border border-[#0b3c6f] px-4 py-3 text-sm font-semibold text-[#0b3c6f] disabled:opacity-40">Unduh PNG</button>
-                <button type="button" @click="printQr" :disabled="!qrImage" class="flex-1 rounded-lg bg-[#0b3c6f] px-4 py-3 text-sm font-semibold text-white disabled:opacity-40">Cetak QR</button>
+                <button type="button" @click="downloadQr" :disabled="!qrImage || Boolean(qrError) || qrLoading" class="flex-1 rounded-lg border border-[#0b3c6f] px-4 py-3 text-sm font-semibold text-[#0b3c6f] disabled:opacity-40">Unduh PNG</button>
+                <button type="button" @click="printQr" :disabled="!qrImage || Boolean(qrError) || qrLoading" class="flex-1 rounded-lg bg-[#0b3c6f] px-4 py-3 text-sm font-semibold text-white disabled:opacity-40">Cetak QR</button>
             </div>
         </section>
     </div>

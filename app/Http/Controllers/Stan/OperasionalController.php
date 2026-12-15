@@ -29,6 +29,7 @@ class OperasionalController extends Controller
             ['id_stan' => $stan->id],
             PengaturanStan::defaultsForStan((int) $stan->id)
         );
+        $stan->setRelation('pengaturanOperasional', $settings);
 
         return response()->json([
             'success' => true,
@@ -76,6 +77,12 @@ class OperasionalController extends Controller
             'catatan_pembeli' => ['nullable', 'string', 'max:500'],
         ]);
 
+        if (! $validated['layanan_takeaway'] && ! $validated['layanan_dinein']) {
+            throw ValidationException::withMessages([
+                'layanan_takeaway' => ['Minimal salah satu layanan (Take-Away atau Dine-In) harus diaktifkan.'],
+            ]);
+        }
+
         $dayKeys = collect($validated['jam_operasional'])->pluck('hari')->unique();
         if ($dayKeys->count() !== 7) {
             throw ValidationException::withMessages([
@@ -95,7 +102,7 @@ class OperasionalController extends Controller
 
         $existingSpecialKeys = collect(
             PengaturanStan::query()->where('id_stan', $stan->id)->value('jadwal_khusus') ?? []
-        )->map(fn(array $item): string => implode('|', [
+        )->map(fn (array $item): string => implode('|', [
             (string) ($item['judul'] ?? ''),
             (string) ($item['tanggal_mulai'] ?? ''),
             (string) ($item['tanggal_selesai'] ?? ''),
@@ -104,7 +111,9 @@ class OperasionalController extends Controller
             (string) ($item['jam_tutup'] ?? ''),
         ]))->all();
 
-        $today = now()->toDateString();
+        $nowJakarta = now('Asia/Jakarta');
+        $today = $nowJakarta->toDateString();
+        $maxSpecialDate = $nowJakarta->copy()->addMonths(6)->toDateString();
 
         foreach ($validated['jadwal_khusus'] ?? [] as $index => $entry) {
             $entryKey = implode('|', [
@@ -127,7 +136,7 @@ class OperasionalController extends Controller
                     "jadwal_khusus.{$index}.tanggal_selesai" => ['Tanggal selesai tidak boleh sebelum tanggal mulai.'],
                 ]);
             }
-            if ($entry['tanggal_selesai'] > now()->addMonths(6)->toDateString()) {
+            if ($entry['tanggal_selesai'] > $maxSpecialDate) {
                 throw ValidationException::withMessages([
                     "jadwal_khusus.{$index}.tanggal_selesai" => ['Jadwal khusus hanya dapat dibuat sampai enam bulan ke depan.'],
                 ]);
@@ -143,6 +152,9 @@ class OperasionalController extends Controller
             ['id_stan' => $stan->id],
             $validated
         );
+        $settings = $settings->fresh();
+        $stan = $stan->fresh();
+        $stan->setRelation('pengaturanOperasional', $settings);
 
         ActivityLogger::log(
             'Ubah',
@@ -156,8 +168,8 @@ class OperasionalController extends Controller
             'success' => true,
             'message' => 'Pengaturan operasional berhasil disimpan.',
             'data' => [
-                'stan' => $stan->fresh(),
-                'pengaturan' => array_merge($settings->fresh()->toArray(), [
+                'stan' => $stan,
+                'pengaturan' => array_merge($settings->toArray(), [
                     'is_currently_open' => app(StanAvailabilityService::class)->isCurrentlyOpen($stan),
                 ]),
             ],

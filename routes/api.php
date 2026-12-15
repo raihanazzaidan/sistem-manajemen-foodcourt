@@ -93,7 +93,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Pemulihan Data (Soft Deletes) & Log Aktivitas Audit
         Route::get('admin/pemulihan', [PemulihanController::class, 'index']);
-        Route::post('admin/pemulihan/{tipe}/{id}/restore', [PemulihanController::class, 'restore']);
+        Route::post('admin/pemulihan/{tipe}/{id}/restore', [PemulihanController::class, 'restore'])->whereNumber('id');
         Route::get('admin/log-aktivitas', [LogAktivitasController::class, 'index']);
         Route::get('admin/log-aktivitas/export', [LogAktivitasController::class, 'export']);
 

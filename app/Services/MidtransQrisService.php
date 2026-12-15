@@ -106,7 +106,7 @@ class MidtransQrisService implements PaymentGateway
             ->acceptJson()
             ->asJson()
             ->timeout(20)
-            ->post($this->baseUrl() . '/v2/charge', $payload);
+            ->post($this->baseUrl().'/v2/charge', $payload);
 
         /** @var array<string, mixed> $body */
         $body = $response->json() ?? [];
@@ -121,7 +121,7 @@ class MidtransQrisService implements PaymentGateway
 
             $activeKey = $this->serverKey();
             $maskedKey = mb_strlen($activeKey) > 14
-                ? mb_substr($activeKey, 0, 14) . '...' . mb_substr($activeKey, -4)
+                ? mb_substr($activeKey, 0, 14).'...'.mb_substr($activeKey, -4)
                 : 'key-pendek';
 
             throw new RuntimeException("Midtrans Error ({$statusCode}) [key={$maskedKey}, url={$this->baseUrl()}]: {$statusMessage}");
@@ -129,7 +129,7 @@ class MidtransQrisService implements PaymentGateway
 
         $qrUrl = $this->extractQrUrl($body['actions'] ?? []);
         $expiresAt = isset($body['expiry_time'])
-            ? Carbon::parse((string) $body['expiry_time'])
+            ? Carbon::parse((string) $body['expiry_time'], 'Asia/Jakarta')
             : now()->addMinutes($expiryMinutes);
 
         return [
@@ -165,7 +165,7 @@ class MidtransQrisService implements PaymentGateway
             ->acceptJson()
             ->asJson()
             ->timeout(20)
-            ->post($this->baseUrl() . "/v2/{$transaksi->kode_transaksi}/refund", $payload);
+            ->post($this->baseUrl()."/v2/{$transaksi->kode_transaksi}/refund", $payload);
 
         /** @var array<string, mixed> $body */
         $body = $response->json() ?? [];
@@ -193,7 +193,7 @@ class MidtransQrisService implements PaymentGateway
         $response = Http::withBasicAuth($this->serverKey(), '')
             ->acceptJson()
             ->timeout(15)
-            ->get($this->baseUrl() . "/v2/{$kodeTransaksi}/status");
+            ->get($this->baseUrl()."/v2/{$kodeTransaksi}/status");
 
         /** @var array<string, mixed> $body */
         $body = $response->json() ?? [];
@@ -223,7 +223,7 @@ class MidtransQrisService implements PaymentGateway
             return false;
         }
 
-        $expectedSignature = hash('sha512', $orderId . $statusCode . $grossAmount . $this->serverKey());
+        $expectedSignature = hash('sha512', $orderId.$statusCode.$grossAmount.$this->serverKey());
 
         return hash_equals($expectedSignature, $signatureKey);
     }

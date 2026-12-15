@@ -41,7 +41,7 @@ const emit = defineEmits(['select', 'add'])
                 </div>
 
                 <button type="button" class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#0b3c6f] px-3.5 text-xs font-semibold text-white transition hover:bg-[#164d80] disabled:cursor-not-allowed disabled:bg-slate-300 sm:h-10 sm:px-4 sm:text-[13px]" :disabled="menu.stok <= 0 || !tenantOpen || cartQuantity >= menu.stok" @click="emit('add', menu)">
-                    <MahasiswaIcon name="plus" :size="15" /> {{ !tenantOpen ? 'Tutup' : (cartQuantity >= menu.stok && menu.stok > 0 ? 'Maksimal' : 'Tambah') }}
+                    <MahasiswaIcon name="plus" :size="15" /> {{ menu.stok <= 0 ? 'Habis' : (!tenantOpen ? 'Tutup' : (cartQuantity >= menu.stok ? 'Maksimal' : 'Tambah')) }}
                 </button>
             </div>
         </div>

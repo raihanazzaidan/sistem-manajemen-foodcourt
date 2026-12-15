@@ -12,10 +12,13 @@ use App\Models\Refund;
 use App\Models\Transaksi;
 use App\Models\WebhookLog;
 use App\Services\ActivityLogger;
+use App\Services\IpaymuService;
+use App\Services\MidtransQrisService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Throwable;
 
 class PembayaranController extends Controller
@@ -96,10 +99,15 @@ class PembayaranController extends Controller
      */
     public function transactions(Request $request): JsonResponse
     {
+        $validated = $request->validate([
+            'tanggal_mulai' => ['nullable', 'date_format:Y-m-d'],
+            'tanggal_selesai' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('tanggal_mulai'), ['after_or_equal:tanggal_mulai'])],
+        ]);
+
         $search = trim((string) $request->query('search', ''));
         $status = trim((string) $request->query('status', ''));
-        $startDate = trim((string) $request->query('tanggal_mulai', ''));
-        $endDate = trim((string) $request->query('tanggal_selesai', ''));
+        $startDate = (string) ($validated['tanggal_mulai'] ?? '');
+        $endDate = (string) ($validated['tanggal_selesai'] ?? '');
 
         $query = Transaksi::query()
             ->with(['pembeli:id,name,email', 'pesanans.stan:id,nama_stan'])
@@ -170,9 +178,10 @@ class PembayaranController extends Controller
     public function syncTransaction(Request $request, Transaksi $transaksi): JsonResponse
     {
         try {
-            $gatewayPayload = $this->paymentGateway->fetchTransactionStatus($transaksi->kode_transaksi);
-            $internalStatus = $this->paymentGateway->normalizeStatus($gatewayPayload);
-            $updated = $this->paymentGateway->syncTransactionStatus($transaksi, $internalStatus, $gatewayPayload);
+            $gateway = $this->resolveGatewayForTransaksi($transaksi);
+            $gatewayPayload = $gateway->fetchTransactionStatus($transaksi->kode_transaksi);
+            $internalStatus = $gateway->normalizeStatus($gatewayPayload);
+            $updated = $gateway->syncTransactionStatus($transaksi, $internalStatus, $gatewayPayload);
         } catch (Throwable $e) {
             return response()->json([
                 'success' => false,
@@ -207,10 +216,15 @@ class PembayaranController extends Controller
      */
     public function refunds(Request $request): JsonResponse
     {
+        $validated = $request->validate([
+            'tanggal_mulai' => ['nullable', 'date_format:Y-m-d'],
+            'tanggal_selesai' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('tanggal_mulai'), ['after_or_equal:tanggal_mulai'])],
+        ]);
+
         $search = trim((string) $request->query('search', ''));
         $status = trim((string) $request->query('status', ''));
-        $startDate = trim((string) $request->query('tanggal_mulai', ''));
-        $endDate = trim((string) $request->query('tanggal_selesai', ''));
+        $startDate = (string) ($validated['tanggal_mulai'] ?? '');
+        $endDate = (string) ($validated['tanggal_selesai'] ?? '');
 
         $query = Refund::query()
             ->with(['pembeli:id,name', 'stan:id,nama_stan', 'transaksi.pesanans:id,id_transaksi,id_stan,status'])
@@ -263,10 +277,35 @@ class PembayaranController extends Controller
     public function approveRefund(Request $request, Refund $refund): JsonResponse
     {
         try {
-            $gatewayResult = DB::transaction(function () use ($request, $refund): array {
+            $refund->loadMissing('transaksi.pesanans');
+
+            if ($refund->status !== 'pending') {
+                throw new \DomainException('Permintaan refund ini sudah diproses sebelumnya.');
+            }
+
+            if ($this->hasReadyOrCompletedOrder($refund)) {
+                throw new \DomainException('Refund tidak dapat disetujui karena pesanan sudah siap diambil atau selesai.');
+            }
+
+            if ($this->hasSettledOrder($refund)) {
+                throw new \DomainException('Refund tidak dapat disetujui karena pesanan terkait sudah dicairkan ke stan.');
+            }
+
+            $gatewayResult = ['manual_required' => false];
+
+            if ($refund->transaksi !== null && $refund->transaksi->status_pembayaran === 'paid') {
+                $gateway = $this->resolveGatewayForTransaksi($refund->transaksi);
+                $gatewayResult = $gateway->refundTransaction(
+                    $refund->transaksi,
+                    (int) $refund->nominal,
+                    (string) $refund->alasan
+                );
+            }
+
+            DB::transaction(function () use ($request, $refund): void {
                 /** @var Refund $lockedRefund */
                 $lockedRefund = Refund::query()
-                    ->with('transaksi')
+                    ->with('transaksi.pesanans')
                     ->whereKey($refund->id)
                     ->lockForUpdate()
                     ->firstOrFail();
@@ -279,14 +318,8 @@ class PembayaranController extends Controller
                     throw new \DomainException('Refund tidak dapat disetujui karena pesanan sudah siap diambil atau selesai.');
                 }
 
-                $gatewayResult = ['manual_required' => false];
-
-                if ($lockedRefund->transaksi !== null && $lockedRefund->transaksi->status_pembayaran === 'paid') {
-                    $gatewayResult = $this->paymentGateway->refundTransaction(
-                        $lockedRefund->transaksi,
-                        (int) $lockedRefund->nominal,
-                        (string) $lockedRefund->alasan
-                    );
+                if ($this->hasSettledOrder($lockedRefund)) {
+                    throw new \DomainException('Refund tidak dapat disetujui karena pesanan terkait sudah dicairkan ke stan.');
                 }
 
                 $lockedRefund->update([
@@ -302,7 +335,7 @@ class PembayaranController extends Controller
                     ->first();
 
                 if ($lockedTransaksi === null) {
-                    return $gatewayResult;
+                    return;
                 }
 
                 $targetOrdersQuery = Pesanan::query()
@@ -320,7 +353,7 @@ class PembayaranController extends Controller
                 foreach ($targetOrders as $pesanan) {
                     foreach ($pesanan->menuPesanans as $item) {
                         if ($item->id_menu !== null) {
-                            Menu::query()
+                            Menu::withTrashed()
                                 ->whereKey($item->id_menu)
                                 ->increment('stok', $item->jumlah);
                         }
@@ -342,8 +375,6 @@ class PembayaranController extends Controller
                         'status' => 'dibatalkan',
                     ]);
                 }
-
-                return $gatewayResult;
             });
         } catch (Throwable $e) {
             return response()->json([
@@ -454,10 +485,15 @@ class PembayaranController extends Controller
      */
     public function activities(Request $request): JsonResponse
     {
+        $validated = $request->validate([
+            'tanggal_mulai' => ['nullable', 'date_format:Y-m-d'],
+            'tanggal_selesai' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('tanggal_mulai'), ['after_or_equal:tanggal_mulai'])],
+        ]);
+
         $search = trim((string) $request->query('search', ''));
         $jenis = trim((string) $request->query('jenis', ''));
-        $startDate = trim((string) $request->query('tanggal_mulai', ''));
-        $endDate = trim((string) $request->query('tanggal_selesai', ''));
+        $startDate = (string) ($validated['tanggal_mulai'] ?? '');
+        $endDate = (string) ($validated['tanggal_selesai'] ?? '');
 
         $query = ActivityLog::query()
             ->where('objek', 'Pembayaran')
@@ -515,6 +551,39 @@ class PembayaranController extends Controller
         return $pesanans->contains(
             fn ($pesanan): bool => in_array($pesanan->status, ['siap diambil', 'selesai'], true)
         );
+    }
+
+    protected function hasSettledOrder(Refund $refund): bool
+    {
+        $refund->loadMissing('transaksi.pesanans');
+        $pesanans = $refund->transaksi?->pesanans;
+        if ($pesanans === null) {
+            return false;
+        }
+
+        if ($refund->id_stan !== null) {
+            $pesanans = $pesanans->where('id_stan', (int) $refund->id_stan);
+        }
+
+        return $pesanans->contains(
+            fn ($pesanan): bool => $pesanan->status_settlement === 'sudah_dicairkan'
+        );
+    }
+
+    protected function resolveGatewayForTransaksi(Transaksi $transaksi): PaymentGateway
+    {
+        $defaultGateway = strtolower(trim((string) config('services.payment_gateway', 'midtrans')));
+        $transaksiGateway = strtolower(trim((string) ($transaksi->payment_gateway ?: $defaultGateway)));
+
+        if ($transaksiGateway === $defaultGateway) {
+            return $this->paymentGateway;
+        }
+
+        return match ($transaksiGateway) {
+            'ipaymu' => app(IpaymuService::class),
+            'midtrans' => app(MidtransQrisService::class),
+            default => $this->paymentGateway,
+        };
     }
 
     /**

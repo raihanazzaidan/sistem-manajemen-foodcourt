@@ -19,8 +19,27 @@ use App\Models\Stan;
 use App\Models\Transaksi;
 use App\Services\StanAvailabilityService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
+
+Route::get('/', function (Request $request) {
+    $user = $request->user();
+
+    if ($user !== null) {
+        return match ($user->role) {
+            'admin' => redirect()->route('admin.dashboard'),
+            'penjual' => redirect()->route('stan.dashboard'),
+            'mahasiswa' => redirect()->route('mahasiswa.home'),
+            default => redirect()->route('login'),
+        };
+    }
+
+    return redirect()->route('login', $request->only(['meja']));
+});
+
+Route::redirect('/login', '/masuk');
+Route::redirect('/register', '/daftar-stand');
 
 Route::middleware('guest')->group(function () {
     Route::get('/masuk', fn () => Inertia::render('Auth/Login'))->name('login');
@@ -80,7 +99,6 @@ Route::prefix('admin')
         Route::get('/log-aktivitas', fn () => Inertia::render('Admin/LogAktivitas'))->name('log-aktivitas');
         Route::get('/pemulihan', fn () => Inertia::render('Admin/Pemulihan'))->name('pemulihan');
         Route::get('/laporan', fn () => Inertia::render('Admin/Laporan'))->name('laporan');
-        Route::get('/verifikasi-email', fn (Request $request) => Inertia::render('Auth/VerifyOtp', ['email' => $request->query('email', '')]))->name('email.verify');
     });
 
 // Frontend Stan
@@ -103,7 +121,7 @@ Route::prefix('stan')
         Route::get('/dashboard', function (Request $request) use ($resolveStan) {
             $stan = $resolveStan($request);
             $pesanans = $stan
-                ? Pesanan::with(['meja:id,nomor,keterangan', 'menuPesanans'])
+                ? Pesanan::with(['meja:id,nomor,keterangan', 'pembeli:id,name', 'menuPesanans'])
                     ->where('id_stan', $stan->id)
                     ->whereNotIn('status', ['menunggu pembayaran', 'dibatalkan'])
                     ->latest()
@@ -159,8 +177,22 @@ Route::prefix('stan')
             if (! in_array($periodFilter, ['semua', 'hari_ini', '7_hari', 'bulan_ini', 'custom'], true)) {
                 $periodFilter = 'semua';
             }
-            $startDate = trim((string) $request->query('start_date', ''));
-            $endDate = trim((string) $request->query('end_date', ''));
+            $parseValidDate = static function (string $value): string {
+                if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+                    return '';
+                }
+
+                try {
+                    $parsed = Carbon::createFromFormat('Y-m-d', $value, 'Asia/Jakarta');
+
+                    return $parsed !== false && $parsed->format('Y-m-d') === $value ? $value : '';
+                } catch (Throwable) {
+                    return '';
+                }
+            };
+
+            $startDate = $parseValidDate(trim((string) $request->query('start_date', '')));
+            $endDate = $parseValidDate(trim((string) $request->query('end_date', '')));
 
             if (! $stan) {
                 return Inertia::render('Stan/Riwayat', [
@@ -190,15 +222,25 @@ Route::prefix('stan')
                 'total_omzet' => (int) round((float) (clone $baseQuery)->where('status', 'selesai')->sum('total_harga')),
             ];
 
+            $appTimezone = (string) config('app.timezone', 'UTC');
+            $nowJakarta = now('Asia/Jakarta');
+            $todayStart = $nowJakarta->copy()->startOfDay()->setTimezone($appTimezone);
+            $todayEnd = $nowJakarta->copy()->endOfDay()->setTimezone($appTimezone);
+            $sevenDaysStart = $nowJakarta->copy()->subDays(6)->startOfDay()->setTimezone($appTimezone);
+            $monthStart = $nowJakarta->copy()->startOfMonth()->startOfDay()->setTimezone($appTimezone);
+            $monthEnd = $nowJakarta->copy()->endOfMonth()->endOfDay()->setTimezone($appTimezone);
+            $customStart = $startDate !== '' ? Carbon::createFromFormat('Y-m-d', $startDate, 'Asia/Jakarta')->startOfDay()->setTimezone($appTimezone) : null;
+            $customEnd = $endDate !== '' ? Carbon::createFromFormat('Y-m-d', $endDate, 'Asia/Jakarta')->endOfDay()->setTimezone($appTimezone) : null;
+
             $filteredQuery = (clone $baseQuery)
                 ->with(['meja:id,nomor', 'pembeli:id,name', 'transaksi:id,kode_transaksi,status_pembayaran,paid_at', 'menuPesanans.menu'])
                 ->when($statusFilter !== 'semua', fn ($q) => $q->where('status', $statusFilter))
                 ->when($typeFilter !== 'semua', fn ($q) => $q->where('tipe_pesanan', $typeFilter))
-                ->when($periodFilter === 'hari_ini', fn ($q) => $q->whereDate('created_at', today()))
-                ->when($periodFilter === '7_hari', fn ($q) => $q->whereDate('created_at', '>=', now()->subDays(6)->toDateString()))
-                ->when($periodFilter === 'bulan_ini', fn ($q) => $q->whereYear('created_at', now()->year)->whereMonth('created_at', now()->month))
-                ->when($periodFilter === 'custom' && $startDate !== '', fn ($q) => $q->whereDate('created_at', '>=', $startDate))
-                ->when($periodFilter === 'custom' && $endDate !== '', fn ($q) => $q->whereDate('created_at', '<=', $endDate))
+                ->when($periodFilter === 'hari_ini', fn ($q) => $q->whereBetween('created_at', [$todayStart, $todayEnd]))
+                ->when($periodFilter === '7_hari', fn ($q) => $q->where('created_at', '>=', $sevenDaysStart))
+                ->when($periodFilter === 'bulan_ini', fn ($q) => $q->whereBetween('created_at', [$monthStart, $monthEnd]))
+                ->when($periodFilter === 'custom' && $customStart !== null, fn ($q) => $q->where('created_at', '>=', $customStart))
+                ->when($periodFilter === 'custom' && $customEnd !== null, fn ($q) => $q->where('created_at', '<=', $customEnd))
                 ->when($search !== '', function ($q) use ($search): void {
                     $q->where(function ($sub) use ($search): void {
                         $sub->where('nomor_antrean', 'like', "%{$search}%")
@@ -363,11 +405,11 @@ Route::prefix('mahasiswa')
                     ->whereHas('pesanans', fn ($q) => $q->whereIn('status', ['sedang diproses', 'siap diambil']));
             } elseif ($activeFilter === 'Selesai') {
                 $query->where('status_pembayaran', 'paid')
-                    ->whereHas('pesanans')
-                    ->whereDoesntHave('pesanans', fn ($q) => $q->where('status', '!=', 'selesai'));
+                    ->whereHas('pesanans', fn ($q) => $q->where('status', 'selesai'))
+                    ->whereDoesntHave('pesanans', fn ($q) => $q->whereNotIn('status', ['selesai', 'dibatalkan']));
             } elseif ($activeFilter === 'Dibatalkan') {
                 $query->where(function ($q): void {
-                    $q->whereIn('status_pembayaran', ['expired', 'cancelled', 'failed'])
+                    $q->whereIn('status_pembayaran', ['expired', 'cancelled', 'failed', 'refunded'])
                         ->orWhere('status', 'dibatalkan')
                         ->orWhere(function ($sub): void {
                             $sub->whereHas('pesanans')
@@ -394,5 +436,7 @@ Route::prefix('mahasiswa')
             ]);
         })->name('riwayat-pesanan');
 
-        Route::get('/profil', fn () => Inertia::render('Mahasiswa/Profil'))->name('profil');
+        Route::get('/profil', fn (Request $request) => Inertia::render('Mahasiswa/Profil', [
+            'hasPassword' => filled($request->user()->getAuthPassword()),
+        ]))->name('profil');
     });

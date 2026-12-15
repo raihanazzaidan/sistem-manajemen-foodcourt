@@ -70,6 +70,9 @@ class PendaftaranTenantTest extends TestCase
                 ->where('application.kodePendaftaran', $application->kode_pendaftaran)
                 ->where('application.businessName', 'Dapur Bu Siti')
                 ->where('application.status', 'terkirim')
+                ->where('application.bankAccountNumber', '••••••7890')
+                ->where('application.documents.0', ['key' => 'ktp', 'name' => 'KTP Pemilik'])
+                ->where('application.documents.1', ['key' => 'nib', 'name' => 'NIB / Izin Usaha'])
                 ->where('notFound', false)
             );
 

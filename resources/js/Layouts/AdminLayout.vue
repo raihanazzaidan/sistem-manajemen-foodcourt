@@ -6,11 +6,12 @@ import AdminIcon from '../Components/AdminIcon.vue'
 const sidebarOpen = ref(false)
 const notificationOpen = ref(false)
 const notificationWrapper = ref(null)
+const loggingOut = ref(false)
 const page = usePage()
 const currentPath = computed(() => page.url.split(/[?#]/)[0].replace(/\/+$/, '') || '/')
 
 const adminName = computed(() => page.props.auth?.user?.name || 'Admin Foodcourt')
-const adminInitials = computed(() => adminName.value.split(/\s+/).map(word => word[0]).slice(0, 2).join('').toUpperCase())
+const adminInitials = computed(() => adminName.value.trim().split(/\s+/).filter(Boolean).map(word => word[0]).slice(0, 2).join('').toUpperCase() || 'AD')
 
 const notifications = computed(() => page.props.adminNotifications || {
     pendingCount: 0,
@@ -55,8 +56,23 @@ function toneBadgeClass(tone) {
     }[tone] || 'bg-[#edf3fa] text-[#0b3c6f] ring-[#dce4ee]'
 }
 
+function toggleSidebar() {
+    sidebarOpen.value = !sidebarOpen.value
+    if (sidebarOpen.value) {
+        notificationOpen.value = false
+    }
+}
+
+function openSidebar() {
+    notificationOpen.value = false
+    sidebarOpen.value = true
+}
+
 function toggleNotifications() {
     notificationOpen.value = !notificationOpen.value
+    if (notificationOpen.value) {
+        sidebarOpen.value = false
+    }
 }
 
 function closeNotifications() {
@@ -68,7 +84,13 @@ function refreshNotifications() {
 }
 
 function logout() {
-    router.post('/keluar')
+    if (loggingOut.value) return
+    loggingOut.value = true
+    router.post('/keluar', {}, {
+        onFinish: () => {
+            loggingOut.value = false
+        },
+    })
 }
 
 function handleDocumentClick(event) {
@@ -102,7 +124,7 @@ onBeforeUnmount(() => {
         <!-- TOPBAR -->
         <header class="fixed left-0 top-0 z-50 flex h-[76px] min-h-[76px] w-full items-center justify-between gap-2 bg-[#0b3c6f] px-3 py-2 text-white sm:h-[88px] sm:min-h-[88px] sm:px-5 lg:px-7">
             <div class="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
-                <button type="button" class="shrink-0 rounded-md p-1 hover:bg-white/10 lg:hidden" @click="sidebarOpen = !sidebarOpen" aria-label="Buka navigasi">
+                <button type="button" class="shrink-0 rounded-md p-1 hover:bg-white/10 lg:hidden" @click="toggleSidebar" aria-label="Buka navigasi">
                     <AdminIcon name="menu" :size="24" />
                 </button>
 
@@ -257,7 +279,8 @@ onBeforeUnmount(() => {
                 <div class="mt-auto pt-6">
                     <button
                         type="button"
-                        class="grid min-h-12 w-full grid-cols-[24px_0fr] items-center justify-center gap-0 overflow-hidden rounded-lg px-2 text-[15px] font-medium text-white transition-all duration-200 hover:bg-[#164d80] group-hover:grid-cols-[24px_1fr] group-hover:justify-start group-hover:gap-3 group-hover:px-3"
+                        :disabled="loggingOut"
+                        class="grid min-h-12 w-full grid-cols-[24px_0fr] items-center justify-center gap-0 overflow-hidden rounded-lg px-2 text-[15px] font-medium text-white transition-all duration-200 hover:bg-[#164d80] disabled:opacity-50 group-hover:grid-cols-[24px_1fr] group-hover:justify-start group-hover:gap-3 group-hover:px-3"
                         @click="logout"
                     >
                         <span class="flex h-6 w-6 shrink-0 items-center justify-center">
@@ -321,7 +344,8 @@ onBeforeUnmount(() => {
                 <div class="mt-auto border-t border-white/15 pt-4">
                     <button
                         type="button"
-                        class="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-semibold text-white transition hover:bg-[#164d80]"
+                        :disabled="loggingOut"
+                        class="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-semibold text-white transition hover:bg-[#164d80] disabled:opacity-50"
                         @click="logout"
                     >
                         <AdminIcon name="logout" :size="21" />
@@ -332,7 +356,7 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- NAVIGASI BAWAH MOBILE DAN TABLET -->
-        <nav class="fixed bottom-0 left-0 z-40 grid h-[68px] w-full grid-cols-4 border-t border-[#dce4ee] bg-white px-2 pb-[env(safe-area-inset-bottom)] shadow-[0_-3px_12px_rgba(16,35,63,0.05)] lg:hidden">
+        <nav class="fixed bottom-0 left-0 z-40 grid min-h-[68px] w-full grid-cols-4 border-t border-[#dce4ee] bg-white px-2 pb-[env(safe-area-inset-bottom)] shadow-[0_-3px_12px_rgba(16,35,63,0.05)] lg:hidden">
             <Link v-for="item in mobileNavigation" :key="item.href" :href="item.href" class="flex min-w-0 flex-col items-center justify-center gap-1 px-1 text-[10px] font-medium transition-colors" :class="isActive(item.href) ? 'text-[#0b3c6f]' : 'text-[#8795a7]'">
                 <span class="flex h-8 w-10 items-center justify-center rounded-lg transition-colors" :class="isActive(item.href) ? 'bg-[#e5e7eb]' : ''">
                     <AdminIcon :name="item.icon" :size="21" />
@@ -340,7 +364,7 @@ onBeforeUnmount(() => {
                 <span class="max-w-full truncate">{{ item.label }}</span>
             </Link>
 
-            <button type="button" class="flex min-w-0 flex-col items-center justify-center gap-1 px-1 text-[10px] font-medium text-[#8795a7] transition-colors" :class="sidebarOpen ? 'text-[#0b3c6f]' : ''" @click="sidebarOpen = true">
+            <button type="button" class="flex min-w-0 flex-col items-center justify-center gap-1 px-1 text-[10px] font-medium text-[#8795a7] transition-colors" :class="sidebarOpen ? 'text-[#0b3c6f]' : ''" @click="openSidebar">
                 <span class="flex h-8 w-10 items-center justify-center rounded-lg" :class="sidebarOpen ? 'bg-[#e5e7eb]' : ''">
                     <AdminIcon name="more" :size="21" />
                 </span>

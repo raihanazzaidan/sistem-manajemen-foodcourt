@@ -1,4 +1,4 @@
-﻿
+
 <script setup>
 import { ref, onMounted } from 'vue'
 import { Head } from '@inertiajs/vue3'
@@ -18,6 +18,7 @@ const tanggal = ref('')
 
 // STATUS
 const loading = ref(false)
+const exporting = ref(false)
 const errorMessage = ref('')
 
 // REQUEST API
@@ -106,9 +107,45 @@ function getJenisClass(jenis) {
 }
 
 // EKSPOR LOG AKTIVITAS
-function exportLogs() {
-    const query = getFilterParams()
-    window.location.href = `/api/admin/log-aktivitas/export${query ? `?${query}` : ''}`
+async function exportLogs() {
+    if (exporting.value) return
+    exporting.value = true
+    errorMessage.value = ''
+
+    try {
+        const query = getFilterParams()
+        const response = await fetch(`/api/admin/log-aktivitas/export${query ? `?${query}` : ''}`, {
+            credentials: 'same-origin',
+            headers: {
+                Accept: 'text/csv, application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+        })
+
+        if (!response.ok) {
+            const payload = await response.json().catch(() => ({}))
+            const validationMessage = payload.errors ? Object.values(payload.errors).flat()[0] : null
+            throw new Error(validationMessage || payload.message || 'Gagal mengekspor log aktivitas.')
+        }
+
+        const blob = await response.blob()
+        const disposition = response.headers.get('content-disposition') || ''
+        const fileMatch = disposition.match(/filename="?([^"]+)"?/i)
+        const fileName = fileMatch ? fileMatch[1] : `log-aktivitas-${new Date().toISOString().slice(0, 10)}.csv`
+
+        const url = URL.createObjectURL(blob)
+        const link = document.createElement('a')
+        link.href = url
+        link.download = fileName
+        document.body.appendChild(link)
+        link.click()
+        link.remove()
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (error) {
+        errorMessage.value = error.message || 'Gagal mengekspor log aktivitas.'
+    } finally {
+        exporting.value = false
+    }
 }
 
 // MUAT DATA AWAL
@@ -124,7 +161,7 @@ onMounted(() => loadLogs(true))
         <section class="flex flex-wrap items-center justify-between gap-4">
             <h2 class="text-2xl font-bold tracking-tight text-[#111827] sm:text-3xl">LOG AKTIVITAS</h2>
 
-            <button type="button" @click="loadLogs" :disabled="loading" class="rounded-lg border border-[#dce4ee] bg-white px-4 py-2.5 text-sm font-semibold text-[#0b3c6f] transition hover:bg-[#edf3fa] disabled:opacity-50">
+            <button type="button" @click="loadLogs(false)" :disabled="loading" class="rounded-lg border border-[#dce4ee] bg-white px-4 py-2.5 text-sm font-semibold text-[#0b3c6f] transition hover:bg-[#edf3fa] disabled:opacity-50">
                 {{ loading ? 'Memuat...' : 'Muat Ulang' }}
             </button>
         </section>
@@ -184,8 +221,8 @@ onMounted(() => loadLogs(true))
                     <h3 class="font-bold text-[#111827]">Riwayat Aktivitas Pengguna</h3>
                 </div>
 
-                <button type="button" @click="exportLogs" :disabled="loading || !logs.length" class="rounded-lg border border-emerald-600 px-4 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50">
-                    Ekspor Log
+                <button type="button" @click="exportLogs" :disabled="loading || exporting || !logs.length" class="rounded-lg border border-emerald-600 px-4 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50">
+                    {{ exporting ? 'Mengekspor...' : 'Ekspor Log' }}
                 </button>
             </div>
 

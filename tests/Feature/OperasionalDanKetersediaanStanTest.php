@@ -144,11 +144,17 @@ class OperasionalDanKetersediaanStanTest extends TestCase
 
     public function test_ketersediaan_stan_divalidasi_pada_walk_in_dan_checkout_online(): void
     {
-        // Monday 10:00 (inside default 07:00-17:00 schedule).
-        Carbon::setTestNow(Carbon::parse('2026-12-14 10:00:00'));
+        config([
+            'services.payment_gateway' => 'midtrans',
+            'services.midtrans.server_key' => 'SB-Mid-server-test-key',
+            'services.midtrans.is_production' => false,
+        ]);
+
+        // Monday 10:00 WIB (inside default 07:00-17:00 schedule).
+        Carbon::setTestNow(Carbon::parse('2026-12-14 10:00:00', 'Asia/Jakarta'));
 
         $penjual = User::factory()->create(['role' => 'penjual']);
-        $pembeli = User::factory()->create(['role' => 'pembeli']);
+        $pembeli = User::factory()->create(['role' => 'mahasiswa']);
         $meja = Meja::query()->create(['nomor' => 'M-01', 'is_active' => true]);
 
         $stan = Stan::query()->create([
@@ -201,7 +207,7 @@ class OperasionalDanKetersediaanStanTest extends TestCase
         ])->assertCreated();
 
         // 3. Outside weekly operational hours (20:00) -> online checkout rejected.
-        Carbon::setTestNow(Carbon::parse('2026-12-14 20:00:00'));
+        Carbon::setTestNow(Carbon::parse('2026-12-14 20:00:00', 'Asia/Jakarta'));
         Sanctum::actingAs($pembeli);
         $this->postJson('/api/checkout', [
             'tipe_order' => 'take-away',
@@ -241,7 +247,7 @@ class OperasionalDanKetersediaanStanTest extends TestCase
 
     public function test_katalog_stan_menampilkan_status_buka_dan_alamat_serta_menu_menyimpan_deskripsi(): void
     {
-        Carbon::setTestNow(Carbon::parse('2026-12-14 10:00:00'));
+        Carbon::setTestNow(Carbon::parse('2026-12-14 10:00:00', 'Asia/Jakarta'));
 
         $penjual = User::factory()->create(['role' => 'penjual']);
         $stan = Stan::query()->create([
@@ -286,7 +292,7 @@ class OperasionalDanKetersediaanStanTest extends TestCase
     public function test_halaman_tenant_pesanan_memuat_relasi_menu_dan_transaksi(): void
     {
         $penjual = User::factory()->create(['role' => 'penjual']);
-        $pembeli = User::factory()->create(['role' => 'pembeli']);
+        $pembeli = User::factory()->create(['role' => 'mahasiswa']);
         $meja = Meja::query()->create(['nomor' => 'M-05', 'is_active' => true]);
 
         $stan = Stan::query()->create([

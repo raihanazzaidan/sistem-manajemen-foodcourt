@@ -23,6 +23,7 @@ class MidtransQrisCheckoutTest extends TestCase
         parent::setUp();
 
         config([
+            'services.payment_gateway' => 'midtrans',
             'services.midtrans.server_key' => 'SB-Mid-server-test-key',
             'services.midtrans.client_key' => 'SB-Mid-client-test-key',
             'services.midtrans.is_production' => false,

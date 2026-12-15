@@ -119,6 +119,8 @@ class AdminDanTenantLengkapTest extends TestCase
         $this->assertTrue($newDomain->is_active);
 
         // Mahasiswa dengan domain baru dapat registrasi via API dan login via Web
+        $this->post('/keluar');
+
         $this->postJson('/api/register', [
             'name' => 'Mahasiswa Baru',
             'email' => 'andi@student.unesa.ac.id',
@@ -142,6 +144,8 @@ class AdminDanTenantLengkapTest extends TestCase
             ->assertRedirect();
 
         $this->assertFalse($newDomain->fresh()->is_active);
+
+        $this->post('/keluar');
 
         $this->from('/masuk')
             ->post('/masuk', [

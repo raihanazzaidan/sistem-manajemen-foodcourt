@@ -2,7 +2,6 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Head } from '@inertiajs/vue3'
 import StanLayout from '../../Layouts/StanLayout.vue'
-import SelectMenu from '../../Components/Stan/SelectMenu.vue'
 import { formatCurrency, formatNumber, imageUrl, stanRequest } from '../../Utils/stan.js'
 
 defineOptions({ layout: StanLayout })
@@ -98,7 +97,7 @@ function openEdit(menu) {
 }
 
 function closeModal() {
-    if (saving.value || processingPhoto.value) return
+    if (saving.value || processingPhoto.value || Boolean(deletingId.value)) return
     showModal.value = false
     editingMenu.value = null
     selectedFile.value = null
@@ -184,7 +183,7 @@ function openStock(menu) {
 }
 
 async function saveStock() {
-    if (!Number.isInteger(Number(stockValue.value)) || Number(stockValue.value) < 0) {
+    if (stockValue.value === '' || stockValue.value === null || !Number.isInteger(Number(stockValue.value)) || Number(stockValue.value) < 0) {
         stockError.value = 'Stok harus berupa bilangan bulat minimal 0.'
         return
     }
@@ -210,6 +209,9 @@ async function deleteMenu(menu) {
         const payload = await stanRequest(`/api/menu/${menu.id}`, { method: 'DELETE' })
         menus.value = menus.value.filter(item => Number(item.id) !== Number(menu.id))
         showModal.value = false
+        editingMenu.value = null
+        selectedFile.value = null
+        form.value = createForm()
         successMessage.value = payload.message || 'Menu berhasil dihapus.'
     } catch (error) {
         errorMessage.value = error.message || 'Menu gagal dihapus.'
@@ -232,9 +234,9 @@ async function deleteMenu(menu) {
         <div v-if="successMessage" role="status" class="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"><span>{{ successMessage }}</span><button type="button" aria-label="Tutup" class="shrink-0 font-bold" @click="successMessage = ''">×</button></div>
 
         <section class="grid min-w-0 grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4">
-            <article class="min-w-0 rounded-xl border border-[#dce4ee] bg-white p-3 shadow-sm sm:p-4"><p class="text-sm font-medium text-[#64748b]">Total Menu</p><p class="mt-1 text-2xl font-bold tracking-tight text-[#111827] sm:text-[28px]">{{ formatNumber(menus.length) }}</p></article>
-            <article class="min-w-0 rounded-xl border border-[#dce4ee] bg-white p-3 shadow-sm sm:p-4"><p class="text-sm font-medium text-[#64748b]">Tersedia</p><p class="mt-1 text-2xl font-bold tracking-tight text-emerald-700 sm:text-[28px]">{{ formatNumber(availableCount) }}</p></article>
-            <article class="col-span-2 min-w-0 rounded-xl border border-[#dce4ee] bg-white p-3 shadow-sm sm:col-span-1 sm:p-4"><p class="text-sm font-medium text-[#64748b]">Stok Habis</p><p class="mt-1 text-2xl font-bold tracking-tight text-rose-600 sm:text-[28px]">{{ formatNumber(emptyCount) }}</p></article>
+            <article class="min-w-0 rounded-xl border border-[#dce4ee] bg-white p-3 shadow-sm sm:p-4"><p class="text-sm font-medium text-[#111827]">Total Menu</p><p class="mt-1 text-2xl font-bold tracking-tight text-[#111827] sm:text-[28px]">{{ formatNumber(menus.length) }}</p></article>
+            <article class="min-w-0 rounded-xl border border-[#dce4ee] bg-white p-3 shadow-sm sm:p-4"><p class="text-sm font-medium text-[#111827]">Tersedia</p><p class="mt-1 text-2xl font-bold tracking-tight text-[#111827] sm:text-[28px]">{{ formatNumber(availableCount) }}</p></article>
+            <article class="col-span-2 min-w-0 rounded-xl border border-[#dce4ee] bg-white p-3 shadow-sm sm:col-span-1 sm:p-4"><p class="text-sm font-medium text-[#111827]">Stok Habis</p><p class="mt-1 text-2xl font-bold tracking-tight text-[#111827] sm:text-[28px]">{{ formatNumber(emptyCount) }}</p></article>
         </section>
 
         <section class="space-y-3 rounded-xl border border-[#dce4ee] bg-white p-3.5 shadow-sm sm:p-4">
@@ -244,7 +246,7 @@ async function deleteMenu(menu) {
             </div>
         </section>
 
-        <div v-if="!menus.length" class="rounded-xl border border-[#dce4ee] bg-white px-4 py-12 text-center shadow-sm"><div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#edf3fa] text-xl text-[#0b3c6f]">＋</div><p class="mt-3 text-sm font-semibold text-[#111827]">Belum ada menu</p><p class="mt-1 text-xs text-[#64748b]">Tambahkan produk pertama pada stanmu.</p><button type="button" class="mt-4 h-10 rounded-lg bg-[#0b3c6f] px-5 text-sm font-semibold text-white" :disabled="!stan" @click="openCreate">Tambah menu</button></div>
+        <div v-if="!menus.length" class="rounded-xl border border-[#dce4ee] bg-white px-4 py-12 text-center shadow-sm"><div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#edf3fa] text-xl text-[#0b3c6f]">＋</div><p class="mt-3 text-sm font-semibold text-[#111827]">Belum ada menu</p><p class="mt-1 text-xs text-[#64748b]">Tambahkan produk pertama pada stan Anda.</p><button type="button" class="mt-4 h-10 rounded-lg bg-[#0b3c6f] px-5 text-sm font-semibold text-white" :disabled="!stan" @click="openCreate">Tambah menu</button></div>
         <div v-else-if="!filteredMenus.length" class="rounded-xl border border-[#dce4ee] bg-white px-4 py-10 text-center text-sm text-[#64748b]">Tidak ada menu yang cocok dengan pencarian atau kategori.</div>
 
         <ul v-else class="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -258,7 +260,7 @@ async function deleteMenu(menu) {
     <!-- FORM TAMBAH / EDIT MENU -->
     <div v-if="showModal" class="fixed inset-0 z-[80] flex items-end justify-center bg-[#0f172a]/55 sm:items-center sm:p-5" @click.self="closeModal">
         <form role="dialog" aria-modal="true" aria-labelledby="menu-modal-title" class="flex max-h-[96dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:max-h-[92dvh] sm:max-w-2xl sm:rounded-2xl" @submit.prevent="saveMenu">
-            <header class="flex shrink-0 items-center justify-between gap-3 border-b border-[#edf1f6] px-4 py-3.5 sm:px-6"><div><h3 id="menu-modal-title" class="text-lg font-bold text-[#111827]">{{ editingMenu ? 'Ubah menu' : 'Tambah menu baru' }}</h3><p class="mt-0.5 text-xs text-[#64748b]">Lengkapi informasi produk yang tampil pada katalog.</p></div><button type="button" aria-label="Tutup" class="flex h-9 w-9 items-center justify-center rounded-full bg-[#f1f5f9] text-lg text-[#475569]" @click="closeModal">×</button></header>
+            <header class="flex shrink-0 items-center justify-between gap-3 border-b border-[#edf1f6] px-4 py-3.5 sm:px-6"><div><h3 id="menu-modal-title" class="text-lg font-bold text-[#111827]">{{ editingMenu ? 'Ubah menu' : 'Tambah menu baru' }}</h3><p class="mt-0.5 text-xs text-[#64748b]">Lengkapi informasi produk yang tampil pada katalog.</p></div><button type="button" aria-label="Tutup" :disabled="saving || processingPhoto || Boolean(deletingId)" class="flex h-9 w-9 items-center justify-center rounded-full bg-[#f1f5f9] text-lg text-[#475569] disabled:opacity-50" @click="closeModal">×</button></header>
             <div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:grid sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-5 sm:space-y-0 sm:p-6">
                 <div class="space-y-2"><label class="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#b8c7da] bg-[#f8fafc] p-3 text-center sm:min-h-[180px]"><div class="h-28 w-full overflow-hidden rounded-lg bg-[#edf3fa] sm:h-32"><img v-if="previewUrl || editingMenu?.foto" :src="previewUrl || imageUrl(editingMenu.foto)" alt="Foto menu" class="h-full w-full object-cover"><div v-else class="flex h-full items-center justify-center text-3xl text-[#0b3c6f]">＋</div></div><span class="mt-2 text-xs font-semibold text-[#0b3c6f]">{{ processingPhoto ? 'Memproses...' : 'Pilih foto menu' }}</span><span class="mt-0.5 text-xs text-[#94a3b8]">JPG, PNG, WEBP · maks. 2 MB</span><input ref="fileInput" type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" @change="onFileChange"></label><p class="text-xs leading-4 text-[#94a3b8]">Gunakan foto makanan asli dengan pencahayaan jelas dan tanpa watermark.</p></div>
                 <div class="min-w-0 space-y-3.5">
@@ -269,12 +271,12 @@ async function deleteMenu(menu) {
                     <p v-if="errorMessage" role="alert" class="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{{ errorMessage }}</p>
                 </div>
             </div>
-            <footer class="flex shrink-0 flex-col-reverse gap-2 border-t border-[#edf1f6] bg-white p-3.5 sm:flex-row sm:justify-between sm:px-6"><button v-if="editingMenu" type="button" class="h-10 rounded-lg border border-rose-200 px-4 text-sm font-semibold text-rose-600 sm:mr-auto" :disabled="deletingId === editingMenu.id" @click="deleteMenu(editingMenu)">{{ deletingId ? 'Menghapus...' : 'Hapus menu' }}</button><div class="grid grid-cols-2 gap-2 sm:ml-auto sm:flex"><button type="button" class="h-10 rounded-lg border border-[#dce4ee] px-5 text-sm font-semibold text-[#475569]" @click="closeModal">Batal</button><button type="submit" :disabled="saving || processingPhoto" class="h-10 rounded-lg bg-[#0b3c6f] px-5 text-sm font-semibold text-white disabled:opacity-50">{{ saving ? 'Menyimpan...' : 'Simpan menu' }}</button></div></footer>
+            <footer class="flex shrink-0 flex-col-reverse gap-2 border-t border-[#edf1f6] bg-white p-3.5 sm:flex-row sm:justify-between sm:px-6"><button v-if="editingMenu" type="button" class="h-10 rounded-lg border border-rose-200 px-4 text-sm font-semibold text-rose-600 disabled:opacity-50 sm:mr-auto" :disabled="saving || processingPhoto || Boolean(deletingId)" @click="deleteMenu(editingMenu)">{{ deletingId ? 'Menghapus...' : 'Hapus menu' }}</button><div class="grid grid-cols-2 gap-2 sm:ml-auto sm:flex"><button type="button" :disabled="saving || processingPhoto || Boolean(deletingId)" class="h-10 rounded-lg border border-[#dce4ee] px-5 text-sm font-semibold text-[#475569] disabled:opacity-50" @click="closeModal">Batal</button><button type="submit" :disabled="saving || processingPhoto || Boolean(deletingId)" class="h-10 rounded-lg bg-[#0b3c6f] px-5 text-sm font-semibold text-white disabled:opacity-50">{{ saving ? 'Menyimpan...' : 'Simpan menu' }}</button></div></footer>
         </form>
     </div>
 
     <!-- ATUR STOK -->
     <div v-if="stockMenu" class="fixed inset-0 z-[85] flex items-end justify-center bg-[#0f172a]/55 sm:items-center sm:p-4" @click.self="!savingStock && (stockMenu = null)">
-        <form class="w-full max-w-sm space-y-4 rounded-t-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl sm:rounded-2xl sm:p-5" @submit.prevent="saveStock"><div class="flex items-center justify-between"><div><h3 class="text-lg font-bold text-[#111827]">Atur stok</h3><p class="mt-0.5 text-xs text-[#64748b]">{{ stockMenu.nama_menu }}</p></div><button type="button" class="h-9 w-9 rounded-full bg-[#f1f5f9] text-lg" :disabled="savingStock" @click="stockMenu = null">×</button></div><div class="flex items-center gap-2"><button type="button" class="h-11 w-12 rounded-lg border border-[#dce4ee] text-xl text-[#0b3c6f]" @click="stockValue = changeStock(stockValue,-1)">−</button><input v-model.number="stockValue" type="number" min="0" inputmode="numeric" class="h-11 min-w-0 flex-1 rounded-lg border border-[#dce4ee] text-center text-lg font-bold outline-none focus:border-[#0b3c6f]"><button type="button" class="h-11 w-12 rounded-lg border border-[#dce4ee] text-xl text-[#0b3c6f]" @click="stockValue = changeStock(stockValue,1)">+</button></div><p v-if="stockError" class="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{{ stockError }}</p><div class="grid grid-cols-2 gap-2"><button type="button" class="h-10 rounded-lg border border-rose-200 text-sm font-semibold text-rose-600" @click="stockValue = 0">Tandai habis</button><button type="submit" :disabled="savingStock" class="h-10 rounded-lg bg-[#0b3c6f] text-sm font-semibold text-white">{{ savingStock ? 'Menyimpan...' : 'Simpan stok' }}</button></div></form>
+        <form class="w-full max-w-sm space-y-4 rounded-t-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl sm:rounded-2xl sm:p-5" @submit.prevent="saveStock"><div class="flex items-center justify-between"><div><h3 class="text-lg font-bold text-[#111827]">Atur stok</h3><p class="mt-0.5 text-xs text-[#64748b]">{{ stockMenu.nama_menu }}</p></div><button type="button" class="h-9 w-9 rounded-full bg-[#f1f5f9] text-lg" :disabled="savingStock" @click="stockMenu = null">×</button></div><div class="flex items-center gap-2"><button type="button" class="h-11 w-12 rounded-lg border border-[#dce4ee] text-xl text-[#0b3c6f]" @click="stockValue = changeStock(stockValue,-1)">−</button><input v-model.number="stockValue" type="number" min="0" step="1" inputmode="numeric" class="h-11 min-w-0 flex-1 rounded-lg border border-[#dce4ee] text-center text-lg font-bold outline-none focus:border-[#0b3c6f]"><button type="button" class="h-11 w-12 rounded-lg border border-[#dce4ee] text-xl text-[#0b3c6f]" @click="stockValue = changeStock(stockValue,1)">+</button></div><p v-if="stockError" class="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{{ stockError }}</p><div class="grid grid-cols-2 gap-2"><button type="button" class="h-10 rounded-lg border border-rose-200 text-sm font-semibold text-rose-600" @click="stockValue = 0">Tandai habis</button><button type="submit" :disabled="savingStock" class="h-10 rounded-lg bg-[#0b3c6f] text-sm font-semibold text-white">{{ savingStock ? 'Menyimpan...' : 'Simpan stok' }}</button></div></form>
     </div>
 </template>

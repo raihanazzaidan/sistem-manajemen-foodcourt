@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Head, Link, usePage } from '@inertiajs/vue3'
 import MahasiswaLayout from '../../Layouts/MahasiswaLayout.vue'
 import MahasiswaIcon from '../../Components/Mahasiswa/MahasiswaIcon.vue'
@@ -26,7 +26,13 @@ const confirmCancelOrder = ref(false)
 const cancelOrderError = ref('')
 let pollTimer = null
 
-const code = computed(() => props.kode || order.value?.kode_transaksi || decodeURIComponent(page.url.split('/').pop().split('?')[0] || ''))
+const code = computed(() => {
+    if (props.kode) return props.kode
+    if (order.value?.kode_transaksi) return order.value.kode_transaksi
+    const path = page.url.split('?')[0].replace(/\/+$/, '')
+    const match = path.match(/^\/mahasiswa\/status-pesanan\/([^/]+)$/)
+    return match ? decodeURIComponent(match[1]) : ''
+})
 
 const stages = [
     { label: 'Pesanan dibuat', description: 'Pesanan diterima dalam sistem.' },
@@ -59,14 +65,77 @@ const rejectedRefund = computed(() =>
 )
 
 const refundStanOptions = computed(() =>
-    (order.value?.pesanans || []).map(pesanan => ({
-        id: pesanan.id_stan,
-        nama: pesanan.stan?.nama_stan || `Stan #${pesanan.id_stan}`,
-    }))
+    (order.value?.pesanans || [])
+        .filter(pesanan => !['siap diambil', 'selesai', 'dibatalkan'].includes(pesanan.status))
+        .map(pesanan => ({
+            id: pesanan.id_stan,
+            nama: pesanan.stan?.nama_stan || `Stan #${pesanan.id_stan}`,
+        }))
 )
 
 const canRequestRefund = computed(() =>
-    order.value?.status_pembayaran === 'paid' && !activeRefund.value
+    order.value?.status_pembayaran === 'paid' && !activeRefund.value && refundStanOptions.value.length > 0
+)
+
+function refundStatusLabel(status) {
+    return {
+        pending: 'Menunggu persetujuan admin',
+        approved: 'Disetujui',
+        processed: 'Dana dikembalikan',
+        rejected: 'Ditolak',
+    }[status] || status
+}
+
+function paymentStatusLabel(status) {
+    return {
+        paid: 'Pembayaran berhasil',
+        pending: 'Menunggu pembayaran',
+        expired: 'Kedaluwarsa',
+        refunded: 'Dana dikembalikan',
+        cancelled: 'Dibatalkan',
+        failed: 'Gagal',
+    }[status] || 'Dibatalkan'
+}
+
+watch(
+    refundStanOptions,
+    (options) => {
+        if (!options.length) {
+            refundStanId.value = ''
+            return
+        }
+        if (!options.some(option => String(option.id) === String(refundStanId.value))) {
+            refundStanId.value = String(options[0].id)
+        }
+    },
+    { immediate: true }
+)
+
+function startPolling() {
+    stopPolling()
+    if (code.value && hasActiveOrders.value) {
+        pollTimer = window.setInterval(() => {
+            if (hasActiveOrders.value) {
+                refreshOrder()
+            } else {
+                stopPolling()
+            }
+        }, 10000)
+    }
+}
+
+watch(
+    () => props.transaksi,
+    (next) => {
+        order.value = next || null
+        loading.value = false
+        refundOpen.value = false
+        confirmCancelOrder.value = false
+        refundError.value = ''
+        refundSuccess.value = ''
+        cancelOrderError.value = ''
+        startPolling()
+    }
 )
 
 async function submitRefund() {
@@ -162,15 +231,7 @@ onMounted(async () => {
         loading.value = false
     }
 
-    if (code.value && hasActiveOrders.value) {
-        pollTimer = window.setInterval(() => {
-            if (hasActiveOrders.value) {
-                refreshOrder()
-            } else {
-                stopPolling()
-            }
-        }, 10000)
-    }
+    startPolling()
 })
 
 onBeforeUnmount(() => {
@@ -181,14 +242,11 @@ onBeforeUnmount(() => {
 <template>
     <Head title="Status Pesanan · Foodcourt UNESA"/>
 
-    <div class="w-full min-w-0 space-y-5 sm:space-y-6">
+    <div class="w-full min-w-0 space-y-6">
 
         <!-- HEADER HALAMAN -->
-        <header class="flex flex-wrap items-end justify-between gap-3">
-            <div class="min-w-0">
-                <p class="text-xs font-bold uppercase tracking-[0.15em] text-[#a47718]">Pesananmu</p>
-                <h1 class="mt-1 text-2xl font-extrabold tracking-tight text-[#172033] sm:text-3xl">Status pesanan</h1>
-            </div>
+        <header class="flex flex-wrap items-center justify-between gap-3">
+            <h1 class="text-2xl font-bold tracking-tight text-[#111827] sm:text-3xl">STATUS PESANAN</h1>
         </header>
 
         <!-- LOADING -->
@@ -208,27 +266,27 @@ onBeforeUnmount(() => {
                             <MahasiswaIcon name="receipt" :size="21"/>
                         </span>
                         <div class="min-w-0">
-                            <p class="text-[11px] font-medium text-[#8b99aa]">Kode transaksi</p>
-                            <h2 class="mt-1 break-all text-sm font-extrabold text-[#172033] sm:text-base">{{ order.kode_transaksi }}</h2>
+                            <p class="text-xs font-medium text-[#66758a]">Kode transaksi</p>
+                            <h2 class="mt-1 break-all text-base font-bold text-[#111827]">{{ order.kode_transaksi }}</h2>
                         </div>
                     </div>
 
                     <!-- TOTAL PEMBAYARAN -->
                     <div class="border-t border-[#edf1f6] pt-3 lg:border-l lg:border-t-0 lg:py-1 lg:pl-6 lg:pt-1">
-                        <p class="text-[11px] text-[#8b99aa]">Total pembayaran</p>
+                        <p class="text-xs text-[#66758a]">Total pembayaran</p>
                         <p class="mt-1 text-xl font-extrabold text-[#0b3c6f]">{{ formatRupiah(order.total_bayar) }}</p>
                     </div>
 
                     <!-- STATUS TRANSAKSI -->
                     <div class="flex items-center justify-between gap-3 border-t border-[#edf1f6] pt-3 lg:border-l lg:border-t-0 lg:py-1 lg:pl-6 lg:pt-1">
                         <div>
-                            <p class="text-[10px] font-medium text-[#8b99aa]">Status transaksi</p>
-                            <span class="mt-1.5 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[11px] font-bold" :class="order.status_pembayaran === 'paid' ? 'bg-emerald-50 text-emerald-700' : order.status_pembayaran === 'pending' ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'">
+                            <p class="text-xs font-medium text-[#66758a]">Status transaksi</p>
+                            <span class="mt-1.5 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold" :class="order.status_pembayaran === 'paid' ? 'bg-emerald-50 text-emerald-700' : order.status_pembayaran === 'pending' ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'">
                                 <span class="h-1.5 w-1.5 rounded-full" :class="order.status_pembayaran === 'paid' ? 'bg-emerald-500' : order.status_pembayaran === 'pending' ? 'bg-amber-500' : 'bg-rose-500'"></span>
-                                {{ order.status_pembayaran === 'paid' ? 'Pembayaran berhasil' : order.status_pembayaran === 'pending' ? 'Menunggu pembayaran' : order.status_pembayaran === 'expired' ? 'Kedaluwarsa' : 'Dibatalkan' }}
+                                {{ paymentStatusLabel(order.status_pembayaran) }}
                             </span>
                         </div>
-                        <span class="text-right text-[11px] text-[#8b99aa]">
+                        <span class="text-right text-xs text-[#66758a]">
                             {{ (order.pesanans || []).reduce((total, pesanan) => total + (pesanan.menu_pesanans || []).reduce((sum, item) => sum + Number(item.jumlah || 0), 0), 0) }} item
                         </span>
                     </div>
@@ -242,8 +300,8 @@ onBeforeUnmount(() => {
                                 <MahasiswaIcon name="clock" :size="16"/>
                             </span>
                             <div>
-                                <p class="text-xs font-bold text-amber-900">Menunggu pembayaran QRIS</p>
-                                <p class="mt-0.5 text-[11px] leading-5 text-amber-800">Selesaikan pembayaran agar tenant dapat mulai memproses pesananmu.</p>
+                                <p class="text-sm font-bold text-amber-900">Menunggu pembayaran QRIS</p>
+                                <p class="mt-0.5 text-xs leading-5 text-amber-800">Selesaikan pembayaran agar tenant dapat mulai memproses pesananmu.</p>
                             </div>
                         </div>
 
@@ -251,7 +309,7 @@ onBeforeUnmount(() => {
                             <button v-if="!confirmCancelOrder" type="button" class="text-xs font-semibold text-rose-600 transition hover:underline" @click="confirmCancelOrder = true">
                                 Batalkan pesanan
                             </button>
-                            <Link :href="`/mahasiswa/pembayaran?order=${encodeURIComponent(order.kode_transaksi)}`" class="inline-flex h-9 items-center gap-2 rounded-lg bg-[#0b3c6f] px-4 text-xs font-bold text-white transition hover:bg-[#164d80]">
+                            <Link :href="`/mahasiswa/pembayaran?order=${encodeURIComponent(order.kode_transaksi)}`" class="inline-flex h-10 items-center gap-2 rounded-lg bg-[#0b3c6f] px-4 text-sm font-semibold text-white transition hover:bg-[#164d80]">
                                 Bayar sekarang <MahasiswaIcon name="chevron-right" :size="15"/>
                             </Link>
                         </div>
@@ -261,10 +319,10 @@ onBeforeUnmount(() => {
                     <div v-if="confirmCancelOrder" class="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-amber-200 pt-3">
                         <p class="text-xs font-semibold text-rose-800">Batalkan pesanan dan kembalikan stok menu?</p>
                         <div class="flex items-center gap-2">
-                            <button type="button" class="h-8 rounded-lg bg-rose-600 px-3.5 text-[11px] font-bold text-white transition hover:bg-rose-700 disabled:opacity-50" :disabled="cancellingOrder" @click="cancelPendingOrder">
+                            <button type="button" class="h-8 rounded-lg bg-rose-600 px-3.5 text-xs font-bold text-white transition hover:bg-rose-700 disabled:opacity-50" :disabled="cancellingOrder" @click="cancelPendingOrder">
                                 {{ cancellingOrder ? 'Membatalkan...' : 'Ya, batalkan' }}
                             </button>
-                            <button type="button" class="h-8 rounded-lg border border-amber-300 bg-white px-3.5 text-[11px] font-semibold text-[#475569]" :disabled="cancellingOrder" @click="confirmCancelOrder = false">
+                            <button type="button" class="h-8 rounded-lg border border-amber-300 bg-white px-3.5 text-xs font-semibold text-[#475569]" :disabled="cancellingOrder" @click="confirmCancelOrder = false">
                                 Kembali
                             </button>
                         </div>
@@ -272,23 +330,23 @@ onBeforeUnmount(() => {
                     <p v-if="cancelOrderError" class="mt-2 text-xs font-medium text-rose-700">{{ cancelOrderError }}</p>
                 </div>
 
-                <!-- EXPIRED / CANCELLED -->
-                <div v-else-if="['expired', 'cancelled', 'failed'].includes(order.status_pembayaran)" class="flex flex-wrap items-center justify-between gap-3 border-t border-rose-200 bg-rose-50 px-4 py-3 sm:px-5">
+                <!-- EXPIRED / CANCELLED / REFUNDED -->
+                <div v-else-if="['expired', 'cancelled', 'failed', 'refunded'].includes(order.status_pembayaran)" class="flex flex-wrap items-center justify-between gap-3 border-t border-rose-200 bg-rose-50 px-4 py-3 sm:px-5">
                     <div>
-                        <p class="text-xs font-bold text-rose-800">{{ order.status_pembayaran === 'expired' ? 'Pembayaran kedaluwarsa' : 'Transaksi dibatalkan' }}</p>
-                        <p class="mt-1 text-[11px] leading-5 text-rose-700">Pesanan telah dibatalkan dan stok menu dikembalikan.</p>
+                        <p class="text-sm font-bold text-rose-800">{{ order.status_pembayaran === 'expired' ? 'Pembayaran kedaluwarsa' : order.status_pembayaran === 'refunded' ? 'Dana dikembalikan' : 'Transaksi dibatalkan' }}</p>
+                        <p class="mt-1 text-xs leading-5 text-rose-700">{{ order.status_pembayaran === 'refunded' ? 'Pengembalian dana untuk transaksi ini telah diproses.' : 'Pesanan telah dibatalkan dan stok menu dikembalikan.' }}</p>
                     </div>
-                    <Link href="/mahasiswa/menu" class="text-xs font-bold text-[#0b3c6f] hover:underline">Pesan ulang di menu →</Link>
+                    <Link href="/mahasiswa/menu" class="text-sm font-bold text-[#0b3c6f] hover:underline">Pesan ulang di menu →</Link>
                 </div>
 
                 <!-- STATUS REFUND -->
                 <div v-if="activeRefund" class="border-t border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-800 sm:px-5">
-                    <span class="font-bold">Status Refund: {{ activeRefund.status }}</span>
+                    <span class="font-bold">Status Refund: {{ refundStatusLabel(activeRefund.status) }}</span>
                     <span v-if="activeRefund.alasan"> · {{ activeRefund.alasan }}</span>
                 </div>
                 <div v-else-if="rejectedRefund" class="border-t border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800 sm:px-5">
                     <span class="font-bold">Pengajuan refund sebelumnya ditolak.</span>
-                    <span v-if="rejectedRefund.catatan_admin"> {{ rejectedRefund.catatan_admin }}</span>
+                    <span v-if="rejectedRefund.alasan_penolakan"> {{ rejectedRefund.alasan_penolakan }}</span>
                 </div>
 
                 <p v-if="refundSuccess" class="border-t border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-700 sm:px-5">{{ refundSuccess }}</p>
@@ -298,9 +356,9 @@ onBeforeUnmount(() => {
             <section v-if="(order.pesanans || []).length" class="space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                        <h2 class="text-base font-extrabold text-[#172033] sm:text-lg">Perkembangan pesanan</h2>
+                        <h2 class="text-lg font-bold text-[#111827]">Perkembangan pesanan</h2>
                     </div>
-                    <span class="rounded-full border border-[#dce4ee] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#475569]">
+                    <span class="rounded-full border border-[#dce4ee] bg-white px-3 py-1.5 text-xs font-semibold text-[#475569]">
                         {{ order.pesanans.length }} tenant
                     </span>
                 </div>
@@ -314,8 +372,8 @@ onBeforeUnmount(() => {
                                 <MahasiswaIcon name="clock" :size="19"/>
                             </span>
                             <div>
-                                <h3 class="text-sm font-extrabold text-[#172033]">Progress pesanan</h3>
-                                <p class="mt-0.5 text-[11px] text-[#66758a]">Tahapan pemrosesan pesananmu.</p>
+                                <h3 class="text-base font-bold text-[#111827]">Progres pesanan</h3>
+                                <p class="mt-0.5 text-xs text-[#66758a]">Tahapan pemrosesan pesananmu.</p>
                             </div>
                         </div>
 
@@ -346,8 +404,8 @@ onBeforeUnmount(() => {
                                     </div>
                                     <div class="min-w-0 flex-1 pt-0.5">
                                         <div class="flex flex-wrap items-center justify-between gap-2">
-                                            <p class="text-sm font-bold" :class="index <= stageForPesanan(pesanan) ? 'text-[#172033]' : 'text-[#94a3b8]'">{{ stage.label }}</p>
-                                            <span v-if="index === stageForPesanan(pesanan)" class="rounded-full bg-[#edf3fa] px-2 py-0.5 text-[9px] font-bold text-[#0b3c6f]">Tahap aktif</span>
+                                            <p class="text-sm font-bold" :class="index <= stageForPesanan(pesanan) ? 'text-[#111827]' : 'text-[#94a3b8]'">{{ stage.label }}</p>
+                                            <span v-if="index === stageForPesanan(pesanan)" class="rounded-full bg-[#edf3fa] px-2.5 py-0.5 text-[10px] font-bold text-[#0b3c6f]">Tahap aktif</span>
                                         </div>
                                         <p class="mt-1 text-xs leading-5 text-[#66758a]">{{ stage.description }}</p>
                                     </div>
@@ -363,8 +421,8 @@ onBeforeUnmount(() => {
                                 <MahasiswaIcon name="store" :size="19"/>
                             </span>
                             <div>
-                                <h3 class="text-sm font-extrabold text-[#172033]">Detail pesanan</h3>
-                                <p class="mt-0.5 text-[11px] text-[#66758a]">Informasi tenant, antrean, dan menu.</p>
+                                <h3 class="text-base font-bold text-[#111827]">Detail pesanan</h3>
+                                <p class="mt-0.5 text-xs text-[#66758a]">Informasi tenant, antrean, dan menu.</p>
                             </div>
                         </div>
 
@@ -372,18 +430,18 @@ onBeforeUnmount(() => {
 
                             <!-- IDENTITAS TENANT -->
                             <div class="flex flex-wrap items-center gap-3 rounded-xl border border-[#edf1f6] bg-[#f8fafc] p-3.5">
-                                <div class="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-lg bg-[#0b3c6f] text-white">
-                                    <span class="text-[8px] font-bold uppercase tracking-wide text-[#d7e2ef]">Antrean</span>
+                                <div class="flex h-11 min-w-[56px] w-auto shrink-0 flex-col items-center justify-center rounded-lg bg-[#0b3c6f] px-2 text-white">
+                                    <span class="text-[9px] font-bold uppercase tracking-wide text-[#d7e2ef]">Antrean</span>
                                     <span class="text-sm font-extrabold leading-tight">{{ pesanan.nomor_antrean }}</span>
                                 </div>
                                 <div class="min-w-0 flex-1">
-                                    <h4 class="text-sm font-extrabold leading-5 text-[#172033]">{{ pesanan.stan?.nama_stan || 'Tenant' }}</h4>
-                                    <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#66758a]">
+                                    <h4 class="text-sm font-bold leading-5 text-[#111827]">{{ pesanan.stan?.nama_stan || 'Tenant' }}</h4>
+                                    <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#66758a]">
                                         <span>{{ pesanan.tipe_order === 'dine-in' ? 'Dine-in' : 'Take-away' }}</span>
                                         <span v-if="pesanan.tipe_order === 'dine-in'">Meja {{ pesanan.meja?.nomor || '-' }}</span>
                                     </div>
                                 </div>
-                                <span class="inline-flex shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold capitalize" :class="pesananBadgeClass(pesanan.status)">
+                                <span class="inline-flex shrink-0 rounded-full px-2.5 py-1 text-xs font-bold capitalize" :class="pesananBadgeClass(pesanan.status)">
                                     {{ pesanan.status }}
                                 </span>
                             </div>
@@ -392,24 +450,24 @@ onBeforeUnmount(() => {
                             <div class="min-w-0 flex-1">
                                 <div class="mb-2.5 flex items-center justify-between gap-2">
                                     <h4 class="text-xs font-bold uppercase tracking-wide text-[#66758a]">Menu pesanan</h4>
-                                    <span class="text-[10px] text-[#8b99aa]">{{ (pesanan.menu_pesanans || []).length }} jenis menu</span>
+                                    <span class="text-xs text-[#66758a]">{{ (pesanan.menu_pesanans || []).length }} jenis menu</span>
                                 </div>
 
                                 <div class="divide-y divide-[#edf1f6] rounded-xl border border-[#e1e7ef] px-3.5">
                                     <div v-for="item in pesanan.menu_pesanans || []" :key="item.id" class="flex items-start justify-between gap-3 py-3">
                                         <div class="min-w-0 flex-1">
-                                            <p class="text-sm font-semibold leading-5 text-[#172033]">{{ item.nama_menu }}</p>
+                                            <p class="text-sm font-semibold leading-5 text-[#111827]">{{ item.nama_menu }}</p>
                                             <p class="mt-1 text-xs text-[#66758a]">{{ item.jumlah }} × {{ formatRupiah(item.harga) }}</p>
-                                            <p v-if="item.catatan" class="mt-1 text-[11px] text-[#8b99aa]">Catatan: {{ item.catatan }}</p>
+                                            <p v-if="item.catatan" class="mt-1 text-xs text-[#66758a]">Catatan: {{ item.catatan }}</p>
                                         </div>
-                                        <p class="shrink-0 text-sm font-bold text-[#172033]">{{ formatRupiah(item.harga * item.jumlah) }}</p>
+                                        <p class="shrink-0 text-sm font-bold text-[#111827]">{{ formatRupiah(item.harga * item.jumlah) }}</p>
                                     </div>
                                 </div>
                             </div>
 
                             <!-- TOTAL TENANT -->
                             <div class="flex items-center justify-between gap-3 border-t border-[#edf1f6] pt-3">
-                                <span class="text-xs font-medium text-[#66758a]">Total tenant</span>
+                                <span class="text-sm font-medium text-[#66758a]">Total tenant</span>
                                 <span class="text-base font-extrabold text-[#0b3c6f]">{{ formatRupiah(pesanan.total_harga) }}</span>
                             </div>
                         </div>
@@ -425,29 +483,29 @@ onBeforeUnmount(() => {
                             <MahasiswaIcon name="receipt" :size="18"/>
                         </span>
                         <div>
-                            <h3 class="text-sm font-bold text-[#172033]">Pengembalian dana</h3>
+                            <h3 class="text-base font-bold text-[#111827]">Pengembalian dana</h3>
                             <p class="mt-0.5 text-xs text-[#66758a]">Ajukan refund untuk transaksi ini.</p>
                         </div>
                     </div>
-                    <button type="button" class="inline-flex h-9 items-center rounded-lg border border-rose-200 px-3.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50" @click="refundOpen = !refundOpen">
+                    <button type="button" class="inline-flex h-10 items-center rounded-lg border border-rose-200 px-3.5 text-sm font-semibold text-rose-600 transition hover:bg-rose-50" @click="refundOpen = !refundOpen">
                         {{ refundOpen ? 'Tutup form' : 'Ajukan refund' }}
                     </button>
                 </div>
 
                 <div v-if="refundOpen" class="border-t border-[#edf1f6] bg-[#fafbfd] p-4 sm:p-5">
                     <form class="space-y-3" @submit.prevent="submitRefund">
-                        <label v-if="refundStanOptions.length > 1" class="block text-xs font-semibold text-[#475569]">
+                        <label v-if="refundStanOptions.length > 1" class="block text-sm font-semibold text-[#111827]">
                             Stan terkait
-                            <select v-model="refundStanId" class="mt-1.5 h-10 w-full rounded-lg border border-[#dce4ee] bg-white px-3 text-sm outline-none focus:border-[#0b3c6f]">
+                            <select v-model="refundStanId" class="mt-1.5 h-10 w-full rounded-lg border border-[#dce4ee] bg-white px-3 text-sm font-normal text-[#111827] outline-none focus:border-[#0b3c6f]">
                                 <option v-for="stanOpt in refundStanOptions" :key="stanOpt.id" :value="stanOpt.id">{{ stanOpt.nama }}</option>
                             </select>
                         </label>
-                        <label class="block text-xs font-semibold text-[#475569]">
+                        <label class="block text-sm font-semibold text-[#111827]">
                             Alasan pengajuan refund
-                            <textarea v-model="refundReason" rows="3" maxlength="500" placeholder="Jelaskan alasan pengajuan refund..." class="mt-1.5 w-full rounded-lg border border-[#dce4ee] bg-white px-3 py-2.5 text-sm font-normal outline-none transition focus:border-[#0b3c6f]"></textarea>
+                            <textarea v-model="refundReason" rows="3" maxlength="500" placeholder="Jelaskan alasan pengajuan refund..." class="mt-1.5 w-full rounded-lg border border-[#dce4ee] bg-white px-3 py-2.5 text-sm font-normal text-[#111827] outline-none transition focus:border-[#0b3c6f]"></textarea>
                         </label>
                         <p v-if="refundError" class="text-xs font-medium text-rose-700">{{ refundError }}</p>
-                        <button type="submit" class="inline-flex h-10 items-center rounded-lg bg-[#0b3c6f] px-5 text-xs font-bold text-white transition hover:bg-[#164d80] disabled:bg-slate-300" :disabled="submittingRefund">
+                        <button type="submit" class="inline-flex h-10 items-center rounded-lg bg-[#0b3c6f] px-5 text-sm font-semibold text-white transition hover:bg-[#164d80] disabled:bg-slate-300" :disabled="submittingRefund">
                             {{ submittingRefund ? 'Mengirim...' : 'Kirim pengajuan refund' }}
                         </button>
                     </form>
@@ -457,9 +515,9 @@ onBeforeUnmount(() => {
 
         <!-- PESANAN TIDAK DITEMUKAN -->
         <section v-else class="rounded-2xl border border-dashed border-[#cbd5e1] bg-white px-5 py-14 text-center">
-            <p class="text-sm font-semibold text-[#172033]">Belum ada pesanan aktif</p>
-            <p class="mt-1 text-xs text-[#66758a]">Pesanan yang kamu buat akan muncul di sini.</p>
-            <Link href="/mahasiswa/menu" class="mt-4 inline-flex h-10 items-center rounded-lg bg-[#0b3c6f] px-4 text-xs font-semibold text-white">
+            <p class="text-base font-semibold text-[#111827]">Belum ada pesanan aktif</p>
+            <p class="mt-1 text-sm text-[#66758a]">Pesanan yang kamu buat akan muncul di sini.</p>
+            <Link href="/mahasiswa/menu" class="mt-4 inline-flex h-10 items-center rounded-lg bg-[#0b3c6f] px-5 text-sm font-semibold text-white">
                 Pesan makanan
             </Link>
         </section>

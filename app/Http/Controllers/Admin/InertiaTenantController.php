@@ -133,23 +133,6 @@ class InertiaTenantController extends Controller
         $kategori = $validated['category'] ?? $stan->kategori;
         $kategori = $categoryMap[$kategori] ?? strtolower((string) $kategori);
 
-        $bankName = trim((string) ($validated['bank_name'] ?? ''));
-        $bankAccountName = trim((string) ($validated['bank_account_name'] ?? ''));
-        $bankAccountNumber = trim((string) ($validated['bank_account_number'] ?? ''));
-
-        $hasAnyBankField = $bankName !== '' || $bankAccountName !== '' || $bankAccountNumber !== '';
-        $hasCompleteBank = $bankName !== '' && $bankAccountName !== '' && $bankAccountNumber !== '';
-
-        if ($hasAnyBankField && ! $hasCompleteBank) {
-            return back()->withErrors([
-                'bank_name' => 'Lengkapi nama bank, nama pemilik rekening, dan nomor rekening.',
-            ]);
-        }
-
-        $bankChanged = $bankName !== (string) ($stan->bank_name ?? '')
-            || $bankAccountName !== (string) ($stan->bank_account_name ?? '')
-            || $bankAccountNumber !== (string) ($stan->bank_account_number ?? '');
-
         $updatePayload = [
             'nama_stan' => $validated['name'],
             'kategori' => $kategori,
@@ -160,20 +143,42 @@ class InertiaTenantController extends Controller
             $updatePayload['phone'] = $phone !== '' && $phone !== '-' ? $phone : null;
         }
 
-        if ($hasCompleteBank && $bankChanged) {
-            $updatePayload['bank_name'] = $bankName;
-            $updatePayload['bank_account_name'] = $bankAccountName;
-            $updatePayload['bank_account_number'] = $bankAccountNumber;
-            $updatePayload['bank_account_status'] = 'menunggu';
-            $updatePayload['bank_account_note'] = null;
-            $updatePayload['bank_account_verified_at'] = null;
-        } elseif (! $hasAnyBankField && $bankChanged) {
-            $updatePayload['bank_name'] = null;
-            $updatePayload['bank_account_name'] = null;
-            $updatePayload['bank_account_number'] = null;
-            $updatePayload['bank_account_status'] = 'belum_diisi';
-            $updatePayload['bank_account_note'] = null;
-            $updatePayload['bank_account_verified_at'] = null;
+        $bankFields = ['bank_name', 'bank_account_name', 'bank_account_number'];
+        $hasBankInput = collect($bankFields)->contains(fn (string $field): bool => array_key_exists($field, $validated));
+
+        if ($hasBankInput) {
+            $bankName = trim((string) (array_key_exists('bank_name', $validated) ? ($validated['bank_name'] ?? '') : ($stan->bank_name ?? '')));
+            $bankAccountName = trim((string) (array_key_exists('bank_account_name', $validated) ? ($validated['bank_account_name'] ?? '') : ($stan->bank_account_name ?? '')));
+            $bankAccountNumber = trim((string) (array_key_exists('bank_account_number', $validated) ? ($validated['bank_account_number'] ?? '') : ($stan->bank_account_number ?? '')));
+
+            $hasAnyBankField = $bankName !== '' || $bankAccountName !== '' || $bankAccountNumber !== '';
+            $hasCompleteBank = $bankName !== '' && $bankAccountName !== '' && $bankAccountNumber !== '';
+
+            if ($hasAnyBankField && ! $hasCompleteBank) {
+                return back()->withErrors([
+                    'bank_name' => 'Lengkapi nama bank, nama pemilik rekening, dan nomor rekening.',
+                ]);
+            }
+
+            $bankChanged = $bankName !== (string) ($stan->bank_name ?? '')
+                || $bankAccountName !== (string) ($stan->bank_account_name ?? '')
+                || $bankAccountNumber !== (string) ($stan->bank_account_number ?? '');
+
+            if ($hasCompleteBank && $bankChanged) {
+                $updatePayload['bank_name'] = $bankName;
+                $updatePayload['bank_account_name'] = $bankAccountName;
+                $updatePayload['bank_account_number'] = $bankAccountNumber;
+                $updatePayload['bank_account_status'] = 'menunggu';
+                $updatePayload['bank_account_note'] = null;
+                $updatePayload['bank_account_verified_at'] = null;
+            } elseif (! $hasAnyBankField && $bankChanged) {
+                $updatePayload['bank_name'] = null;
+                $updatePayload['bank_account_name'] = null;
+                $updatePayload['bank_account_number'] = null;
+                $updatePayload['bank_account_status'] = 'belum_diisi';
+                $updatePayload['bank_account_note'] = null;
+                $updatePayload['bank_account_verified_at'] = null;
+            }
         }
 
         DB::transaction(function () use ($stan, $ownerUser, $validated, $updatePayload): void {
@@ -235,17 +240,31 @@ class InertiaTenantController extends Controller
 
     public function verifyApplicationBankAccount(Request $request, PengajuanTenant $application): RedirectResponse
     {
-        if (blank($application->bank_name) || blank($application->bank_account_name) || blank($application->bank_account_number)) {
-            return back()->withErrors([
-                'rekening' => 'Data rekening pengajuan belum lengkap dan belum dapat diverifikasi.',
-            ]);
-        }
+        DB::transaction(function () use ($application): void {
+            /** @var PengajuanTenant $lockedApplication */
+            $lockedApplication = PengajuanTenant::query()
+                ->whereKey($application->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        $application->update([
-            'bank_account_status' => 'terverifikasi',
-            'bank_account_note' => null,
-            'bank_account_verified_at' => now(),
-        ]);
+            if (in_array($lockedApplication->status, ['disetujui', 'ditolak'], true)) {
+                throw ValidationException::withMessages([
+                    'pengajuan' => ['Status pengajuan sudah final dan tidak dapat diubah lagi.'],
+                ]);
+            }
+
+            if (blank($lockedApplication->bank_name) || blank($lockedApplication->bank_account_name) || blank($lockedApplication->bank_account_number)) {
+                throw ValidationException::withMessages([
+                    'rekening' => ['Data rekening pengajuan belum lengkap dan belum dapat diverifikasi.'],
+                ]);
+            }
+
+            $lockedApplication->update([
+                'bank_account_status' => 'terverifikasi',
+                'bank_account_note' => null,
+                'bank_account_verified_at' => now(),
+            ]);
+        });
 
         ActivityLogger::log(
             'Ubah',
@@ -264,11 +283,25 @@ class InertiaTenantController extends Controller
             'catatan' => ['required', 'string', 'max:500'],
         ]);
 
-        $application->update([
-            'bank_account_status' => 'revisi',
-            'bank_account_note' => $validated['catatan'],
-            'bank_account_verified_at' => null,
-        ]);
+        DB::transaction(function () use ($application, $validated): void {
+            /** @var PengajuanTenant $lockedApplication */
+            $lockedApplication = PengajuanTenant::query()
+                ->whereKey($application->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (in_array($lockedApplication->status, ['disetujui', 'ditolak'], true)) {
+                throw ValidationException::withMessages([
+                    'pengajuan' => ['Status pengajuan sudah final dan tidak dapat diubah lagi.'],
+                ]);
+            }
+
+            $lockedApplication->update([
+                'bank_account_status' => 'revisi',
+                'bank_account_note' => $validated['catatan'],
+                'bank_account_verified_at' => null,
+            ]);
+        });
 
         ActivityLogger::log(
             'Ubah',
@@ -288,16 +321,16 @@ class InertiaTenantController extends Controller
             'Minuman' => 'minuman',
         ];
 
-        DB::transaction(function () use ($application, $categoryMap): void {
+        $stanId = DB::transaction(function () use ($application, $categoryMap): int {
             /** @var PengajuanTenant $lockedApplication */
             $lockedApplication = PengajuanTenant::query()
                 ->whereKey($application->id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ($lockedApplication->status === 'disetujui') {
+            if (in_array($lockedApplication->status, ['disetujui', 'ditolak'], true)) {
                 throw ValidationException::withMessages([
-                    'pengajuan' => ['Pengajuan tenant ini sudah disetujui sebelumnya.'],
+                    'pengajuan' => ['Pengajuan tenant ini sudah berstatus final dan tidak dapat diproses ulang.'],
                 ]);
             }
 
@@ -326,14 +359,18 @@ class InertiaTenantController extends Controller
                         'pengajuan' => ['Pengguna dengan email ini sudah memiliki stan terdaftar.'],
                     ]);
                 }
+
+                if ($user->email_verified_at === null) {
+                    $user->forceFill(['email_verified_at' => now()])->save();
+                }
             } else {
                 $user = User::query()->create([
                     'email' => $email,
                     'name' => $lockedApplication->owner_name,
                     'password' => $lockedApplication->password ?: Str::random(16),
                     'role' => 'penjual',
-                    'email_verified_at' => now(),
                 ]);
+                $user->forceFill(['email_verified_at' => now()])->save();
             }
 
             $kategori = $categoryMap[$lockedApplication->category] ?? strtolower($lockedApplication->category);
@@ -360,6 +397,8 @@ class InertiaTenantController extends Controller
                 'id_user' => $user->id,
                 'id_stan' => $stan->id,
             ]);
+
+            return (int) $stan->id;
         });
 
         ActivityLogger::log(
@@ -367,7 +406,7 @@ class InertiaTenantController extends Controller
             'Tenant',
             "Menyetujui pengajuan tenant {$application->business_name}",
             $request->user(),
-            ['pengajuan_id' => $application->id]
+            ['pengajuan_id' => $application->id, 'stan_id' => $stanId]
         );
 
         return back()->with('success', "Pengajuan {$application->business_name} disetujui dan profil tenant telah dibuat.");
@@ -380,10 +419,24 @@ class InertiaTenantController extends Controller
             'catatan' => ['required', 'string', 'max:500'],
         ]);
 
-        $application->update([
-            'status' => $validated['status'],
-            'note' => $validated['catatan'],
-        ]);
+        DB::transaction(function () use ($application, $validated): void {
+            /** @var PengajuanTenant $lockedApplication */
+            $lockedApplication = PengajuanTenant::query()
+                ->whereKey($application->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (in_array($lockedApplication->status, ['disetujui', 'ditolak'], true)) {
+                throw ValidationException::withMessages([
+                    'pengajuan' => ['Status pengajuan sudah final dan tidak dapat diubah lagi.'],
+                ]);
+            }
+
+            $lockedApplication->update([
+                'status' => $validated['status'],
+                'note' => $validated['catatan'],
+            ]);
+        });
 
         $aksi = $validated['status'] === 'ditolak' ? 'Menolak' : 'Meminta revisi';
 

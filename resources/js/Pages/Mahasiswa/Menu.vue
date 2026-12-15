@@ -67,7 +67,9 @@ const groupedTenants = computed(() => normalizedTenants.value
             ? a.harga - b.harga
             : sort.value === 'harga-tinggi'
                 ? b.harga - a.harga
-                : a.nama_menu.localeCompare(b.nama_menu)),
+                : sort.value === 'nama'
+                    ? a.nama_menu.localeCompare(b.nama_menu)
+                    : b.stok - a.stok),
     }))
     .filter(tenant => tenant.menus.length))
 
@@ -75,6 +77,7 @@ function resetAllFilters() {
     search.value = ''
     category.value = 'Semua'
     tenantFilter.value = 'Semua Tenant'
+    sort.value = 'rekomendasi'
     onlyOpen.value = false
     onlyAvailable.value = false
 }
@@ -165,6 +168,7 @@ function showToast(message) {
 }
 
 async function addMenu(menu, tenant) {
+    if (menu.stok <= 0) return
     if (tenant && !tenant.is_open) {
         showToast(`${tenant.nama_stan} sedang tutup saat ini.`)
         return
@@ -185,19 +189,15 @@ function openMenu(menu) {
 <template>
     <Head title="Jelajah Tenant · Foodcourt UNESA"/>
 
-    <div class="space-y-5">
+    <div class="w-full space-y-6">
         <!-- HEADER HALAMAN -->
-        <div v-reveal="0" class="flex flex-wrap items-end justify-between gap-3">
-            <div>
-                <p class="text-xs font-semibold uppercase tracking-[0.12em] text-[#8a640e]">Foodcourt UNESA</p>
-                <h1 class="mt-1 text-xl font-bold text-[#172033] sm:text-2xl">Jelajahi tenant</h1>
-                <p class="mt-1 text-xs text-[#66758a] sm:text-sm">Temukan menu favoritmu dari berbagai tenant kampus.</p>
-            </div>
+        <div v-reveal="0" class="flex flex-wrap items-center justify-between gap-3">
+            <h1 class="text-2xl font-bold tracking-tight text-[#111827] sm:text-3xl">JELAJAHI TENANT</h1>
 
-            <Link href="/mahasiswa/cart" class="inline-flex h-10 items-center gap-2 rounded-lg border border-[#dce4ee] bg-white px-3 text-xs font-semibold text-[#0b3c6f] hover:bg-[#f8fafc]">
+            <Link href="/mahasiswa/cart" class="inline-flex h-10 items-center gap-2 rounded-lg border border-[#dce4ee] bg-white px-3.5 text-sm font-semibold text-[#0b3c6f] hover:bg-[#f8fafc]">
                 <MahasiswaIcon name="cart" :size="16"/>
                 Keranjang
-                <span class="rounded-full bg-[#edf3fa] px-2 py-0.5">{{ mahasiswaStore.itemCount }}</span>
+                <span class="rounded-full bg-[#edf3fa] px-2 py-0.5 text-xs">{{ mahasiswaStore.itemCount }}</span>
             </Link>
         </div>
 
@@ -206,17 +206,17 @@ function openMenu(menu) {
             <div class="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(220px,1.5fr)_1fr_1fr]">
                 <label class="flex h-10 items-center gap-2 rounded-lg border border-[#dce4ee] bg-[#fafbfd] px-3">
                     <MahasiswaIcon name="search" :size="17" class="text-[#66758a]"/>
-                    <input v-model="search" type="search" placeholder="Cari nama menu atau tenant..." class="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-[#94a3b8] sm:text-sm">
+                    <input v-model="search" type="search" placeholder="Cari nama menu atau tenant..." class="min-w-0 flex-1 bg-transparent text-sm text-[#111827] outline-none placeholder:text-[#94a3b8]">
                 </label>
 
-                <label class="flex h-10 items-center gap-2 rounded-lg border border-[#dce4ee] px-3 text-xs text-[#475569]">
+                <label class="flex h-10 items-center gap-2 rounded-lg border border-[#dce4ee] px-3 text-sm text-[#111827]">
                     <MahasiswaIcon name="store" :size="16" class="text-[#66758a]"/>
                     <select v-model="tenantFilter" class="min-w-0 flex-1 bg-transparent outline-none">
                         <option v-for="tenant in tenantOptions" :key="tenant">{{ tenant }}</option>
                     </select>
                 </label>
 
-                <label class="flex h-10 items-center gap-2 rounded-lg border border-[#dce4ee] px-3 text-xs text-[#475569]">
+                <label class="flex h-10 items-center gap-2 rounded-lg border border-[#dce4ee] px-3 text-sm text-[#111827]">
                     <MahasiswaIcon name="grid" :size="16" class="text-[#66758a]"/>
                     <select v-model="sort" class="min-w-0 flex-1 bg-transparent outline-none">
                         <option value="rekomendasi">Urutan rekomendasi</option>
@@ -240,7 +240,7 @@ function openMenu(menu) {
                     </button>
                 </div>
 
-                <button v-if="search || category !== 'Semua' || tenantFilter !== 'Semua Tenant' || onlyOpen || onlyAvailable" type="button" class="text-xs font-semibold text-[#0b3c6f] hover:underline" @click="resetAllFilters">
+                <button v-if="search || category !== 'Semua' || tenantFilter !== 'Semua Tenant' || sort !== 'rekomendasi' || onlyOpen || onlyAvailable" type="button" class="text-xs font-semibold text-[#0b3c6f] hover:underline" @click="resetAllFilters">
                     Reset filter
                 </button>
             </div>
@@ -254,8 +254,8 @@ function openMenu(menu) {
 
                     <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-2">
-                            <h2 class="truncate text-sm font-bold text-[#172033] sm:text-base">{{ tenant.nama_stan }}</h2>
-                            <span class="inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold" :class="tenant.is_open ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'">
+                            <h2 class="truncate text-base font-bold text-[#111827]">{{ tenant.nama_stan }}</h2>
+                            <span class="inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold" :class="tenant.is_open ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'">
                                 <span class="h-1.5 w-1.5 rounded-full" :class="tenant.is_open ? 'bg-emerald-500' : 'bg-rose-500'"></span>
                                 {{ tenant.is_open ? 'Buka' : 'Tutup' }}
                             </span>
@@ -265,7 +265,7 @@ function openMenu(menu) {
                         </p>
                     </div>
 
-                    <button type="button" class="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[#dce4ee] px-3.5 text-[13px] font-semibold text-[#0b3c6f] hover:bg-[#f5f7fa]" @click="router.visit(`/mahasiswa/tenant/${tenant.id}`)">
+                    <button type="button" class="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[#dce4ee] px-3.5 text-sm font-semibold text-[#0b3c6f] hover:bg-[#f5f7fa]" @click="router.visit(`/mahasiswa/tenant/${tenant.id}`)">
                         Lihat tenant <MahasiswaIcon name="chevron-right" :size="14"/>
                     </button>
                 </div>
@@ -281,20 +281,20 @@ function openMenu(menu) {
         <!-- EMPTY STATE -->
         <div v-else v-reveal class="rounded-xl border border-dashed border-[#cbd5e1] bg-white px-4 py-14 text-center">
             <MahasiswaIcon name="search" :size="28" class="mx-auto text-[#94a3b8]"/>
-            <p class="mt-3 text-sm font-semibold text-[#172033]">Menu tidak ditemukan</p>
+            <p class="mt-3 text-sm font-semibold text-[#111827]">Menu tidak ditemukan</p>
             <p class="mt-1 text-xs text-[#66758a]">Coba ubah filter atau kata kunci pencarian.</p>
-            <button type="button" class="mt-3 text-xs font-semibold text-[#0b3c6f] underline" @click="resetAllFilters">
+            <button type="button" class="mt-3 text-sm font-semibold text-[#0b3c6f] underline" @click="resetAllFilters">
                 Reset filter
             </button>
         </div>
     </div>
 
-    <div v-if="toast" class="fixed bottom-5 left-1/2 z-[80] -translate-x-1/2 rounded-lg bg-[#172033] px-4 py-3 text-xs font-medium text-white shadow-xl">
+    <div v-if="toast" class="fixed left-1/2 z-[80] -translate-x-1/2 rounded-lg bg-[#111827] px-4 py-3 text-sm font-medium text-white shadow-xl" :class="mahasiswaStore.itemCount > 0 ? 'bottom-24' : 'bottom-5'">
         {{ toast }}
     </div>
 </template>
 
-<style>
+<style scoped>
 .scroll-reveal {
     opacity: 0;
     transform: translate3d(0, 24px, 0) scale(0.985);

@@ -28,8 +28,8 @@ class IpaymuCheckoutTest extends TestCase
     {
         parent::setUp();
 
-        // Pastikan pengujian berjalan di hari kerja & jam operasional stan (Senin 12:00)
-        $this->travelTo(Carbon::parse('2026-12-14 12:00:00'));
+        // Pastikan pengujian berjalan di hari kerja & jam operasional stan (Senin 12:00 WIB)
+        $this->travelTo(Carbon::parse('2026-12-14 12:00:00', 'Asia/Jakarta'));
 
         config([
             'services.payment_gateway' => 'ipaymu',

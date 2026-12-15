@@ -24,7 +24,7 @@ const defaultSettings = { qris_enabled: true, qris_expiry_minutes: 15, payment_t
 const settings = ref({ ...defaultSettings })
 const originalSettings = ref(null)
 const expiryOptions = [{ label: '15 Menit', value: 15 }, { label: '30 Menit', value: 30 }, { label: '1 Jam', value: 60 }, { label: '2 Jam', value: 120 }, { label: '3 Jam', value: 180 }]
-const timeoutOptions = [{ label: '15 Menit', value: 15 }, { label: '30 Menit', value: 30 }, { label: '1 Jam', value: 60 }, { label: '2 Jam', value: 120 }]
+const timeoutOptions = [{ label: '15 Menit', value: 15 }, { label: '30 Menit', value: 30 }, { label: '1 Jam', value: 60 }, { label: '2 Jam', value: 120 }, { label: '3 Jam', value: 180 }]
 const attemptOptions = [{ label: '1 Kali', value: 1 }, { label: '2 Kali', value: 2 }, { label: '3 Kali', value: 3 }]
 
 // DATA INTEGRASI
@@ -68,14 +68,28 @@ function formatDate(value) {
 
 function statusClass(status) {
     const value = String(status || '').toLowerCase()
-    if (['settlement', 'paid', 'berhasil', 'disetujui', 'selesai', 'normal'].includes(value)) return 'bg-emerald-50 text-emerald-700'
+    if (['settlement', 'paid', 'berhasil', 'approved', 'disetujui', 'selesai', 'normal'].includes(value)) return 'bg-emerald-50 text-emerald-700'
+    if (['refund', 'refunded'].includes(value)) return 'bg-blue-50 text-blue-700'
     if (['pending', 'menunggu', 'diproses', 'sandbox'].includes(value)) return 'bg-amber-50 text-amber-700'
-    if (['expire', 'expired', 'cancel', 'cancelled', 'deny', 'gagal', 'ditolak', 'bermasalah'].includes(value)) return 'bg-red-50 text-red-700'
+    if (['expire', 'expired', 'cancel', 'cancelled', 'deny', 'rejected', 'gagal', 'ditolak', 'bermasalah'].includes(value)) return 'bg-red-50 text-red-700'
     return 'bg-gray-100 text-gray-600'
 }
 
 function statusLabel(status) {
-    const labels = { settlement: 'Berhasil', paid: 'Berhasil', pending: 'Menunggu', expire: 'Kedaluwarsa', expired: 'Kedaluwarsa', cancel: 'Dibatalkan', deny: 'Ditolak', refund: 'Refund' }
+    const labels = {
+        settlement: 'Berhasil',
+        paid: 'Berhasil',
+        pending: 'Menunggu',
+        expire: 'Kedaluwarsa',
+        expired: 'Kedaluwarsa',
+        cancel: 'Dibatalkan',
+        cancelled: 'Dibatalkan',
+        deny: 'Ditolak',
+        rejected: 'Ditolak',
+        approved: 'Disetujui',
+        refund: 'Dana Dikembalikan',
+        refunded: 'Dana Dikembalikan',
+    }
     const value = String(status || '-').toLowerCase()
     return labels[value] || status || '-'
 }
@@ -223,7 +237,7 @@ async function processRefund(refund, action) {
         if (reason === null || !reason.trim()) return
     }
     const actionLabel = action === 'setujui' ? 'menyetujui' : 'menolak'
-    const confirmed = window.confirm(`Apakah kamu yakin ingin ${actionLabel} permintaan refund ${refund.kode_transaksi || ''}?`)
+    const confirmed = window.confirm(`Apakah Anda yakin ingin ${actionLabel} permintaan refund ${refund.kode_transaksi || ''}?`)
     if (!confirmed) return
     refundActionId.value = refund.id
     try {
@@ -284,7 +298,15 @@ async function refreshCurrentTab() {
     if (activeTab.value === 'integrasi') await loadIntegration()
     if (activeTab.value === 'aktivitas') await loadActivities()
 }
-onMounted(loadSettings)
+onMounted(async () => {
+    const requestedTab = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null
+    const validTabIds = tabs.map(t => t.id)
+    if (requestedTab && validTabIds.includes(requestedTab) && requestedTab !== 'pengaturan') {
+        await Promise.all([loadSettings(), changeTab(requestedTab)])
+    } else {
+        await loadSettings()
+    }
+})
 </script>
 
 <template>
@@ -415,7 +437,7 @@ onMounted(loadSettings)
                 <div class="mb-4"><h3 class="font-bold text-[#111827]">Monitoring Transaksi</h3></div>
                 <form @submit.prevent="loadTransactions" class="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-6">
                     <div class="xl:col-span-2"><label class="mb-1.5 block text-xs font-medium text-gray-500">Pencarian</label><input v-model="transactionFilters.search" type="text" placeholder="Cari kode / mahasiswa / tenant" class="h-11 w-full rounded-lg border border-[#dce4ee] px-3 text-sm outline-none focus:border-[#0b3c6f]"></div>
-                    <div><label class="mb-1.5 block text-xs font-medium text-gray-500">Status</label><select v-model="transactionFilters.status" class="h-11 w-full rounded-lg border border-[#dce4ee] px-3 text-sm outline-none focus:border-[#0b3c6f]"><option>Semua</option><option value="pending">Menunggu Pembayaran</option><option value="settlement">Berhasil</option><option value="expire">Kedaluwarsa</option><option value="cancel">Dibatalkan</option><option value="deny">Ditolak</option></select></div>
+                    <div><label class="mb-1.5 block text-xs font-medium text-gray-500">Status</label><select v-model="transactionFilters.status" class="h-11 w-full rounded-lg border border-[#dce4ee] px-3 text-sm outline-none focus:border-[#0b3c6f]"><option>Semua</option><option value="pending">Menunggu Pembayaran</option><option value="settlement">Berhasil</option><option value="expire">Kedaluwarsa</option><option value="cancel">Dibatalkan</option><option value="refund">Dana Dikembalikan</option></select></div>
                     <div><label class="mb-1.5 block text-xs font-medium text-gray-500">Dari Tanggal</label><input v-model="transactionFilters.tanggal_mulai" type="date" class="h-11 w-full min-w-0 rounded-lg border border-[#dce4ee] px-3 text-sm outline-none focus:border-[#0b3c6f]"></div>
                     <div><label class="mb-1.5 block text-xs font-medium text-gray-500">Sampai Tanggal</label><input v-model="transactionFilters.tanggal_selesai" type="date" class="h-11 w-full min-w-0 rounded-lg border border-[#dce4ee] px-3 text-sm outline-none focus:border-[#0b3c6f]"></div>
                     <button type="submit" :disabled="loading.transactions" class="h-11 rounded-lg bg-[#0b3c6f] px-4 text-sm font-semibold text-white transition hover:bg-[#164d80] disabled:opacity-50">{{ loading.transactions ? 'Memuat...' : 'Terapkan Filter' }}</button>
@@ -448,7 +470,7 @@ onMounted(loadSettings)
                                 <td class="px-5 py-4"><span class="rounded-full px-3 py-1 text-xs font-semibold" :class="statusClass(item.status_pembayaran)">{{ statusLabel(item.status_pembayaran) }}</span></td>
                                 <td class="px-5 py-4 text-right"><button type="button" @click="syncTransaction(item)" :disabled="syncingId === item.id" class="rounded-lg border border-[#dce4ee] px-3 py-2 text-xs font-semibold text-[#0b3c6f] hover:bg-[#edf3fa] disabled:opacity-50">{{ syncingId === item.id ? 'Memeriksa...' : 'Periksa Status' }}</button></td>
                             </tr>
-                            <tr v-if="!transactions.length && !loading.transactions"><td colspan="7" class="px-5 py-12 text-center"><p class="font-semibold text-gray-600">Belum ada data transaksi</p><p class="mt-1 text-xs text-gray-400">Data transaksi akan ditampilkan setelah API monitoring terhubung.</p></td></tr>
+                            <tr v-if="!transactions.length && !loading.transactions"><td colspan="7" class="px-5 py-12 text-center"><p class="font-semibold text-gray-600">Belum ada data transaksi</p><p class="mt-1 text-xs text-gray-400">Belum ada transaksi pembayaran yang sesuai dengan filter.</p></td></tr>
                             <tr v-if="loading.transactions"><td colspan="7" class="px-5 py-12 text-center text-sm text-gray-500">Memuat data transaksi...</td></tr>
                         </tbody>
                     </table>
@@ -461,7 +483,7 @@ onMounted(loadSettings)
                 <div class="mb-4"><h3 class="font-bold text-[#111827]">Pengelolaan Pengembalian Dana</h3></div>
                 <form @submit.prevent="loadRefunds" class="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-5">
                     <div><label class="mb-1.5 block text-xs font-medium text-gray-500">Pencarian</label><input v-model="refundFilters.search" type="text" placeholder="Cari kode transaksi / mahasiswa" class="h-11 w-full rounded-lg border border-[#dce4ee] px-3 text-sm outline-none focus:border-[#0b3c6f]"></div>
-                    <div><label class="mb-1.5 block text-xs font-medium text-gray-500">Status Refund</label><select v-model="refundFilters.status" class="h-11 w-full rounded-lg border border-[#dce4ee] px-3 text-sm outline-none focus:border-[#0b3c6f]"><option>Semua</option><option value="pending">Menunggu Persetujuan</option><option value="approved">Disetujui</option><option value="rejected">Ditolak</option><option value="processed">Selesai</option></select></div>
+                    <div><label class="mb-1.5 block text-xs font-medium text-gray-500">Status Refund</label><select v-model="refundFilters.status" class="h-11 w-full rounded-lg border border-[#dce4ee] px-3 text-sm outline-none focus:border-[#0b3c6f]"><option>Semua</option><option value="pending">Menunggu Persetujuan</option><option value="approved">Disetujui</option><option value="rejected">Ditolak</option></select></div>
                     <div><label class="mb-1.5 block text-xs font-medium text-gray-500">Dari Tanggal</label><input v-model="refundFilters.tanggal_mulai" type="date" class="h-11 w-full min-w-0 rounded-lg border border-[#dce4ee] px-3 text-sm outline-none focus:border-[#0b3c6f]"></div>
                     <div><label class="mb-1.5 block text-xs font-medium text-gray-500">Sampai Tanggal</label><input v-model="refundFilters.tanggal_selesai" type="date" class="h-11 w-full min-w-0 rounded-lg border border-[#dce4ee] px-3 text-sm outline-none focus:border-[#0b3c6f]"></div>
                     <button type="submit" :disabled="loading.refunds" class="h-11 rounded-lg bg-[#0b3c6f] px-4 text-sm font-semibold text-white transition hover:bg-[#164d80] disabled:opacity-50">{{ loading.refunds ? 'Memuat...' : 'Terapkan Filter' }}</button>
@@ -492,11 +514,11 @@ onMounted(loadSettings)
                                 <td class="px-5 py-4 text-gray-500">{{ formatDate(item.created_at) }}</td>
                                 <td class="px-5 py-4"><span class="rounded-full px-3 py-1 text-xs font-semibold" :class="statusClass(item.status)">{{ statusLabel(item.status) }}</span></td>
                                 <td class="px-5 py-4 text-right">
-                                    <div v-if="item.status === 'pending' && item.can_approve !== false" class="flex items-center justify-end gap-2">
+                                    <div v-if="item.status === 'pending'" class="flex flex-wrap items-center justify-end gap-2">
                                         <button type="button" @click="processRefund(item, 'tolak')" :disabled="refundActionId === item.id" class="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50">Tolak</button>
-                                        <button type="button" @click="processRefund(item, 'setujui')" :disabled="refundActionId === item.id" class="rounded-lg bg-[#0b3c6f] px-3 py-2 text-xs font-semibold text-white hover:bg-[#164d80] disabled:opacity-50">{{ refundActionId === item.id ? 'Memproses...' : 'Setujui' }}</button>
+                                        <button v-if="item.can_approve !== false" type="button" @click="processRefund(item, 'setujui')" :disabled="refundActionId === item.id" class="rounded-lg bg-[#0b3c6f] px-3 py-2 text-xs font-semibold text-white hover:bg-[#164d80] disabled:opacity-50">{{ refundActionId === item.id ? 'Memproses...' : 'Setujui' }}</button>
+                                        <span v-else class="rounded-lg bg-slate-100 px-2.5 py-1.5 text-[11px] font-medium text-slate-500">Pesanan sudah siap/selesai</span>
                                     </div>
-                                    <span v-else-if="item.status === 'pending'" class="rounded-lg bg-slate-100 px-2.5 py-1.5 text-[11px] font-medium text-slate-500">Pesanan sudah siap/selesai</span>
                                     <span v-else class="text-xs text-gray-400">Tidak ada tindakan</span>
                                 </td>
                             </tr>
@@ -515,16 +537,15 @@ onMounted(loadSettings)
                 <div class="grid grid-cols-1 gap-6 p-5 sm:grid-cols-2 sm:p-6">
                     <div><p class="text-xs text-gray-500">Payment Gateway</p><p class="mt-1 text-sm font-semibold text-[#111827]">{{ integration.provider || '-' }}</p></div>
                     <div><p class="text-xs text-gray-500">Mode Integrasi</p><p class="mt-1 text-sm font-semibold" :class="integration.mode === 'Production' ? 'text-emerald-700' : 'text-amber-600'">{{ integration.mode || '-' }}</p></div>
-                    <div><p class="text-xs text-gray-500">Merchant ID</p><p class="mt-1 break-all text-sm font-semibold text-[#111827]">{{ integration.merchant_id || 'Belum dikonfigurasi' }}</p></div>
-                    <div><p class="text-xs text-gray-500">Server Key</p><p class="mt-1 text-sm font-semibold" :class="integration.server_key_configured ? 'text-emerald-700' : 'text-red-600'">{{ integration.server_key_configured ? 'Terkonfigurasi' : 'Belum dikonfigurasi' }}</p></div>
-                    <div><p class="text-xs text-gray-500">Client Key</p><p class="mt-1 text-sm font-semibold" :class="integration.client_key_configured ? 'text-emerald-700' : 'text-red-600'">{{ integration.client_key_configured ? 'Terkonfigurasi' : 'Belum dikonfigurasi' }}</p></div>
+                    <div><p class="text-xs text-gray-500">{{ integration.provider === 'iPaymu' ? 'Virtual Account (VA)' : 'Merchant ID' }}</p><p class="mt-1 break-all text-sm font-semibold text-[#111827]">{{ integration.merchant_id || 'Belum dikonfigurasi' }}</p></div>
+                    <div><p class="text-xs text-gray-500">{{ integration.provider === 'iPaymu' ? 'API Key' : 'Server Key' }}</p><p class="mt-1 text-sm font-semibold" :class="integration.server_key_configured ? 'text-emerald-700' : 'text-red-600'">{{ integration.server_key_configured ? 'Terkonfigurasi' : 'Belum dikonfigurasi' }}</p></div>
+                    <div v-if="integration.provider !== 'iPaymu'"><p class="text-xs text-gray-500">Client Key</p><p class="mt-1 text-sm font-semibold" :class="integration.client_key_configured ? 'text-emerald-700' : 'text-red-600'">{{ integration.client_key_configured ? 'Terkonfigurasi' : 'Belum dikonfigurasi' }}</p></div>
                     <div><p class="text-xs text-gray-500">Status Konfigurasi</p><p class="mt-1 text-sm font-semibold" :class="integrationReady ? 'text-emerald-700' : 'text-amber-600'">{{ integrationReady ? 'Siap digunakan' : 'Perlu pemeriksaan' }}</p></div>
-                    <div><p class="text-xs text-gray-500">Status Webhook</p><p class="mt-1 text-sm font-semibold" :class="statusClass(integration.webhook_status)">{{ integration.webhook_status || 'Belum diketahui' }}</p></div>
+                    <div><p class="text-xs text-gray-500">Status Webhook</p><span class="mt-1 inline-block rounded-full px-3 py-1 text-xs font-semibold" :class="statusClass(integration.webhook_status)">{{ integration.webhook_status || 'Belum diketahui' }}</span></div>
                     <div><p class="text-xs text-gray-500">Notifikasi Terakhir</p><p class="mt-1 text-sm font-semibold text-[#111827]">{{ formatDate(integration.last_webhook_at) }}</p></div>
                     <div class="sm:col-span-2"><p class="text-xs text-gray-500">Webhook Notification URL</p><p class="mt-1 break-all text-sm font-medium text-[#0b3c6f]">{{ integration.webhook_url || '-' }}</p></div>
                     <div><p class="text-xs text-gray-500">Sinkronisasi Terakhir</p><p class="mt-1 text-sm font-semibold text-[#111827]">{{ formatDate(integration.last_sync_at) }}</p></div>
                 </div>
-                <div class="border-t border-[#edf1f6] bg-[#fafbfd] px-5 py-4 sm:px-6"></div>
             </section>
             <section class="overflow-hidden rounded-xl border border-[#dce4ee] bg-white shadow-sm">
                 <div class="border-b border-[#edf1f6] px-5 py-4">

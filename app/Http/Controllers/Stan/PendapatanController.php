@@ -240,6 +240,13 @@ class PendapatanController extends Controller
                 $query->where('status_pembayaran', 'paid')
                     ->when($tanggalMulai !== null, fn (Builder $q): Builder => $q->whereDate('paid_at', '>=', $tanggalMulai))
                     ->when($tanggalSelesai !== null, fn (Builder $q): Builder => $q->whereDate('paid_at', '<=', $tanggalSelesai));
+            })
+            ->whereDoesntHave('transaksi.refunds', function (Builder $refundQuery) use ($stanId): void {
+                $refundQuery->whereIn('status', ['pending', 'approved', 'processed'])
+                    ->where(function (Builder $scopeQuery) use ($stanId): void {
+                        $scopeQuery->whereNull('id_stan')
+                            ->orWhere('id_stan', $stanId);
+                    });
             });
     }
 }

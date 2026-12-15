@@ -201,6 +201,7 @@ async function loadWithdrawals() {
     try {
         const payload = await stanRequest('/api/stan/pendapatan')
         const data = payload.data || {}
+        allOrders.value = Array.isArray(data.pesanans) ? data.pesanans : allOrders.value
         withdrawals.value = Array.isArray(data.pengajuan_pencairans) ? data.pengajuan_pencairans : []
         saldoBisaDitarik.value = Number(data.ringkasan?.saldo_belum_dicairkan || 0)
         jumlahPesananDapatDitarik.value = Number(data.ringkasan?.jumlah_belum_dicairkan || 0)
@@ -231,7 +232,7 @@ async function submitWithdraw() {
     }
 
     if (!hasBankAccount.value) {
-        withdrawError.value = 'Lengkapi rekening pencairan melalui menu Profil Toko > Rekening terlebih dahulu.'
+        withdrawError.value = 'Lengkapi rekening pencairan melalui menu Pengaturan Toko terlebih dahulu.'
         return
     }
 
@@ -305,8 +306,8 @@ async function observeRevealElements() {
             })
         }, {
             root: scrollContainer || null,
-            threshold: 0.1,
-            rootMargin: '0px 0px -28px 0px',
+            threshold: 0,
+            rootMargin: '0px',
         })
     }
 
@@ -378,8 +379,9 @@ onBeforeUnmount(() => revealObserver?.disconnect())
                         <p class="text-sm font-medium text-[#d7e2ef]">Pendapatan hari ini</p>
                         <p v-if="!stan" class="mt-1.5 text-xs leading-relaxed text-white/80">Akun belum terhubung dengan stan. Hubungi administrator untuk mengaktifkan pencairan.</p>
                         <p v-else-if="!isStanActive" class="mt-1.5 text-xs text-white/80">Stan berstatus nonaktif. Hubungi administrator untuk mengaktifkan stan.</p>
-                        <p v-else-if="!hasBankAccount" class="mt-1.5 text-xs text-white/80">Lengkapi rekening pencairan di Profil Toko untuk menarik dana.</p>
-                        <p v-else-if="!isBankVerified" class="mt-1.5 text-xs text-white/80">Rekening pencairan sedang {{ bankStatusLabel.toLowerCase() }} oleh administrator.</p>
+                        <p v-else-if="!hasBankAccount" class="mt-1.5 text-xs text-white/80">Lengkapi rekening pencairan di Pengaturan Toko untuk menarik dana.</p>
+                        <p v-else-if="!isBankVerified && stan?.bank_account_status === 'revisi'" class="mt-1.5 text-xs text-white/80">Rekening pencairan perlu revisi. Perbarui data rekening di Pengaturan Toko.</p>
+                        <p v-else-if="!isBankVerified" class="mt-1.5 text-xs text-white/80">Rekening pencairan sedang menunggu verifikasi administrator.</p>
                         <p v-else-if="hasPendingWithdrawal" class="mt-1.5 text-xs text-white/80">Pengajuan pencairan sedang menunggu persetujuan administrator.</p>
                     </div>
                     <p class="shrink-0 text-sm font-bold">{{ formatCurrency(todayStats.total) }} <span class="font-normal text-[#d7e2ef]">· {{ formatNumber(todayStats.count) }} pesanan</span></p>
@@ -387,18 +389,18 @@ onBeforeUnmount(() => revealObserver?.disconnect())
             </article>
 
             <div class="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-3 xl:col-span-4 xl:grid-cols-1">
-                <article class="flex min-h-[84px] min-w-0 flex-col justify-center gap-1.5 rounded-xl border border-gray-200 bg-white p-3.5 shadow-sm sm:min-h-[100px] sm:p-5">
-                    <p class="text-sm font-medium text-[#66758a]">Total Online &amp; Walk-In</p>
+                <article class="flex min-h-[84px] min-w-0 flex-col justify-center gap-1.5 rounded-xl border border-[#dce4ee] bg-white p-3.5 shadow-sm sm:min-h-[100px] sm:p-5">
+                    <p class="text-sm font-medium text-[#111827]">Total Online &amp; Walk-In</p>
                     <p class="break-words text-2xl font-bold tracking-tight text-[#111827] sm:text-[28px]">{{ formatCurrency(summary.total_omzet_gabungan || summary.total_pendapatan) }}</p>
-                    <p class="text-xs text-[#66758a]">Online {{ formatCurrency(summary.total_pendapatan) }} · Walk-In {{ formatCurrency(summary.total_walk_in) }} ({{ formatNumber(summary.jumlah_walk_in) }})</p>
+                    <p class="text-xs text-[#64748b]">Online {{ formatCurrency(summary.total_pendapatan) }} · Walk-In {{ formatCurrency(summary.total_walk_in) }} ({{ formatNumber(summary.jumlah_walk_in) }})</p>
                 </article>
-                <article class="flex min-h-[84px] min-w-0 flex-col justify-center gap-2 rounded-xl border border-gray-200 bg-white p-3.5 shadow-sm sm:min-h-[100px] sm:p-5">
-                    <p class="text-sm font-medium text-[#66758a]">Belum Cair</p>
-                    <p class="break-words text-2xl font-bold tracking-tight text-amber-700 sm:text-[28px]">{{ formatCurrency(summary.total_belum_dicairkan) }}</p>
+                <article class="flex min-h-[84px] min-w-0 flex-col justify-center gap-2 rounded-xl border border-[#dce4ee] bg-white p-3.5 shadow-sm sm:min-h-[100px] sm:p-5">
+                    <p class="text-sm font-medium text-[#111827]">Belum Cair</p>
+                    <p class="break-words text-2xl font-bold tracking-tight text-[#111827] sm:text-[28px]">{{ formatCurrency(summary.total_belum_dicairkan) }}</p>
                 </article>
-                <article class="flex min-h-[84px] min-w-0 flex-col justify-center gap-2 rounded-xl border border-gray-200 bg-white p-3.5 shadow-sm sm:min-h-[100px] sm:p-5">
-                    <p class="text-sm font-medium text-[#66758a]">Sudah Cair</p>
-                    <p class="break-words text-2xl font-bold tracking-tight text-emerald-700 sm:text-[28px]">{{ formatCurrency(summary.total_sudah_dicairkan) }}</p>
+                <article class="flex min-h-[84px] min-w-0 flex-col justify-center gap-2 rounded-xl border border-[#dce4ee] bg-white p-3.5 shadow-sm sm:min-h-[100px] sm:p-5">
+                    <p class="text-sm font-medium text-[#111827]">Sudah Cair</p>
+                    <p class="break-words text-2xl font-bold tracking-tight text-[#111827] sm:text-[28px]">{{ formatCurrency(summary.total_sudah_dicairkan) }}</p>
                 </article>
             </div>
         </section>
@@ -503,7 +505,12 @@ onBeforeUnmount(() => revealObserver?.disconnect())
                             </table>
                         </div>
 
-                        <div v-if="!filteredOrders.length" class="px-5 py-16 text-center">
+                        <div v-if="loading && !filteredOrders.length" class="px-5 py-16 text-center">
+                            <p class="text-sm font-semibold text-[#111827]">Memuat data pendapatan...</p>
+                            <p class="mt-1.5 text-xs text-[#66758a]">Sedang mengambil daftar pesanan online lunas.</p>
+                        </div>
+
+                        <div v-else-if="!filteredOrders.length" class="px-5 py-16 text-center">
                             <div class="mx-auto grid h-14 w-14 place-items-center rounded-full bg-[#f1f5f9] text-[#94a3b8]">
                                 <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 3h7l5 5v13H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm7 0v5h5M9 13h6M9 17h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
                             </div>
@@ -536,7 +543,11 @@ onBeforeUnmount(() => revealObserver?.disconnect())
                             <p v-if="withdrawal.catatan_tenant" class="mt-2 text-xs text-[#66758a]">Catatan: {{ withdrawal.catatan_tenant }}</p>
                         </article>
                     </div>
-                    <div v-if="!withdrawals.length" class="rounded-xl border border-gray-200 bg-white px-5 py-16 text-center">
+                    <div v-if="(loading || loadingWithdraw) && !withdrawals.length" class="rounded-xl border border-gray-200 bg-white px-5 py-16 text-center">
+                        <p class="text-sm font-semibold text-[#111827]">Memuat riwayat penarikan...</p>
+                        <p class="mt-2 text-xs text-[#66758a]">Sedang mengambil daftar pengajuan penarikan dana.</p>
+                    </div>
+                    <div v-else-if="!withdrawals.length" class="rounded-xl border border-gray-200 bg-white px-5 py-16 text-center">
                         <p class="text-sm font-semibold text-[#111827]">Belum ada riwayat penarikan</p>
                         <p class="mt-2 text-xs text-[#66758a]">Pengajuan penarikan dana akan ditampilkan di sini.</p>
                     </div>
@@ -563,7 +574,7 @@ onBeforeUnmount(() => revealObserver?.disconnect())
                         <p class="mt-3 text-sm font-semibold tracking-wide text-[#111827]">{{ maskBankAccount(stan.bank_account_number) }}</p>
                     </div>
                     <div v-else class="mt-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-4 text-xs leading-relaxed text-amber-800">
-                        Rekening belum lengkap. Lengkapi data rekening di Profil Toko sebelum mengajukan pencairan.
+                        Rekening belum lengkap. Lengkapi data rekening di Pengaturan Toko sebelum mengajukan pencairan.
                     </div>
                     <Link href="/stan/profil" class="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-[#0b3c6f] transition hover:text-[#092f56]">Kelola rekening <span aria-hidden="true">→</span></Link>
                 </section>
@@ -627,10 +638,10 @@ onBeforeUnmount(() => revealObserver?.disconnect())
                             </div>
                         </div>
                         <div v-else class="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-3 text-xs leading-relaxed text-amber-800">
-                            Rekening belum lengkap. Lengkapi nama bank, nama pemilik, dan nomor rekening melalui menu Profil Toko → Rekening.
-                            <Link href="/stan/profil" class="mt-2 inline-flex font-semibold text-[#0b3c6f] underline">Buka Profil Toko</Link>
+                            Rekening belum lengkap. Lengkapi nama bank, nama pemilik, dan nomor rekening melalui menu Pengaturan Toko.
+                            <Link href="/stan/profil" class="mt-2 inline-flex font-semibold text-[#0b3c6f] underline">Buka Pengaturan Toko</Link>
                         </div>
-                        <p v-if="hasBankAccount" class="mt-3 text-xs leading-relaxed text-[#8795a7]">Pastikan rekening masih aktif dan data penerima sudah benar. Perubahan rekening dilakukan melalui menu Profil Toko.</p>
+                        <p v-if="hasBankAccount" class="mt-3 text-xs leading-relaxed text-[#8795a7]">Pastikan rekening masih aktif dan data penerima sudah benar. Perubahan rekening dilakukan melalui menu Pengaturan Toko.</p>
                     </section>
 
                     <section>

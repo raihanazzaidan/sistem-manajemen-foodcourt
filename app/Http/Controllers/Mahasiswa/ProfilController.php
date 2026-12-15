@@ -53,11 +53,17 @@ class ProfilController extends Controller
     public function updatePassword(Request $request): JsonResponse
     {
         $user = $request->user();
+        $hasExistingPassword = filled($user->getAuthPassword());
 
-        $validated = $request->validate([
-            'current_password' => ['required', 'string', 'current_password'],
+        $rules = [
             'password' => ['required', 'string', 'min:8', 'confirmed'],
-        ]);
+        ];
+
+        if ($hasExistingPassword) {
+            $rules['current_password'] = ['required', 'string', 'current_password'];
+        }
+
+        $validated = $request->validate($rules);
 
         $user->update([
             'password' => Hash::make($validated['password']),
@@ -73,7 +79,9 @@ class ProfilController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => 'Kata sandi berhasil diperbarui.',
+            'message' => $hasExistingPassword
+                ? 'Kata sandi berhasil diperbarui.'
+                : 'Kata sandi berhasil dibuat untuk akun Anda.',
         ]);
     }
 

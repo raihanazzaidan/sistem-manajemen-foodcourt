@@ -23,6 +23,7 @@ class PrioritasDuaBusinessLogicTest extends TestCase
     public function test_checkout_menghormati_pengaturan_qris_enabled_dan_expiry_minutes(): void
     {
         config([
+            'services.payment_gateway' => 'midtrans',
             'services.midtrans.server_key' => 'SB-Mid-server-test-123',
             'services.midtrans.is_production' => false,
         ]);

@@ -7,6 +7,7 @@ use App\Models\Pesanan;
 use App\Models\Transaksi;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 trait SyncsTransactionStatus
 {
@@ -25,36 +26,44 @@ trait SyncsTransactionStatus
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ($internalStatus === 'paid' && $lockedTransaksi->status_pembayaran !== 'paid') {
-                $paidAt = isset($context['settlement_time'])
-                    ? Carbon::parse((string) $context['settlement_time'])
-                    : now();
+            if ($internalStatus === 'paid') {
+                if ($lockedTransaksi->status_pembayaran === 'pending') {
+                    $paidAt = isset($context['settlement_time'])
+                        ? Carbon::parse((string) $context['settlement_time'], 'Asia/Jakarta')
+                        : now();
 
-                $updateData = [
-                    'status_pembayaran' => 'paid',
-                    'status' => 'sedang diproses',
-                    'paid_at' => $paidAt,
-                ];
-
-                if (isset($context['transaction_id'])) {
-                    $updateData['midtrans_transaction_id'] = (string) $context['transaction_id'];
-                }
-
-                $data = is_array($context['Data'] ?? null) ? $context['Data'] : $context;
-                if (isset($data['TransactionId'])) {
-                    $updateData['payment_reference'] = (string) $data['TransactionId'];
-                } elseif (isset($context['payment_reference'])) {
-                    $updateData['payment_reference'] = (string) $context['payment_reference'];
-                }
-
-                $lockedTransaksi->update($updateData);
-
-                Pesanan::query()
-                    ->where('id_transaksi', $lockedTransaksi->id)
-                    ->where('status', 'menunggu pembayaran')
-                    ->update([
+                    $updateData = [
+                        'status_pembayaran' => 'paid',
                         'status' => 'sedang diproses',
+                        'paid_at' => $paidAt,
+                    ];
+
+                    if (isset($context['transaction_id'])) {
+                        $updateData['midtrans_transaction_id'] = (string) $context['transaction_id'];
+                    }
+
+                    $data = is_array($context['Data'] ?? null) ? $context['Data'] : $context;
+                    if (isset($data['TransactionId'])) {
+                        $updateData['payment_reference'] = (string) $data['TransactionId'];
+                    } elseif (isset($context['payment_reference'])) {
+                        $updateData['payment_reference'] = (string) $context['payment_reference'];
+                    }
+
+                    $lockedTransaksi->update($updateData);
+
+                    Pesanan::query()
+                        ->where('id_transaksi', $lockedTransaksi->id)
+                        ->where('status', 'menunggu pembayaran')
+                        ->update([
+                            'status' => 'sedang diproses',
+                        ]);
+                } elseif ($lockedTransaksi->status_pembayaran !== 'paid') {
+                    Log::warning('Mengabaikan transisi status paid untuk transaksi yang tidak lagi pending.', [
+                        'transaksi_id' => $lockedTransaksi->id,
+                        'kode_transaksi' => $lockedTransaksi->kode_transaksi,
+                        'current_status' => $lockedTransaksi->status_pembayaran,
                     ]);
+                }
             } elseif ($internalStatus === 'expired' && $lockedTransaksi->status_pembayaran === 'pending') {
                 $this->cancelPendingOrdersAndRestoreStock($lockedTransaksi, 'expired');
             } elseif ($internalStatus === 'cancelled' && $lockedTransaksi->status_pembayaran === 'pending') {
@@ -70,7 +79,7 @@ trait SyncsTransactionStatus
                 foreach ($activePesanans as $pesanan) {
                     foreach ($pesanan->menuPesanans as $item) {
                         if ($item->id_menu !== null) {
-                            Menu::query()
+                            Menu::withTrashed()
                                 ->whereKey($item->id_menu)
                                 ->increment('stok', $item->jumlah);
                         }
@@ -89,7 +98,8 @@ trait SyncsTransactionStatus
                 'pembeli',
                 'pesanans.stan',
                 'pesanans.meja',
-                'pesanans.menuPesanans',
+                'pesanans.menuPesanans.menu',
+                'refunds',
             ]);
         });
     }

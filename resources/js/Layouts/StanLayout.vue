@@ -1,9 +1,9 @@
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Link, router, usePage } from '@inertiajs/vue3'
 import AdminIcon from '../Components/AdminIcon.vue'
-import { imageUrl, localDate, stanRequest } from '../Utils/stan'
+import { imageUrl, localDate, setStanContext, stanRequest } from '../Utils/stan'
 
 const page = usePage()
 const sidebarOpen = ref(false)
@@ -12,6 +12,13 @@ const notificationWrapper = ref(null)
 
 const user = computed(() => page.props.auth?.user || {})
 const stan = computed(() => page.props.stan || user.value.stan || null)
+
+watch([user, stan], ([nextUser, nextStan]) => {
+    setStanContext({
+        role: nextUser?.role || null,
+        stanId: nextStan?.id ?? null,
+    })
+}, { immediate: true })
 const storeName = computed(() => stan.value?.nama_stan || user.value.name || 'Tenant Foodcourt')
 
 const storeInitials = computed(() =>
@@ -86,6 +93,7 @@ const notificationPermission = ref(
 let pollTimer = null
 let toastTimer = null
 let initializedOrders = false
+let audioContext = null
 
 const knownOrderIds = new Set()
 
@@ -130,7 +138,14 @@ function playOrderChime() {
 
         if (!AudioContextClass) return
 
-        const context = new AudioContextClass()
+        if (!audioContext || audioContext.state === 'closed') {
+            audioContext = new AudioContextClass()
+        }
+        if (audioContext.state === 'suspended') {
+            audioContext.resume().catch(() => {})
+        }
+
+        const context = audioContext
         const startAt = context.currentTime
 
         ;[880, 1174.66].forEach((frequency, index) => {
@@ -303,6 +318,10 @@ onBeforeUnmount(() => {
 
     window.clearInterval(pollTimer)
     window.clearTimeout(toastTimer)
+    if (audioContext && audioContext.state !== 'closed') {
+        audioContext.close().catch(() => {})
+        audioContext = null
+    }
 })
 </script>
 
@@ -316,27 +335,27 @@ onBeforeUnmount(() => {
             <div class="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
                 <button
                     type="button"
-                    class="shrink-0 rounded-md p-1.5 text-white transition hover:bg-white/10 lg:hidden"
+                    class="shrink-0 rounded-md p-1 text-white transition hover:bg-white/10 lg:hidden"
                     @click="sidebarOpen = true"
                     aria-label="Buka navigasi">
                     <AdminIcon name="menu" :size="24" />
                 </button>
 
-                <div class="flex h-11 w-11 shrink-0 items-center justify-center sm:h-16 sm:w-16">
+                <div class="flex h-11 w-11 shrink-0 items-center justify-center sm:h-18 sm:w-18">
                     <img
                         src="/images/unesa.png"
                         alt="Logo Universitas Negeri Surabaya"
                         class="h-full w-full object-contain"
->
+                    >
                 </div>
 
                 <div class="min-w-0 leading-tight">
                     <h1 class="whitespace-nowrap text-[13px] font-extrabold leading-tight tracking-wide text-white sm:text-[20px]">
-                        FOODCOURT UNESA
+                        STAN FOODCOURT
                     </h1>
 
                     <p class="mt-1 hidden whitespace-nowrap text-[12px] font-semibold tracking-[0.12em] text-[#d7e2ef] sm:block">
-                        PORTAL TENANT
+                        UNIVERSITAS NEGERI SURABAYA
                     </p>
                 </div>
             </div>
@@ -462,6 +481,7 @@ onBeforeUnmount(() => {
             v-if="toastOrder"
             href="/stan/pesanan"
             class="fixed right-3 top-[84px] z-50 flex max-w-[calc(100vw-24px)] items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs shadow-lg sm:right-6 sm:top-[96px]"
+            @click="toastOrder = null"
         >
             <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-white">
                 <AdminIcon name="bell" :size="16" />
@@ -522,7 +542,7 @@ onBeforeUnmount(() => {
 
 <!-- KONTEN HALAMAN -->
             <main
-                class="min-w-0 h-full w-full flex-1 overflow-x-clip overflow-y-auto px-3 py-4 pb-[calc(76px+env(safe-area-inset-bottom))] transition-[margin] duration-200 ease-in-out sm:px-6 sm:py-7 sm:pb-8 lg:ml-[76px] lg:px-8 xl:px-9 lg:py-8 lg:pb-8 lg:peer-hover:ml-[270px]"
+                class="min-w-0 h-full w-full flex-1 overflow-x-clip overflow-y-auto px-3 py-4 pb-[calc(76px+env(safe-area-inset-bottom))] transition-[margin] duration-200 ease-in-out sm:px-6 sm:py-7 lg:ml-[76px] lg:px-8 xl:px-9 lg:py-8 lg:pb-8 lg:peer-hover:ml-[270px]"
             >
                 <div class="stan-content min-w-0 w-full max-w-full">
                     <slot />
@@ -558,11 +578,11 @@ onBeforeUnmount(() => {
 
                         <div class="min-w-0">
                             <p class="text-sm font-bold text-white">
-                                FOODCOURT UNESA
+                                STAN FOODCOURT
                             </p>
 
-                            <p class="mt-0.5 text-[10px] tracking-wide text-[#d7e2ef]">
-                                PORTAL TENANT
+                            <p class="text-[10px] text-[#d7e2ef]">
+                                UNIVERSITAS NEGERI SURABAYA
                             </p>
                         </div>
                     </div>

@@ -26,7 +26,9 @@ defineProps({ name: { type: String, required: true }, size: { type: [Number, Str
         <template v-else-if="name === 'minus'"><path d="M5 12h14"/></template>
         <template v-else-if="name === 'trash'"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 14h10l1-14M9 7V4h6v3"/></template>
         <template v-else-if="name === 'chevron-right'"><path d="m9 18 6-6-6-6"/></template>
+        <template v-else-if="name === 'chevron-left'"><path d="m15 18-6-6 6-6"/></template>
         <template v-else-if="name === 'chevron-down'"><path d="m6 9 6 6 6-6"/></template>
+        <template v-else-if="name === 'help-circle'"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4"/><path d="M12 17.5h.01"/></template>
         <template v-else-if="name === 'arrow-left'"><path d="M19 12H5M12 19l-7-7 7-7"/></template>
         <template v-else-if="name === 'check'"><path d="m5 12 4 4L19 6"/></template>
         <template v-else-if="name === 'credit-card'"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></template>

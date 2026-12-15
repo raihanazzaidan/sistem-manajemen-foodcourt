@@ -10,7 +10,8 @@ const props = defineProps({
     applications: { type: Array, default: () => [] },
 })
 
-const activeTab = ref('tenant')
+const initialTab = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab') === 'pengajuan' ? 'pengajuan' : 'tenant'
+const activeTab = ref(initialTab)
 const search = ref('')
 const statusFilter = ref('Semua')
 const showForm = ref(false)
@@ -21,6 +22,7 @@ const showDocument = ref(false)
 const showReset = ref(false)
 const showDeleteConfirm = ref(false)
 const showBankNumber = ref(false)
+const processing = ref(false)
 const actionError = ref('')
 const selectedTenant = ref(null)
 const selectedApplication = ref(null)
@@ -28,6 +30,7 @@ const selectedDocument = ref(null)
 const documentLoadError = ref(false)
 const decisionType = ref('')
 const decisionNote = ref('')
+const bankOptions = ['BCA', 'BRI', 'BNI', 'Mandiri', 'BTN', 'BSI', 'Bank lainnya']
 
 function mapBankData(item) {
     const status = String(item.bankStatus ?? item.bank_account_status ?? item.bank_status ?? item.rekening_status ?? 'belum_diisi').toLowerCase()
@@ -152,7 +155,30 @@ const maskAccountNumber = number => {
     return value ? `${'•'.repeat(Math.max(value.length - 4, 0))}${value.slice(-4)}` : '-'
 }
 
+const formatVerifiedAt = value => {
+    if (!value) return ''
+    const date = new Date(value)
+    if (Number.isNaN(date.getTime())) return String(value)
+    return `${date.toLocaleString('id-ID', {
+        timeZone: 'Asia/Jakarta',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    })} WIB`
+}
+
+const documentType = doc => {
+    if (!doc) return 'FILE'
+    if (doc.type) return String(doc.type).toUpperCase()
+    const source = String(doc.path || doc.name || doc.url || '')
+    const match = source.match(/\.([a-z0-9]+)(?:\?.*)?$/i)
+    return match ? match[1].toUpperCase() : 'FILE'
+}
+
 const openEditForm = tenant => {
+    actionError.value = ''
     selectedTenant.value = tenant
     form.value = { name: tenant.name, owner: tenant.owner, email: tenant.email, phone: tenant.phone, stall: tenant.stall, category: tenant.category, bankName: tenant.bankName || '', bankAccountName: tenant.bankAccountName || '', bankAccountNumber: tenant.bankAccountNumber || '' }
     showDetail.value = false
@@ -160,6 +186,7 @@ const openEditForm = tenant => {
 }
 
 const saveTenant = () => {
+    if (processing.value) return
     actionError.value = ''
     if (!form.value.name.trim() || !form.value.owner.trim() || !form.value.email.trim() || !selectedTenant.value) {
         actionError.value = 'Lengkapi nama tenant, nama pemilik, dan email akun terlebih dahulu.'
@@ -172,6 +199,7 @@ const saveTenant = () => {
         return
     }
 
+    processing.value = true
     router.put(`/admin/tenant/${selectedTenant.value.id}`, {
         name: form.value.name.trim(),
         owner: form.value.owner.trim(),
@@ -188,63 +216,76 @@ const saveTenant = () => {
             selectedTenant.value = null
         },
         onError: handleInertiaError,
+        onFinish: () => { processing.value = false },
     })
 }
 
 const openDetail = tenant => {
+    actionError.value = ''
     selectedTenant.value = tenant
     showBankNumber.value = false
     showDetail.value = true
 }
 
 const toggleStatus = tenant => {
+    if (processing.value) return
     actionError.value = ''
+    processing.value = true
     router.patch(`/admin/tenant/${tenant.id}/status`, {}, {
         preserveScroll: true,
         onError: handleInertiaError,
+        onFinish: () => { processing.value = false },
     })
 }
 
 const verifyTenantBankAccount = tenant => {
+    if (processing.value) return
     actionError.value = ''
     if (!tenant.bankName || !tenant.bankAccountName || !tenant.bankAccountNumber) {
         actionError.value = 'Data rekening belum lengkap dan belum dapat diverifikasi.'
         return
     }
 
+    processing.value = true
     router.patch(`/admin/tenant/${tenant.id}/rekening/verifikasi`, {}, {
         preserveScroll: true,
         onSuccess: () => {
             selectedTenant.value = tenants.value.find(item => item.id === tenant.id) || selectedTenant.value
         },
         onError: handleInertiaError,
+        onFinish: () => { processing.value = false },
     })
 }
 
 const verifyApplicationBankAccount = application => {
+    if (processing.value) return
     actionError.value = ''
     if (!application.bankName || !application.bankAccountName || !application.bankAccountNumber) {
         actionError.value = 'Data rekening belum lengkap dan belum dapat diverifikasi.'
         return
     }
 
+    processing.value = true
     router.patch(`/admin/pengajuan-tenant/${application.id}/rekening/verifikasi`, {}, {
         preserveScroll: true,
         onSuccess: () => {
             selectedApplication.value = applications.value.find(item => item.id === application.id) || selectedApplication.value
         },
         onError: handleInertiaError,
+        onFinish: () => { processing.value = false },
     })
 }
 
 const openResetPassword = tenant => {
+    actionError.value = ''
     selectedTenant.value = tenant
     showReset.value = true
 }
 
 const resetPassword = () => {
-    if (!selectedTenant.value) return
+    if (!selectedTenant.value || processing.value) return
     actionError.value = ''
+    processing.value = true
 
     router.post(`/admin/tenant/${selectedTenant.value.id}/reset-password`, {}, {
         preserveScroll: true,
@@ -252,17 +293,20 @@ const resetPassword = () => {
             showReset.value = false
         },
         onError: handleInertiaError,
+        onFinish: () => { processing.value = false },
     })
 }
 
 const openDeleteConfirm = tenant => {
+    actionError.value = ''
     selectedTenant.value = tenant
     showDeleteConfirm.value = true
 }
 
 const deleteTenant = () => {
-    if (!selectedTenant.value) return
+    if (!selectedTenant.value || processing.value) return
     actionError.value = ''
+    processing.value = true
 
     router.delete(`/admin/tenant/${selectedTenant.value.id}`, {
         preserveScroll: true,
@@ -272,10 +316,12 @@ const deleteTenant = () => {
             selectedTenant.value = null
         },
         onError: handleInertiaError,
+        onFinish: () => { processing.value = false },
     })
 }
 
 const openApplicationDetail = application => {
+    actionError.value = ''
     selectedApplication.value = application
     showBankNumber.value = false
     showApplicationDetail.value = true
@@ -288,18 +334,21 @@ const openDocument = document => {
 }
 
 const openDecision = type => {
+    actionError.value = ''
     decisionType.value = type
     decisionNote.value = ''
     showDecision.value = true
 }
 
 const requestBankRevision = () => {
+    if (processing.value) return
     actionError.value = ''
     if (!selectedApplication.value || !decisionNote.value.trim()) {
         actionError.value = 'Tuliskan alasan atau catatan perbaikan rekening terlebih dahulu.'
         return
     }
 
+    processing.value = true
     router.patch(`/admin/pengajuan-tenant/${selectedApplication.value.id}/rekening/revisi`, {
         catatan: decisionNote.value.trim(),
     }, {
@@ -310,11 +359,12 @@ const requestBankRevision = () => {
             decisionNote.value = ''
         },
         onError: handleInertiaError,
+        onFinish: () => { processing.value = false },
     })
 }
 
 const approveApplication = () => {
-    if (!selectedApplication.value) return
+    if (!selectedApplication.value || processing.value) return
     actionError.value = ''
 
     const application = selectedApplication.value
@@ -323,6 +373,7 @@ const approveApplication = () => {
         return
     }
 
+    processing.value = true
     router.post(`/admin/pengajuan-tenant/${application.id}/setujui`, {}, {
         preserveScroll: true,
         onSuccess: () => {
@@ -333,16 +384,19 @@ const approveApplication = () => {
             statusFilter.value = 'Semua'
         },
         onError: handleInertiaError,
+        onFinish: () => { processing.value = false },
     })
 }
 
 const saveDecision = () => {
+    if (processing.value) return
     actionError.value = ''
     if (!selectedApplication.value || !decisionNote.value.trim()) {
         actionError.value = 'Tuliskan alasan atau catatan terlebih dahulu.'
         return
     }
 
+    processing.value = true
     router.patch(`/admin/pengajuan-tenant/${selectedApplication.value.id}/keputusan`, {
         status: decisionType.value,
         catatan: decisionNote.value.trim(),
@@ -355,6 +409,7 @@ const saveDecision = () => {
             decisionNote.value = ''
         },
         onError: handleInertiaError,
+        onFinish: () => { processing.value = false },
     })
 }
 
@@ -386,19 +441,19 @@ const closeApplicationDetail = () => {
 
 <!-- STATISTIK -->
 <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-    <div class="rounded-xl border border-gray-200 bg-white p-5">
-        <p class="text-sm text-[#111827]">Total Tenant</p>
+    <div class="rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm">
+        <p class="text-sm font-medium text-[#111827]">Total Tenant</p>
         <p class="mt-2 text-2xl font-bold text-[#111827]">{{ totalTenants }}</p>
     </div>
 
-    <div class="rounded-xl border border-gray-200 bg-white p-5">
-        <p class="text-sm text-[#111827]">Tenant Aktif</p>
-        <p class="mt-2 text-2xl font-bold text-green-600">{{ activeTenants }}</p>
+    <div class="rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm">
+        <p class="text-sm font-medium text-[#111827]">Tenant Aktif</p>
+        <p class="mt-2 text-2xl font-bold text-[#111827]">{{ activeTenants }}</p>
     </div>
 
-    <div class="rounded-xl border border-gray-200 bg-white p-5">
-        <p class="text-sm text-[#111827]">Pengajuan Belum Selesai</p>
-        <p class="mt-2 text-2xl font-bold text-amber-600">{{ pendingApplications }}</p>
+    <div class="rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm">
+        <p class="text-sm font-medium text-[#111827]">Pengajuan Belum Selesai</p>
+        <p class="mt-2 text-2xl font-bold text-[#111827]">{{ pendingApplications }}</p>
     </div>
 </div>
 
@@ -459,7 +514,7 @@ const closeApplicationDetail = () => {
                                     <div class="flex items-center justify-center gap-2">
                                         <button @click="openDetail(tenant)" class="rounded-md bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100">Detail</button>
                                         <button @click="openEditForm(tenant)" class="rounded-md bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-100">Edit</button>
-                                        <button @click="toggleStatus(tenant)" class="rounded-md bg-gray-100 px-3 py-2 text-xs font-semibold text-[#111827] hover:bg-gray-200">{{ tenant.status === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan' }}</button>
+                                        <button :disabled="processing" @click="toggleStatus(tenant)" class="rounded-md bg-gray-100 px-3 py-2 text-xs font-semibold text-[#111827] hover:bg-gray-200 disabled:opacity-50">{{ tenant.status === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan' }}</button>
                                     </div>
                                 </td>
                             </tr>
@@ -490,7 +545,7 @@ const closeApplicationDetail = () => {
                         <div class="mt-4 flex flex-wrap gap-2">
                             <button @click="openDetail(tenant)" class="rounded-md bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700">Detail</button>
                             <button @click="openEditForm(tenant)" class="rounded-md bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700">Edit</button>
-                            <button @click="toggleStatus(tenant)" class="rounded-md bg-gray-100 px-3 py-2 text-xs font-semibold text-[#111827]">{{ tenant.status === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan' }}</button>
+                            <button :disabled="processing" @click="toggleStatus(tenant)" class="rounded-md bg-gray-100 px-3 py-2 text-xs font-semibold text-[#111827] disabled:opacity-50">{{ tenant.status === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan' }}</button>
                         </div>
                     </div>
 
@@ -582,11 +637,13 @@ const closeApplicationDetail = () => {
 
 <!-- MODAL EDIT TENANT -->
         <div v-if="showForm" class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4">
-            <div class="my-8 w-full max-w-xl rounded-xl bg-white p-6 shadow-xl">
+            <div class="my-auto max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
                 <div class="mb-6 flex items-center justify-between">
                     <h2 class="text-lg font-bold text-[#111827]">Edit Tenant</h2>
-                    <button @click="showForm = false" class="text-2xl text-[#111827] hover:text-[#111827]">×</button>
+                    <button type="button" :disabled="processing" @click="showForm = false" class="text-2xl text-[#111827] hover:text-[#111827] disabled:opacity-50">×</button>
                 </div>
+
+                <div v-if="displayError" role="alert" class="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">{{ displayError }}</div>
 
                 <form @submit.prevent="saveTenant" class="space-y-4">
                     <div>
@@ -632,13 +689,8 @@ const closeApplicationDetail = () => {
                                 <label class="mb-2 block text-sm font-semibold text-[#111827]">Nama Bank</label>
                                 <select v-model="form.bankName" class="w-full rounded-lg border border-gray-300 px-4 py-3 text-sm outline-none focus:border-[#0b3c6f]">
                                     <option value="">Pilih bank</option>
-                                    <option>Bank BCA</option>
-                                    <option>Bank BRI</option>
-                                    <option>Bank BNI</option>
-                                    <option>Bank Mandiri</option>
-                                    <option>Bank BTN</option>
-                                    <option>Bank BSI</option>
-                                    <option>Bank Lainnya</option>
+                                    <option v-if="form.bankName && !bankOptions.includes(form.bankName)" :value="form.bankName">{{ form.bankName }}</option>
+                                    <option v-for="bank in bankOptions" :key="bank" :value="bank">{{ bank }}</option>
                                 </select>
                             </div>
                             <div>
@@ -653,8 +705,8 @@ const closeApplicationDetail = () => {
                     </div>
 
                     <div class="flex justify-end gap-3 pt-4">
-                        <button type="button" @click="showForm = false" class="rounded-lg border border-gray-300 px-5 py-3 text-sm font-semibold text-[#111827] hover:bg-gray-50">Batal</button>
-                        <button type="submit" class="rounded-lg bg-[#0b3c6f] px-5 py-3 text-sm font-semibold text-white hover:bg-[#164d80]">Simpan Perubahan</button>
+                        <button type="button" :disabled="processing" @click="showForm = false" class="rounded-lg border border-gray-300 px-5 py-3 text-sm font-semibold text-[#111827] hover:bg-gray-50 disabled:opacity-50">Batal</button>
+                        <button type="submit" :disabled="processing" class="rounded-lg bg-[#0b3c6f] px-5 py-3 text-sm font-semibold text-white hover:bg-[#164d80] disabled:opacity-50">{{ processing ? 'Menyimpan...' : 'Simpan Perubahan' }}</button>
                     </div>
                 </form>
             </div>
@@ -662,11 +714,13 @@ const closeApplicationDetail = () => {
 
 <!-- MODAL DETAIL TENANT -->
         <div v-if="showDetail && selectedTenant" class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4">
-            <div class="my-8 w-full max-w-xl rounded-xl bg-white p-6 shadow-xl">
+            <div class="my-auto max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
                 <div class="mb-6 flex items-center justify-between">
                     <h2 class="text-lg font-bold text-[#111827]">Detail Tenant</h2>
                     <button @click="showDetail = false" class="text-2xl text-[#111827] hover:text-[#111827]">×</button>
                 </div>
+
+                <div v-if="displayError" role="alert" class="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">{{ displayError }}</div>
 
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div><p class="text-xs text-[#111827]">Nama Tenant</p><p class="mt-1 font-semibold text-[#111827]">{{ selectedTenant.name }}</p></div>
@@ -695,9 +749,9 @@ const closeApplicationDetail = () => {
                         </div>
                     </div>
                     <p v-if="selectedTenant.bankNote" class="mt-3 rounded-md bg-orange-50 p-3 text-xs leading-5 text-orange-700">Catatan: {{ selectedTenant.bankNote }}</p>
-                    <p v-if="selectedTenant.bankVerifiedAt" class="mt-3 text-xs text-gray-500">Diverifikasi pada {{ selectedTenant.bankVerifiedAt }}</p>
+                    <p v-if="selectedTenant.bankVerifiedAt" class="mt-3 text-xs text-gray-500">Diverifikasi pada {{ formatVerifiedAt(selectedTenant.bankVerifiedAt) }}</p>
                     <div v-if="selectedTenant.bankStatus === 'menunggu'" class="mt-4 flex justify-end">
-                        <button @click="verifyTenantBankAccount(selectedTenant)" class="rounded-lg bg-[#0b3c6f] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#164d80]">Verifikasi Rekening</button>
+                        <button :disabled="processing" @click="verifyTenantBankAccount(selectedTenant)" class="rounded-lg bg-[#0b3c6f] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#164d80] disabled:opacity-50">{{ processing ? 'Memproses...' : 'Verifikasi Rekening' }}</button>
                     </div>
                 </div>
 
@@ -721,7 +775,7 @@ const closeApplicationDetail = () => {
 
 <!-- MODAL DETAIL PENGAJUAN -->
         <div v-if="showApplicationDetail && selectedApplication" class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4">
-            <div class="my-8 w-full max-w-2xl rounded-xl bg-white p-6 shadow-xl">
+            <div class="my-auto max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
                 <div class="mb-6 flex items-center justify-between">
                     <div>
                         <h2 class="text-lg font-bold text-[#111827]">Detail Pengajuan Tenant</h2>
@@ -729,6 +783,8 @@ const closeApplicationDetail = () => {
                     </div>
                     <button @click="closeApplicationDetail" class="text-2xl text-[#111827] hover:text-[#111827]">×</button>
                 </div>
+
+                <div v-if="displayError" role="alert" class="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">{{ displayError }}</div>
 
                 <div class="mb-5 flex items-center justify-between rounded-lg bg-gray-50 p-4">
                     <div>
@@ -771,10 +827,10 @@ const closeApplicationDetail = () => {
                                 </div>
                             </div>
                             <p v-if="selectedApplication.bankNote" class="mt-3 rounded-md bg-orange-50 p-3 text-xs leading-5 text-orange-700">Catatan rekening: {{ selectedApplication.bankNote }}</p>
-                            <p v-if="selectedApplication.bankVerifiedAt" class="mt-3 text-xs text-gray-500">Diverifikasi pada {{ selectedApplication.bankVerifiedAt }}</p>
-                            <div v-if="selectedApplication.bankStatus === 'menunggu'" class="mt-4 flex flex-wrap justify-end gap-2 border-t border-gray-100 pt-4">
-                                <button @click="openDecision('revisi_rekening')" class="rounded-lg bg-orange-50 px-4 py-2.5 text-xs font-semibold text-orange-700 hover:bg-orange-100">Minta Perbaikan Rekening</button>
-                                <button @click="verifyApplicationBankAccount(selectedApplication)" class="rounded-lg bg-[#0b3c6f] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#164d80]">Verifikasi Rekening</button>
+                            <p v-if="selectedApplication.bankVerifiedAt" class="mt-3 text-xs text-gray-500">Diverifikasi pada {{ formatVerifiedAt(selectedApplication.bankVerifiedAt) }}</p>
+                            <div v-if="selectedApplication.bankStatus === 'menunggu' && !['disetujui', 'ditolak'].includes(selectedApplication.status)" class="mt-4 flex flex-wrap justify-end gap-2 border-t border-gray-100 pt-4">
+                                <button :disabled="processing" @click="openDecision('revisi_rekening')" class="rounded-lg bg-orange-50 px-4 py-2.5 text-xs font-semibold text-orange-700 hover:bg-orange-100 disabled:opacity-50">Minta Perbaikan Rekening</button>
+                                <button :disabled="processing" @click="verifyApplicationBankAccount(selectedApplication)" class="rounded-lg bg-[#0b3c6f] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#164d80] disabled:opacity-50">{{ processing ? 'Memproses...' : 'Verifikasi Rekening' }}</button>
                             </div>
                             <p v-if="selectedApplication.bankStatus === 'belum_diisi'" class="mt-3 text-xs leading-5 text-red-600">Calon tenant belum mengisi rekening pencairan.</p>
                         </div>
@@ -783,12 +839,12 @@ const closeApplicationDetail = () => {
                     <div>
                         <h3 class="mb-3 text-sm font-bold text-[#111827]">Dokumen Pendukung</h3>
                         <div v-if="selectedApplication.documents?.length" class="space-y-2">
-                            <div v-for="document in selectedApplication.documents" :key="document.id" class="flex items-center justify-between gap-3 rounded-lg border border-gray-200 p-3">
+                            <div v-for="(document, index) in selectedApplication.documents" :key="document.id || document.key || index" class="flex items-center justify-between gap-3 rounded-lg border border-gray-200 p-3">
                                 <div class="flex min-w-0 items-center gap-3">
-                                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-xs font-bold text-[#111827]">{{ document.type }}</span>
+                                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-xs font-bold text-[#111827]">{{ documentType(document) }}</span>
                                     <div class="min-w-0">
-                                        <p class="truncate text-sm font-semibold text-[#111827]">{{ document.name }}</p>
-                                        <p class="text-xs text-[#111827]">{{ document.type }}</p>
+                                        <p class="truncate text-sm font-semibold text-[#111827]">{{ document.name || 'Dokumen' }}</p>
+                                        <p class="text-xs text-[#111827]">{{ documentType(document) }}</p>
                                     </div>
                                 </div>
                                 <button @click="openDocument(document)" class="shrink-0 rounded-md bg-gray-100 px-3 py-2 text-xs font-semibold text-[#111827] hover:bg-gray-200">Lihat</button>
@@ -804,11 +860,11 @@ const closeApplicationDetail = () => {
                 </div>
 
                 <div class="mt-6 flex flex-wrap justify-end gap-2 border-t border-gray-100 pt-5">
-                    <button @click="closeApplicationDetail" class="rounded-lg border border-gray-300 px-4 py-3 text-sm font-semibold text-[#111827] hover:bg-gray-50">Tutup</button>
+                    <button :disabled="processing" @click="closeApplicationDetail" class="rounded-lg border border-gray-300 px-4 py-3 text-sm font-semibold text-[#111827] hover:bg-gray-50 disabled:opacity-50">Tutup</button>
                     <template v-if="!['disetujui', 'ditolak'].includes(selectedApplication.status)">
-                        <button @click="openDecision('revisi')" class="rounded-lg bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-700 hover:bg-amber-100">Minta Revisi</button>
-                        <button @click="openDecision('ditolak')" class="rounded-lg bg-red-50 px-4 py-3 text-sm font-semibold text-red-600 hover:bg-red-100">Tolak</button>
-                        <button @click="approveApplication" class="rounded-lg bg-[#0b3c6f] px-4 py-3 text-sm font-semibold text-white hover:bg-[#164d80]">Setujui Pengajuan</button>
+                        <button :disabled="processing" @click="openDecision('revisi')" class="rounded-lg bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-700 hover:bg-amber-100 disabled:opacity-50">Minta Revisi</button>
+                        <button :disabled="processing" @click="openDecision('ditolak')" class="rounded-lg bg-red-50 px-4 py-3 text-sm font-semibold text-red-600 hover:bg-red-100 disabled:opacity-50">Tolak</button>
+                        <button :disabled="processing" @click="approveApplication" class="rounded-lg bg-[#0b3c6f] px-4 py-3 text-sm font-semibold text-white hover:bg-[#164d80] disabled:opacity-50">{{ processing ? 'Memproses...' : 'Setujui Pengajuan' }}</button>
                     </template>
                 </div>
             </div>
@@ -816,11 +872,11 @@ const closeApplicationDetail = () => {
 
 <!-- MODAL LIHAT DOKUMEN -->
         <div v-if="showDocument && selectedDocument" class="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/50 p-4">
-            <div class="my-8 w-full max-w-2xl rounded-xl bg-white p-6 shadow-xl">
+            <div class="my-auto max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
                 <div class="flex items-center justify-between">
                     <div>
                         <h2 class="text-lg font-bold text-[#111827]">Dokumen Pendukung</h2>
-                        <p class="mt-1 text-xs text-gray-500">{{ selectedDocument.name }} ({{ selectedDocument.type }})</p>
+                        <p class="mt-1 text-xs text-gray-500">{{ selectedDocument.name || 'Dokumen' }} ({{ documentType(selectedDocument) }})</p>
                     </div>
                     <button @click="showDocument = false" class="text-2xl text-[#111827] hover:text-gray-600">×</button>
                 </div>
@@ -873,10 +929,11 @@ const closeApplicationDetail = () => {
             <div class="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
                 <h2 class="text-lg font-bold text-[#111827]">{{ decisionType === 'revisi_rekening' ? 'Minta Perbaikan Rekening' : decisionType === 'revisi' ? 'Minta Perbaikan Berkas' : 'Tolak Pengajuan' }}</h2>
                 <p class="mt-2 text-sm leading-6 text-[#111827]">{{ decisionType === 'revisi_rekening' ? 'Tuliskan data rekening yang perlu diperbaiki oleh calon tenant.' : decisionType === 'revisi' ? 'Tuliskan dokumen atau informasi yang perlu diperbaiki oleh calon tenant.' : 'Tuliskan alasan penolakan pengajuan calon tenant.' }}</p>
+                <div v-if="displayError" role="alert" class="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">{{ displayError }}</div>
                 <textarea v-model="decisionNote" rows="4" class="mt-4 w-full rounded-lg border border-gray-300 px-4 py-3 text-sm outline-none focus:border-[#0b3c6f]" :placeholder="['revisi', 'revisi_rekening'].includes(decisionType) ? 'Tuliskan catatan perbaikan...' : 'Tuliskan alasan penolakan...'"></textarea>
                 <div class="mt-5 flex justify-end gap-3">
-                    <button @click="showDecision = false" class="rounded-lg border border-gray-300 px-4 py-3 text-sm font-semibold text-[#111827]">Batal</button>
-                    <button @click="decisionType === 'revisi_rekening' ? requestBankRevision() : saveDecision()" class="rounded-lg bg-[#0b3c6f] px-5 py-3 text-sm font-semibold text-white hover:bg-[#164d80]">Simpan Keputusan</button>
+                    <button :disabled="processing" @click="showDecision = false" class="rounded-lg border border-gray-300 px-4 py-3 text-sm font-semibold text-[#111827] disabled:opacity-50">Batal</button>
+                    <button :disabled="processing" @click="decisionType === 'revisi_rekening' ? requestBankRevision() : saveDecision()" class="rounded-lg bg-[#0b3c6f] px-5 py-3 text-sm font-semibold text-white hover:bg-[#164d80] disabled:opacity-50">{{ processing ? 'Menyimpan...' : 'Simpan Keputusan' }}</button>
                 </div>
             </div>
         </div>
@@ -885,10 +942,11 @@ const closeApplicationDetail = () => {
         <div v-if="showReset && selectedTenant" class="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
             <div class="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
                 <h2 class="text-lg font-bold text-[#111827]">Reset Password Tenant</h2>
-                <p class="mt-3 text-sm leading-6 text-[#111827]">Apakah kamu yakin ingin memproses reset password akun <span class="font-semibold text-[#111827]">{{ selectedTenant.name }}</span>?</p>
+                <p class="mt-3 text-sm leading-6 text-[#111827]">Apakah Anda yakin ingin memproses reset password akun <span class="font-semibold text-[#111827]">{{ selectedTenant.name }}</span>?</p>
+                <div v-if="displayError" role="alert" class="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">{{ displayError }}</div>
                 <div class="mt-6 flex justify-end gap-3">
-                    <button @click="showReset = false" class="rounded-lg border border-gray-300 px-4 py-3 text-sm font-semibold text-[#111827]">Batal</button>
-                    <button @click="resetPassword" class="rounded-lg bg-[#0b3c6f] px-4 py-3 text-sm font-semibold text-white hover:bg-[#164d80]">Ya, Reset</button>
+                    <button :disabled="processing" @click="showReset = false" class="rounded-lg border border-gray-300 px-4 py-3 text-sm font-semibold text-[#111827] disabled:opacity-50">Batal</button>
+                    <button :disabled="processing" @click="resetPassword" class="rounded-lg bg-[#0b3c6f] px-4 py-3 text-sm font-semibold text-white hover:bg-[#164d80] disabled:opacity-50">{{ processing ? 'Memproses...' : 'Ya, Reset' }}</button>
                 </div>
             </div>
         </div>
@@ -897,10 +955,11 @@ const closeApplicationDetail = () => {
         <div v-if="showDeleteConfirm && selectedTenant" class="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
             <div class="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
                 <h2 class="text-lg font-bold text-[#111827]">Hapus Tenant</h2>
-                <p class="mt-3 text-sm leading-6 text-[#111827]">Apakah kamu yakin ingin menghapus <span class="font-semibold text-[#111827]">{{ selectedTenant.name }}</span>? Data dapat dipulihkan kembali melalui menu Pemulihan.</p>
+                <p class="mt-3 text-sm leading-6 text-[#111827]">Apakah Anda yakin ingin menghapus <span class="font-semibold text-[#111827]">{{ selectedTenant.name }}</span>? Data dapat dipulihkan kembali melalui menu Pemulihan.</p>
+                <div v-if="displayError" role="alert" class="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">{{ displayError }}</div>
                 <div class="mt-6 flex justify-end gap-3">
-                    <button @click="showDeleteConfirm = false" class="rounded-lg border border-gray-300 px-4 py-3 text-sm font-semibold text-[#111827]">Batal</button>
-                    <button @click="deleteTenant" class="rounded-lg bg-rose-600 px-4 py-3 text-sm font-semibold text-white hover:bg-rose-700">Ya, Hapus</button>
+                    <button :disabled="processing" @click="showDeleteConfirm = false" class="rounded-lg border border-gray-300 px-4 py-3 text-sm font-semibold text-[#111827] disabled:opacity-50">Batal</button>
+                    <button :disabled="processing" @click="deleteTenant" class="rounded-lg bg-rose-600 px-4 py-3 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50">{{ processing ? 'Menghapus...' : 'Ya, Hapus' }}</button>
                 </div>
             </div>
         </div>

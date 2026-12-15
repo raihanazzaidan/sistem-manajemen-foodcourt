@@ -83,7 +83,11 @@ class WebpImageService
             $cleanDirectory = trim($directory, '/');
             $storagePath = "{$cleanDirectory}/{$baseName}.webp";
 
-            Storage::disk($disk)->put($storagePath, $webpBinary);
+            $stored = Storage::disk($disk)->put($storagePath, $webpBinary);
+
+            if (! $stored) {
+                throw new RuntimeException('Gagal menyimpan file gambar WebP ke penyimpanan.');
+            }
 
             return $storagePath;
         } finally {

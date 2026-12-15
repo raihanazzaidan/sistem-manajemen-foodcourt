@@ -17,6 +17,11 @@ class InertiaDashboardController extends Controller
         $totalTenants = Stan::query()->count();
         $activeTenants = Stan::query()->where('status', 'aktif')->count();
 
+        $appTimezone = (string) config('app.timezone', 'UTC');
+        $nowJakarta = now('Asia/Jakarta');
+        $todayStart = $nowJakarta->copy()->startOfDay()->setTimezone($appTimezone);
+        $todayEnd = $nowJakarta->copy()->endOfDay()->setTimezone($appTimezone);
+
         $paidOrdersQuery = Pesanan::query()
             ->whereNotIn('status', ['menunggu pembayaran', 'dibatalkan'])
             ->where(function (Builder $query): void {
@@ -25,23 +30,21 @@ class InertiaDashboardController extends Controller
             });
 
         $ordersToday = (clone $paidOrdersQuery)
-            ->whereDate('created_at', today())
+            ->whereBetween('created_at', [$todayStart, $todayEnd])
             ->count();
-
-        $totalPaidRevenue = (int) Transaksi::query()
-            ->where('status_pembayaran', 'paid')
-            ->sum('total_bayar');
 
         $qrisPaidOrdersQuery = Pesanan::query()
             ->whereNotIn('status', ['menunggu pembayaran', 'dibatalkan'])
             ->whereHas('transaksi', fn (Builder $q): Builder => $q->where('status_pembayaran', 'paid'));
+
+        $totalPaidRevenue = (int) round((float) (clone $qrisPaidOrdersQuery)->sum('total_harga'));
 
         $unsettledAmount = (int) round((float) (clone $qrisPaidOrdersQuery)
             ->where('status_settlement', 'belum_dicairkan')
             ->sum('total_harga'));
 
         $todayCountsByStatus = Pesanan::query()
-            ->whereDate('created_at', today())
+            ->whereBetween('created_at', [$todayStart, $todayEnd])
             ->selectRaw('status, COUNT(*) as total')
             ->groupBy('status')
             ->pluck('total', 'status');
@@ -88,14 +91,17 @@ class InertiaDashboardController extends Controller
 
         $dailyTenantTransactions = Stan::query()
             ->where('status', 'aktif')
+            ->whereHas('pesanans', fn (Builder $q): Builder => $q
+                ->whereBetween('created_at', [$todayStart, $todayEnd])
+                ->whereNotIn('status', ['menunggu pembayaran', 'dibatalkan']))
             ->withCount([
                 'pesanans as today_orders_count' => fn (Builder $q): Builder => $q
-                    ->whereDate('created_at', today())
+                    ->whereBetween('created_at', [$todayStart, $todayEnd])
                     ->whereNotIn('status', ['menunggu pembayaran', 'dibatalkan']),
             ])
             ->withSum([
                 'pesanans as today_completed_revenue' => fn (Builder $q): Builder => $q
-                    ->whereDate('created_at', today())
+                    ->whereBetween('created_at', [$todayStart, $todayEnd])
                     ->where('status', 'selesai'),
             ], 'total_harga')
             ->orderByDesc('today_orders_count')

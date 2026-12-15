@@ -31,6 +31,7 @@ const form = ref({
     selesai: '',
 })
 const errors = ref({})
+const processing = ref(false)
 
 // NOTIFIKASI
 const toastMessage = ref('')
@@ -129,6 +130,7 @@ function closeModal() {
 }
 
 function saveAnnouncement() {
+    if (processing.value) return
     errors.value = {}
 
     const judul = form.value.judul.trim()
@@ -150,6 +152,7 @@ function saveAnnouncement() {
         selesai: form.value.selesai || null,
     }
 
+    processing.value = true
     if (editId.value !== null) {
         router.put(`/admin/pengumuman/${editId.value}`, data, {
             preserveScroll: true,
@@ -159,6 +162,9 @@ function saveAnnouncement() {
             },
             onError: serverErrors => {
                 errors.value = serverErrors
+            },
+            onFinish: () => {
+                processing.value = false
             },
         })
     } else {
@@ -171,19 +177,27 @@ function saveAnnouncement() {
             onError: serverErrors => {
                 errors.value = serverErrors
             },
+            onFinish: () => {
+                processing.value = false
+            },
         })
     }
 }
 
 function deleteAnnouncement(item) {
+    if (processing.value) return
     const confirmed = window.confirm(`Hapus pengumuman "${item.judul}"?`)
 
     if (!confirmed) return
 
+    processing.value = true
     router.delete(`/admin/pengumuman/${item.id}`, {
         preserveScroll: true,
         onSuccess: () => {
             toastMessage.value = 'Pengumuman berhasil dihapus.'
+        },
+        onFinish: () => {
+            processing.value = false
         },
     })
 }
@@ -212,7 +226,7 @@ function deleteAnnouncement(item) {
         <!-- FILTER -->
         <section class="rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm">
             <div class="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
-                <input v-model="search" type="search" placeholder="Cari judul pengumuman..." class="w-full rounded-lg border border-[#dce4ee] px-4 py-2.5 text-sm outline-none transition focus:border-[#0b3c6f] xl:max-w-sm">
+                <input v-model="search" type="search" placeholder="Cari judul atau isi pengumuman..." class="w-full rounded-lg border border-[#dce4ee] px-4 py-2.5 text-sm outline-none transition focus:border-[#0b3c6f] xl:max-w-sm">
 
                 <div class="flex flex-wrap items-center gap-2">
                     <button v-for="filter in filters" :key="filter" type="button" @click="activeFilter = filter" class="rounded-lg px-4 py-2 text-xs font-semibold transition" :class="activeFilter === filter ? 'bg-[#0b3c6f] text-white' : 'border border-[#dce4ee] bg-white text-gray-600 hover:bg-gray-50'">
@@ -252,7 +266,7 @@ function deleteAnnouncement(item) {
                         <button type="button" @click="openEdit(item)" class="text-xs font-semibold text-[#0b3c6f] transition hover:underline">
                             Ubah
                         </button>
-                        <button type="button" @click="deleteAnnouncement(item)" class="text-xs font-semibold text-red-600 transition hover:underline">
+                        <button type="button" :disabled="processing" @click="deleteAnnouncement(item)" class="text-xs font-semibold text-red-600 transition hover:underline disabled:opacity-50">
                             Hapus
                         </button>
                     </div>
@@ -291,7 +305,7 @@ function deleteAnnouncement(item) {
 
                     <div>
                         <label class="mb-2 block text-sm font-medium text-gray-700">Isi Pengumuman</label>
-                        <textarea v-model="form.isi" rows="4" placeholder="Tuliskan informasi pengumuman..." class="w-full resize-y rounded-lg border px-4 py-3 text-sm outline-none transition focus:border-[#0b3c6f]" :class="errors.isi ? 'border-red-400' : 'border-[#dce4ee]'"></textarea>
+                        <textarea v-model="form.isi" rows="4" maxlength="5000" placeholder="Tuliskan informasi pengumuman..." class="w-full resize-y rounded-lg border px-4 py-3 text-sm outline-none transition focus:border-[#0b3c6f]" :class="errors.isi ? 'border-red-400' : 'border-[#dce4ee]'"></textarea>
                         <p v-if="errors.isi" class="mt-1 text-xs text-red-600">{{ errors.isi }}</p>
                     </div>
 
@@ -308,11 +322,11 @@ function deleteAnnouncement(item) {
                     </div>
 
                     <div class="flex flex-col-reverse justify-end gap-2 border-t border-[#edf1f6] pt-4 sm:flex-row">
-                        <button type="button" @click="closeModal" class="rounded-lg border border-[#dce4ee] px-5 py-2.5 text-sm font-semibold text-gray-600 transition hover:bg-gray-50">
+                        <button type="button" :disabled="processing" @click="closeModal" class="rounded-lg border border-[#dce4ee] px-5 py-2.5 text-sm font-semibold text-gray-600 transition hover:bg-gray-50 disabled:opacity-50">
                             Batal
                         </button>
-                        <button type="submit" class="rounded-lg bg-[#0b3c6f] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#164d80]">
-                            {{ editId !== null ? 'Simpan Perubahan' : 'Terbitkan Pengumuman' }}
+                        <button type="submit" :disabled="processing" class="rounded-lg bg-[#0b3c6f] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#164d80] disabled:opacity-50">
+                            {{ processing ? 'Menyimpan...' : (editId !== null ? 'Simpan Perubahan' : 'Terbitkan Pengumuman') }}
                         </button>
                     </div>
                 </form>

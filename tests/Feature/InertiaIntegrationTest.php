@@ -55,7 +55,7 @@ class InertiaIntegrationTest extends TestCase
             ->get('/admin/dashboard')
             ->assertOk()
             ->assertInertia(
-                fn(Assert $page) => $page
+                fn (Assert $page) => $page
                     ->component('Admin/Dashboard')
                     ->where('auth.user.name', 'Admin Kampus')
                     ->where('statistics.0.value', '1')
@@ -85,7 +85,7 @@ class InertiaIntegrationTest extends TestCase
             ->get('/admin/tenant')
             ->assertOk()
             ->assertInertia(
-                fn(Assert $page) => $page
+                fn (Assert $page) => $page
                     ->component('Admin/Tenant')
                     ->has('tenants', 1)
                     ->where('tenants.0.name', 'Stan Lama')
@@ -139,8 +139,8 @@ class InertiaIntegrationTest extends TestCase
             ->get('/stan/pesanan')
             ->assertOk()
             ->assertInertia(
-                fn(Assert $page) => $page
-                    ->component('Tenant/Pesanan')
+                fn (Assert $page) => $page
+                    ->component('Stan/Pesanan')
                     ->where('auth.user.stan.id', $stan->id)
                     ->has('mejas', 1)
             );
@@ -150,7 +150,7 @@ class InertiaIntegrationTest extends TestCase
             ->get('/mahasiswa/home')
             ->assertOk()
             ->assertInertia(
-                fn(Assert $page) => $page
+                fn (Assert $page) => $page
                     ->component('Mahasiswa/Home')
                     ->where('auth.user.mahasiswa.nim', '25051204171')
                     ->has('stans', 1)

@@ -32,6 +32,7 @@ const form = ref({
 const errors = ref({})
 const toastMessage = ref('')
 const errorBanner = ref('')
+const dismissedFlash = ref(false)
 
 const DOMAIN_RE = /^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)+$/
 
@@ -53,6 +54,15 @@ const filteredDomains = computed(() => {
 })
 
 const flashSuccess = computed(() => page.props.flash?.success || '')
+
+watch(flashSuccess, () => {
+    dismissedFlash.value = false
+})
+
+function dismissSuccessBanner() {
+    toastMessage.value = ''
+    dismissedFlash.value = true
+}
 
 function openCreate() {
     editId.value = null
@@ -182,8 +192,6 @@ function deleteDomain(item) {
         <section class="flex flex-wrap items-end justify-between gap-4">
             <div>
                 <h2 class="text-2xl font-bold tracking-tight text-[#111827] sm:text-3xl">DOMAIN EMAIL</h2>
-                <p class="mt-1 text-sm text-[#66758a]">
-                </p>
             </div>
 
             <button
@@ -197,11 +205,11 @@ function deleteDomain(item) {
 
         <!-- NOTIFIKASI -->
         <section
-            v-if="toastMessage || flashSuccess"
+            v-if="toastMessage || (flashSuccess && !dismissedFlash)"
             class="flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700"
         >
             <span>{{ toastMessage || flashSuccess }}</span>
-            <button v-if="toastMessage" type="button" class="font-semibold" @click="toastMessage = ''">Tutup</button>
+            <button type="button" class="font-semibold" @click="dismissSuccessBanner">Tutup</button>
         </section>
 
         <section
@@ -215,19 +223,19 @@ function deleteDomain(item) {
         <!-- RINGKASAN -->
         <section class="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <article class="rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm">
-                <p class="text-xs font-medium text-[#66758a] sm:text-sm">Total Domain Terdaftar</p>
+                <p class="text-sm font-medium text-[#111827]">Total Domain Terdaftar</p>
                 <p class="mt-2 text-2xl font-bold text-[#111827]">{{ domains.length }}</p>
-                <p class="mt-1 text-xs text-[#66758a]">Seluruh aturan domain email</p>
+                <p class="mt-1 text-xs text-[#111827]">Seluruh aturan domain email</p>
             </article>
             <article class="rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm">
-                <p class="text-xs font-medium text-[#66758a] sm:text-sm">Domain Aktif</p>
-                <p class="mt-2 text-2xl font-bold text-emerald-700">{{ activeCount }}</p>
-                <p class="mt-1 text-xs text-[#66758a]">Diizinkan untuk masuk sebagai mahasiswa</p>
+                <p class="text-sm font-medium text-[#111827]">Domain Aktif</p>
+                <p class="mt-2 text-2xl font-bold text-[#111827]">{{ activeCount }}</p>
+                <p class="mt-1 text-xs text-[#111827]">Diizinkan untuk masuk sebagai mahasiswa</p>
             </article>
             <article class="rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm">
-                <p class="text-xs font-medium text-[#66758a] sm:text-sm">Domain Nonaktif</p>
-                <p class="mt-2 text-2xl font-bold text-gray-600">{{ inactiveCount }}</p>
-                <p class="mt-1 text-xs text-[#66758a]">Ditangguhkan sementara</p>
+                <p class="text-sm font-medium text-[#111827]">Domain Nonaktif</p>
+                <p class="mt-2 text-2xl font-bold text-[#111827]">{{ inactiveCount }}</p>
+                <p class="mt-1 text-xs text-[#111827]">Ditangguhkan sementara</p>
             </article>
         </section>
 

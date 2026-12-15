@@ -1,7 +1,7 @@
 
 <script setup>
 import { computed } from 'vue'
-import { Link } from '@inertiajs/vue3'
+import { Head, Link } from '@inertiajs/vue3'
 import AdminLayout from '../../Layouts/AdminLayout.vue'
 
 defineOptions({ layout: AdminLayout })
@@ -18,6 +18,8 @@ const totalDailyOrders = computed(() => props.totalDailyOrders || props.orderSta
 </script>
 
 <template>
+    <Head title="Dashboard" />
+
     <div class="w-full space-y-7">
 <!-- JUDUL -->
         <section>

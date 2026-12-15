@@ -7,6 +7,7 @@ use App\Models\ActivityLog;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -55,20 +56,21 @@ class LogAktivitasController extends Controller
 
         $logs = $this->filteredQuery($validated)->latest()->get();
 
-        $fileName = 'log-aktivitas-'.now()->format('Ymd-His').'.csv';
+        $fileName = 'log-aktivitas-'.now('Asia/Jakarta')->format('Ymd-His').'.csv';
 
         return response()->streamDownload(function () use ($logs): void {
             $handle = fopen('php://output', 'w');
+            fwrite($handle, "\xEF\xBB\xBF");
             fputcsv($handle, ['Waktu', 'Pengguna', 'Peran', 'Jenis Aksi', 'Objek', 'Aktivitas']);
 
             foreach ($logs as $log) {
                 fputcsv($handle, [
-                    $log->created_at?->timezone('Asia/Jakarta')->format('Y-m-d H:i:s') ?? '-',
-                    $log->pengguna,
-                    $log->peran,
-                    $log->jenis,
-                    $log->objek,
-                    $log->aktivitas,
+                    $this->sanitizeCsvCell($log->created_at?->timezone('Asia/Jakarta')->format('Y-m-d H:i:s') ?? '-'),
+                    $this->sanitizeCsvCell((string) $log->pengguna),
+                    $this->sanitizeCsvCell((string) $log->peran),
+                    $this->sanitizeCsvCell((string) $log->jenis),
+                    $this->sanitizeCsvCell((string) $log->objek),
+                    $this->sanitizeCsvCell((string) $log->aktivitas),
                 ]);
             }
 
@@ -102,7 +104,22 @@ class LogAktivitasController extends Controller
             )
             ->when(
                 ! empty($filters['tanggal']),
-                fn (Builder $q): Builder => $q->whereDate('created_at', $filters['tanggal'])
+                function (Builder $q) use ($filters): Builder {
+                    $appTimezone = (string) config('app.timezone', 'UTC');
+                    $start = Carbon::parse((string) $filters['tanggal'], 'Asia/Jakarta')->startOfDay()->setTimezone($appTimezone);
+                    $end = Carbon::parse((string) $filters['tanggal'], 'Asia/Jakarta')->endOfDay()->setTimezone($appTimezone);
+
+                    return $q->whereBetween('created_at', [$start, $end]);
+                }
             );
+    }
+
+    protected function sanitizeCsvCell(string $value): string
+    {
+        if ($value !== '' && in_array($value[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'".$value;
+        }
+
+        return $value;
     }
 }

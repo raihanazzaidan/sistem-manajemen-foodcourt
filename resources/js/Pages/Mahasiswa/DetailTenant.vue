@@ -76,7 +76,7 @@ function openMenu(menu) {
             <div class="relative h-44 bg-[#0b3c6f] sm:h-56">
                 <img :src="tenant.cover" :alt="tenant.nama_stan" class="h-full w-full object-cover opacity-80">
                 <div class="absolute inset-0 bg-gradient-to-t from-[#0b1f36]/85 via-transparent to-transparent"></div>
-                <span class="absolute bottom-4 left-4 rounded-full px-3 py-1 text-[10px] font-bold text-white" :class="tenant.is_open ? 'bg-emerald-500' : 'bg-rose-500'">
+                <span class="absolute bottom-4 left-4 rounded-full px-3 py-1 text-xs font-bold text-white" :class="tenant.is_open ? 'bg-emerald-500' : 'bg-rose-500'">
                     {{ tenant.is_open ? 'Tenant buka' : 'Tenant tutup' }}
                 </span>
             </div>
@@ -84,18 +84,18 @@ function openMenu(menu) {
             <div class="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-6">
                 <img :src="tenant.logo" :alt="tenant.nama_stan" class="h-16 w-16 rounded-xl border border-[#e5eaf1] object-cover sm:h-20 sm:w-20">
                 <div class="min-w-0 flex-1">
-                    <h1 class="text-xl font-bold text-[#172033] sm:text-2xl">{{ tenant.nama_stan }}</h1>
-                    <p class="mt-1 text-xs text-[#66758a] sm:text-sm">{{ tenant.deskripsi }}</p>
+                    <h1 class="text-2xl font-bold tracking-tight text-[#111827] sm:text-3xl">{{ tenant.nama_stan }}</h1>
+                    <p class="mt-1 text-sm text-[#66758a]">{{ tenant.deskripsi }}</p>
                     <p v-if="tenant.alamat" class="mt-1 text-xs text-[#66758a]">Lokasi: {{ tenant.alamat }}</p>
                     <div class="mt-2 flex flex-wrap items-center gap-3 text-xs text-[#66758a]">
                         <span>{{ tenant.kategori }}</span>
                         <span>·</span>
                         <span>{{ tenant.eta }}</span>
                         <span>·</span>
-                        <span>{{ tenant.menus.length }} menu tersedia</span>
+                        <span>{{ tenant.menus.filter(item => item.stok > 0).length }} menu tersedia</span>
                     </div>
                 </div>
-                <Link href="/mahasiswa/cart" class="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0b3c6f] px-4 text-xs font-semibold text-white hover:bg-[#164d80]">
+                <Link href="/mahasiswa/cart" class="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0b3c6f] px-4 text-sm font-semibold text-white hover:bg-[#164d80]">
                     <MahasiswaIcon name="cart" :size="16" /> Keranjang {{ mahasiswaStore.itemCount }}
                 </Link>
             </div>
@@ -103,19 +103,19 @@ function openMenu(menu) {
 
         <section v-if="tenant" class="space-y-3">
             <div>
-                <h2 class="text-base font-bold text-[#172033] sm:text-lg">Menu dari {{ tenant.nama_stan }}</h2>
+                <h2 class="text-base font-bold text-[#111827] sm:text-lg">Menu dari {{ tenant.nama_stan }}</h2>
                 <p class="mt-0.5 text-xs text-[#66758a]">Pilih menu yang ingin kamu pesan.</p>
             </div>
             <div v-if="tenant.menus.length" class="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
                 <FoodCard v-for="menu in tenant.menus" :key="menu.id" :menu="menu" :tenant-open="tenant.is_open" :cart-quantity="mahasiswaStore.getCartQuantity(menu.id)" @select="openMenu" @add="addMenu" />
             </div>
-            <div v-else class="rounded-xl border border-dashed border-[#cbd5e1] bg-white px-4 py-10 text-center text-xs text-[#66758a]">
+            <div v-else class="rounded-xl border border-dashed border-[#cbd5e1] bg-white px-4 py-10 text-center text-sm text-[#66758a]">
                 Tenant ini belum memiliki menu tersedia.
             </div>
         </section>
     </div>
 
-    <div v-if="toast" class="fixed inset-x-3 z-[80] flex items-center justify-between gap-3 rounded-xl bg-[#172033] px-4 py-3 text-xs font-medium text-white shadow-xl sm:inset-x-auto sm:left-1/2 sm:w-auto sm:max-w-md sm:-translate-x-1/2" :class="mahasiswaStore.itemCount > 0 ? 'bottom-24' : 'bottom-5'">
+    <div v-if="toast" class="fixed inset-x-3 z-[80] flex items-center justify-between gap-3 rounded-xl bg-[#111827] px-4 py-3 text-sm font-medium text-white shadow-xl sm:inset-x-auto sm:left-1/2 sm:w-auto sm:max-w-md sm:-translate-x-1/2" :class="mahasiswaStore.itemCount > 0 ? 'bottom-24' : 'bottom-5'">
         <span class="min-w-0 flex-1">{{ toast }}</span>
         <Link href="/mahasiswa/cart" class="shrink-0 font-bold text-[#f6c453] hover:underline">Lihat keranjang →</Link>
     </div>

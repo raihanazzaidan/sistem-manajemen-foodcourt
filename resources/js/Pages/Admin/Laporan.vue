@@ -5,7 +5,8 @@ import AdminLayout from '../../Layouts/AdminLayout.vue'
 
 defineOptions({ layout: AdminLayout })
 
-const activeTab = ref('laporan')
+const initialTab = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab') === 'pencairan' ? 'pencairan' : 'laporan'
+const activeTab = ref(initialTab)
 
 const summary = ref({
     total_pendapatan_lunas: 0,
@@ -22,6 +23,7 @@ const processingWithdrawalId = ref(null)
 const showApproveModal = ref(false)
 const approvingRequest = ref(null)
 const approveNote = ref('')
+const approveError = ref('')
 const showRejectModal = ref(false)
 const rejectingRequest = ref(null)
 const rejectReason = ref('')
@@ -51,6 +53,7 @@ const detailData = ref({
     pesanans: [],
 })
 const detailStatus = ref('belum_dicairkan')
+const detailUsePeriod = ref(false)
 const selectedOrderIds = ref([])
 
 async function apiRequest(url, options = {}) {
@@ -232,6 +235,7 @@ function withdrawalStatusLabel(status) {
 function approveWithdrawal(req) {
     approvingRequest.value = req
     approveNote.value = ''
+    approveError.value = ''
     showApproveModal.value = true
 }
 
@@ -240,6 +244,7 @@ function closeApproveModal() {
     showApproveModal.value = false
     approvingRequest.value = null
     approveNote.value = ''
+    approveError.value = ''
 }
 
 async function submitApproveWithdrawal() {
@@ -247,6 +252,7 @@ async function submitApproveWithdrawal() {
     if (!req) return
 
     processingWithdrawalId.value = req.id
+    approveError.value = ''
     errorMessage.value = ''
     successMessage.value = ''
 
@@ -263,7 +269,7 @@ async function submitApproveWithdrawal() {
         await loadReport()
         successMessage.value = payload.message || `Pengajuan ${req.kode_pengajuan} berhasil disetujui.`
     } catch (error) {
-        errorMessage.value = error.message || 'Gagal menyetujui pengajuan pencairan.'
+        approveError.value = error.message || 'Gagal menyetujui pengajuan pencairan.'
     } finally {
         processingWithdrawalId.value = null
     }
@@ -390,9 +396,10 @@ function toggleSelectAll(checked) {
     selectedOrderIds.value = checked ? detailOrders.value.map(order => Number(order.id)) : []
 }
 
-async function openStanDetail(stan, status = 'belum_dicairkan') {
+async function openStanDetail(stan, status = 'belum_dicairkan', usePeriod = false) {
     selectedStan.value = stan
     detailStatus.value = status
+    detailUsePeriod.value = usePeriod
     selectedOrderIds.value = []
     detailData.value = { stan: null, ringkasan: {}, pesanans: [] }
     detailError.value = ''
@@ -408,6 +415,12 @@ async function loadStanDetail() {
 
     try {
         const params = new URLSearchParams({ status_settlement: detailStatus.value })
+        if (detailUsePeriod.value && tanggalMulai.value) {
+            params.set('tanggal_mulai', tanggalMulai.value)
+        }
+        if (detailUsePeriod.value && tanggalSelesai.value) {
+            params.set('tanggal_selesai', tanggalSelesai.value)
+        }
         const payload = await apiRequest(
             `/api/admin/settlement/stan/${selectedStan.value.id_stan}?${params.toString()}`
         )
@@ -455,9 +468,9 @@ async function confirmPayout() {
 
         showConfirmModal.value = false
         selectedOrderIds.value = []
-        successMessage.value = `${formatNumber(count)} pesanan berhasil dicatat sebagai sudah dicairkan (${formatCurrency(amount)}).`
 
         await loadReport()
+        successMessage.value = `${formatNumber(count)} pesanan berhasil dicatat sebagai sudah dicairkan (${formatCurrency(amount)}).`
         detailStatus.value = 'sudah_dicairkan'
         await loadStanDetail()
     } catch (error) {
@@ -548,13 +561,9 @@ onMounted(async () => {
     <Head title="Laporan Foodcourt" />
 
     <div class="w-full space-y-5">
-        <section class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-            <div>
-                <p class="text-xs font-semibold uppercase tracking-[0.16em] text-[#6b7b90]">Manajemen keuangan</p>
-                <h1 class="mt-1 text-2xl font-bold tracking-tight text-[#0b3c6f] sm:text-3xl">Laporan Foodcourt</h1>
-                <p class="mt-1 text-sm text-gray-500">Pantau pendapatan dan pencairan saldo seluruh tenant.</p>
-            </div>
-            <button type="button" @click="loadReport" :disabled="loading" class="inline-flex items-center justify-center gap-2 rounded-lg border border-[#dce4ee] bg-white px-4 py-2.5 text-sm font-semibold text-[#0b3c6f] transition hover:bg-[#f3f7fb] disabled:cursor-not-allowed disabled:opacity-50">
+        <section class="flex flex-wrap items-center justify-between gap-4">
+            <h2 class="text-2xl font-bold tracking-tight text-[#111827] sm:text-3xl">LAPORAN FOODCOURT</h2>
+            <button type="button" @click="loadReport" :disabled="loading" class="inline-flex items-center justify-center gap-2 rounded-lg border border-[#dce4ee] bg-white px-4 py-2.5 text-sm font-semibold text-[#0b3c6f] transition hover:bg-[#edf3fa] disabled:opacity-50">
                 <svg class="h-4 w-4" :class="{ 'animate-spin': loading }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11a8.1 8.1 0 0 0-14.9-4M4 4v4h4M4 13a8.1 8.1 0 0 0 14.9 4M20 20v-4h-4" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 {{ loading ? 'Memuat...' : 'Muat Ulang' }}
             </button>
@@ -576,7 +585,7 @@ onMounted(async () => {
             <button type="button" @click="activeTab = 'pencairan'" class="inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition" :class="activeTab === 'pencairan' ? 'bg-[#0b3c6f] text-white shadow-sm' : 'text-gray-600 hover:bg-gray-50'">
                 <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7h18M5 7l1 13h12l1-13M9 7V5a3 3 0 0 1 6 0v2M9 12h6" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 Pemrosesan Pencairan
-                <span v-if="pendingWithdrawalsCount || payoutStans.length" class="rounded-full bg-white/20 px-2 py-0.5 text-[11px]">{{ pendingWithdrawalsCount || payoutStans.length }}</span>
+                <span v-if="pendingWithdrawalsCount || payoutStans.length" class="rounded-full px-2 py-0.5 text-[11px]" :class="activeTab === 'pencairan' ? 'bg-white/20 text-white' : 'bg-[#edf3fa] text-[#0b3c6f]'">{{ pendingWithdrawalsCount || payoutStans.length }}</span>
             </button>
         </nav>
 
@@ -584,7 +593,7 @@ onMounted(async () => {
             <section class="rounded-xl border border-[#dce4ee] bg-white p-4 shadow-sm sm:p-5">
                 <div class="flex flex-col justify-between gap-4 xl:flex-row xl:items-end">
                     <div class="space-y-2">
-                        <p class="text-sm font-semibold text-gray-700">Periode Laporan</p>
+                        <p class="text-sm font-semibold text-[#111827]">Periode Laporan</p>
                         <div class="flex flex-wrap gap-2">
                             <button v-for="period in [{ label: 'Hari Ini', value: 'hari' }, { label: '7 Hari Terakhir', value: '7hari' }, { label: 'Bulan Ini', value: 'bulan' }]" :key="period.value" type="button" @click="changePeriod(period.value)" class="rounded-lg px-4 py-2 text-xs font-semibold transition" :class="selectedPeriod === period.value ? 'bg-[#0b3c6f] text-white shadow-sm' : 'border border-[#dce4ee] bg-white text-gray-600 hover:bg-gray-50'">
                                 {{ period.label }}
@@ -593,18 +602,18 @@ onMounted(async () => {
                     </div>
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:flex xl:items-end">
                         <div>
-                            <label class="mb-1.5 block text-xs font-semibold text-gray-600">Tanggal Mulai</label>
+                            <label class="mb-1.5 block text-xs font-semibold text-[#111827]">Tanggal Mulai</label>
                             <input v-model="tanggalMulai" type="date" @change="selectedPeriod = 'custom'" class="w-full rounded-lg border border-[#dce4ee] px-3 py-2.5 text-sm outline-none transition focus:border-[#0b3c6f] focus:ring-2 focus:ring-blue-100 xl:w-40">
                         </div>
                         <div>
-                            <label class="mb-1.5 block text-xs font-semibold text-gray-600">Tanggal Selesai</label>
+                            <label class="mb-1.5 block text-xs font-semibold text-[#111827]">Tanggal Selesai</label>
                             <input v-model="tanggalSelesai" type="date" :min="tanggalMulai || undefined" @change="selectedPeriod = 'custom'" class="w-full rounded-lg border border-[#dce4ee] px-3 py-2.5 text-sm outline-none transition focus:border-[#0b3c6f] focus:ring-2 focus:ring-blue-100 xl:w-40">
                         </div>
                         <button type="button" @click="loadReport" :disabled="loading" class="rounded-lg bg-[#0b3c6f] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#164d80] disabled:opacity-50">Terapkan</button>
                     </div>
                 </div>
                 <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#edf1f6] pt-3">
-                    <p class="text-xs text-gray-500">Periode: <span class="font-semibold text-gray-700">{{ formatDate(tanggalMulai) }} – {{ formatDate(tanggalSelesai) }}</span></p>
+                    <p class="text-xs text-gray-600">Periode: <span class="font-semibold text-[#111827]">{{ formatDate(tanggalMulai) }} – {{ formatDate(tanggalSelesai) }}</span></p>
                     <button type="button" @click="exportExcel" :disabled="loading || !stans.length" class="inline-flex items-center gap-2 rounded-lg border border-emerald-600 px-4 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50">
                         <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3" stroke-linecap="round" stroke-linejoin="round"/></svg>
                         Unduh Excel
@@ -613,31 +622,36 @@ onMounted(async () => {
             </section>
 
             <section class="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-5">
-                <article class="rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm">
-                    <div class="flex items-center justify-between"><p class="text-sm font-medium text-gray-500">Total Pendapatan Online</p><span class="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-[#0b3c6f]"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7h18M5 7l1 13h12l1-13M9 7V5a3 3 0 0 1 6 0v2M9 12h6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
-                    <p class="mt-4 text-xl font-bold tracking-tight text-[#0b3c6f]">{{ formatCurrency(summary.total_pendapatan_lunas) }}</p><p class="mt-1 text-xs text-gray-400">Pembayaran berhasil pada periode</p>
+                <article class="flex min-h-[140px] flex-col justify-between rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm">
+                    <p class="text-sm font-medium text-[#111827]">Total Pendapatan Online</p>
+                    <p class="break-words text-xl font-bold tracking-tight text-[#111827]">{{ formatCurrency(summary.total_pendapatan_lunas) }}</p>
+                    <p class="text-xs text-[#111827]">Pembayaran berhasil pada periode</p>
                 </article>
-                <article class="rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm">
-                    <div class="flex items-center justify-between"><p class="text-sm font-medium text-gray-500">Belum Dicairkan</p><span class="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50 text-amber-700"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
-                    <p class="mt-4 text-xl font-bold tracking-tight text-amber-700">{{ formatCurrency(summary.total_belum_dicairkan) }}</p><p class="mt-1 text-xs text-gray-400">Dalam periode laporan</p>
+                <article class="flex min-h-[140px] flex-col justify-between rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm">
+                    <p class="text-sm font-medium text-[#111827]">Belum Dicairkan</p>
+                    <p class="break-words text-xl font-bold tracking-tight text-[#111827]">{{ formatCurrency(summary.total_belum_dicairkan) }}</p>
+                    <p class="text-xs text-[#111827]">Dalam periode laporan</p>
                 </article>
-                <article class="rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm">
-                    <div class="flex items-center justify-between"><p class="text-sm font-medium text-gray-500">Sudah Dicairkan</p><span class="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m5 12 4 4L19 6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
-                    <p class="mt-4 text-xl font-bold tracking-tight text-emerald-700">{{ formatCurrency(summary.total_sudah_dicairkan) }}</p><p class="mt-1 text-xs text-gray-400">Dalam periode laporan</p>
+                <article class="flex min-h-[140px] flex-col justify-between rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm">
+                    <p class="text-sm font-medium text-[#111827]">Sudah Dicairkan</p>
+                    <p class="break-words text-xl font-bold tracking-tight text-[#111827]">{{ formatCurrency(summary.total_sudah_dicairkan) }}</p>
+                    <p class="text-xs text-[#111827]">Dalam periode laporan</p>
                 </article>
-                <article class="rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm">
-                    <div class="flex items-center justify-between"><p class="text-sm font-medium text-gray-500">Pesanan Terbayar</p><span class="flex h-9 w-9 items-center justify-center rounded-lg bg-violet-50 text-violet-700"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 5H5v15h14V5h-3M9 3h6v4H9zM8 12l2.5 2.5L16 9" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
-                    <p class="mt-4 text-2xl font-bold tracking-tight text-gray-900">{{ formatNumber(summary.total_pesanan_lunas) }}</p><p class="mt-1 text-xs text-gray-400">Pembayaran berhasil</p>
+                <article class="flex min-h-[140px] flex-col justify-between rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm">
+                    <p class="text-sm font-medium text-[#111827]">Pesanan Terbayar</p>
+                    <p class="break-words text-2xl font-bold tracking-tight text-[#111827]">{{ formatNumber(summary.total_pesanan_lunas) }}</p>
+                    <p class="text-xs text-[#111827]">Pembayaran berhasil</p>
                 </article>
-                <article class="rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm">
-                    <div class="flex items-center justify-between"><p class="text-sm font-medium text-gray-500">Rata-rata per Pesanan</p><span class="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-50 text-sky-700"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19h16M6 16V9m6 7V5m6 11v-4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
-                    <p class="mt-4 text-xl font-bold tracking-tight text-[#0b3c6f]">{{ formatCurrency(averageOrder) }}</p><p class="mt-1 text-xs text-gray-400">Pendapatan dibagi pesanan terbayar</p>
+                <article class="flex min-h-[140px] flex-col justify-between rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm">
+                    <p class="text-sm font-medium text-[#111827]">Rata-rata per Pesanan</p>
+                    <p class="break-words text-xl font-bold tracking-tight text-[#111827]">{{ formatCurrency(averageOrder) }}</p>
+                    <p class="text-xs text-[#111827]">Pendapatan dibagi pesanan terbayar</p>
                 </article>
             </section>
 
             <section class="overflow-hidden rounded-xl border border-[#dce4ee] bg-white shadow-sm">
                 <div class="flex flex-col justify-between gap-4 border-b border-[#edf1f6] p-5 sm:flex-row sm:items-center">
-                    <div><h2 class="text-lg font-bold text-gray-900">Rekap Performa Tenant</h2><p class="mt-1 text-xs text-gray-500">Perbandingan transaksi dan pendapatan tenant pada periode terpilih.</p></div>
+                    <div><h2 class="text-lg font-bold text-[#111827]">Rekap Performa Tenant</h2><p class="mt-1 text-xs text-gray-600">Perbandingan transaksi dan pendapatan tenant pada periode terpilih.</p></div>
                     <div class="relative w-full sm:w-72">
                         <svg class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4" stroke-linecap="round"/></svg>
                         <input v-model="search" type="search" placeholder="Cari nama tenant atau pemilik..." class="w-full rounded-lg border border-[#dce4ee] py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-[#0b3c6f] focus:ring-2 focus:ring-blue-100">
@@ -646,44 +660,43 @@ onMounted(async () => {
                 <div class="overflow-x-auto">
                     <table class="w-full min-w-[900px] text-left text-sm">
                         <thead class="border-b border-[#edf1f6] bg-[#f7f9fc]"><tr>
-                            <th class="px-5 py-4 font-semibold text-gray-600">No.</th>
-                            <th class="px-5 py-4 font-semibold text-gray-600">Tenant</th>
-                            <th class="px-5 py-4 text-right font-semibold text-gray-600">Pesanan</th>
-                            <th class="px-5 py-4 text-right font-semibold text-gray-600">Total Pendapatan</th>
-                            <th class="px-5 py-4 text-right font-semibold text-gray-600">Belum Dicairkan</th>
-                            <th class="px-5 py-4 text-center font-semibold text-gray-600">Rincian</th>
+                            <th class="px-5 py-4 font-semibold text-[#111827]">No.</th>
+                            <th class="px-5 py-4 font-semibold text-[#111827]">Tenant</th>
+                            <th class="px-5 py-4 text-right font-semibold text-[#111827]">Pesanan</th>
+                            <th class="px-5 py-4 text-right font-semibold text-[#111827]">Total Pendapatan</th>
+                            <th class="px-5 py-4 text-right font-semibold text-[#111827]">Belum Dicairkan</th>
+                            <th class="px-5 py-4 text-center font-semibold text-[#111827]">Rincian</th>
                         </tr></thead>
                         <tbody class="divide-y divide-[#edf1f6]">
-                            <tr v-if="loading"><td colspan="6" class="px-5 py-12 text-center text-gray-500"><span class="inline-block h-6 w-6 animate-spin rounded-full border-2 border-[#dce4ee] border-t-[#0b3c6f]"></span><p class="mt-2">Memuat data laporan...</p></td></tr>
-                            <tr v-else-if="filteredStans.length === 0"><td colspan="6" class="px-5 py-14 text-center"><p class="font-semibold text-gray-600">Tidak ada data tenant</p><p class="mt-1 text-xs text-gray-400">Tidak ditemukan transaksi pada periode atau pencarian ini.</p></td></tr>
+                            <tr v-if="loading"><td colspan="6" class="px-5 py-12 text-center text-gray-600"><span class="inline-block h-6 w-6 animate-spin rounded-full border-2 border-[#dce4ee] border-t-[#0b3c6f]"></span><p class="mt-2">Memuat data laporan...</p></td></tr>
+                            <tr v-else-if="filteredStans.length === 0"><td colspan="6" class="px-5 py-14 text-center"><p class="font-semibold text-[#111827]">Tidak ada data tenant</p><p class="mt-1 text-xs text-gray-600">Tidak ditemukan transaksi pada periode atau pencarian ini.</p></td></tr>
                             <tr v-for="(stan, index) in filteredStans" :key="stan.id_stan ?? index" class="transition hover:bg-[#f8fafc]">
-                                <td class="whitespace-nowrap px-5 py-4 text-gray-500">{{ String(index + 1).padStart(2, '0') }}</td>
-                                <td class="px-5 py-4"><div class="flex items-center gap-3"><div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#edf3fa] text-xs font-bold text-[#0b3c6f]">{{ getStanNumber(stan).replace('STAN ', '') }}</div><div class="min-w-0"><p class="font-semibold text-gray-900">{{ getStanName(stan) }}</p><p class="mt-0.5 text-xs text-gray-500">{{ stan.pemilik?.name || 'Pemilik tidak tersedia' }}</p></div></div></td>
-                                <td class="whitespace-nowrap px-5 py-4 text-right font-medium text-gray-700">{{ formatNumber(stan.jumlah_pesanan_lunas) }}</td>
-                                <td class="whitespace-nowrap px-5 py-4 text-right font-bold text-[#0b3c6f]">{{ formatCurrency(stan.total_pendapatan) }}</td>
-                                <td class="whitespace-nowrap px-5 py-4 text-right font-semibold text-amber-700">{{ formatCurrency(stan.saldo_belum_dicairkan) }}</td>
-                                <td class="px-5 py-4 text-center"><button type="button" @click="openStanDetail(stan, 'belum_dicairkan')" class="rounded-lg border border-[#dce4ee] px-3 py-2 text-xs font-semibold text-[#0b3c6f] transition hover:bg-[#f3f7fb]">Lihat Rincian</button></td>
+                                <td class="whitespace-nowrap px-5 py-4 text-gray-600">{{ String(index + 1).padStart(2, '0') }}</td>
+                                <td class="px-5 py-4"><div class="flex items-center gap-3"><div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#edf3fa] text-xs font-bold text-[#0b3c6f]">{{ getStanNumber(stan).replace('STAN ', '') }}</div><div class="min-w-0"><p class="font-semibold text-[#111827]">{{ getStanName(stan) }}</p><p class="mt-0.5 text-xs text-gray-600">{{ stan.pemilik?.name || 'Pemilik tidak tersedia' }}</p></div></div></td>
+                                <td class="whitespace-nowrap px-5 py-4 text-right font-medium text-[#111827]">{{ formatNumber(stan.jumlah_pesanan_lunas) }}</td>
+                                <td class="whitespace-nowrap px-5 py-4 text-right font-bold text-[#111827]">{{ formatCurrency(stan.total_pendapatan) }}</td>
+                                <td class="whitespace-nowrap px-5 py-4 text-right font-semibold text-[#111827]">{{ formatCurrency(stan.saldo_belum_dicairkan) }}</td>
+                                <td class="px-5 py-4 text-center"><button type="button" @click="openStanDetail(stan, 'belum_dicairkan', true)" class="rounded-lg border border-[#dce4ee] px-3 py-2 text-xs font-semibold text-[#0b3c6f] transition hover:bg-[#f3f7fb]">Lihat Rincian</button></td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
-                <div class="flex flex-col justify-between gap-2 border-t border-[#edf1f6] bg-[#fafbfd] px-5 py-3 sm:flex-row sm:items-center"><p class="text-xs text-gray-500">Menampilkan <span class="font-semibold text-gray-700">{{ filteredStans.length }}</span> dari <span class="font-semibold text-gray-700">{{ stans.length }}</span> tenant.</p><p class="text-xs text-gray-500">Diurutkan berdasarkan pendapatan tertinggi.</p></div>
+                <div class="flex flex-col justify-between gap-2 border-t border-[#edf1f6] bg-[#fafbfd] px-5 py-3 sm:flex-row sm:items-center"><p class="text-xs text-gray-600">Menampilkan <span class="font-semibold text-[#111827]">{{ filteredStans.length }}</span> dari <span class="font-semibold text-[#111827]">{{ stans.length }}</span> tenant.</p><p class="text-xs text-gray-600">Diurutkan berdasarkan pendapatan tertinggi.</p></div>
             </section>
         </template>
 
         <template v-else>
             <section class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <article class="rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm"><p class="text-sm font-medium text-gray-500">Total Saldo Belum Dicairkan</p><p class="mt-3 text-2xl font-bold tracking-tight text-amber-700">{{ formatCurrency(payoutSummary.total_belum_dicairkan) }}</p><p class="mt-1 text-xs text-gray-400">Akumulasi seluruh periode.</p></article>
-                <article class="rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm"><p class="text-sm font-medium text-gray-500">Tenant Memiliki Saldo</p><p class="mt-3 text-2xl font-bold tracking-tight text-[#0b3c6f]">{{ formatNumber(payoutStans.length) }} Tenant</p><p class="mt-1 text-xs text-gray-400">Tenant dengan pesanan lunas belum cair.</p></article>
-                <article class="rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm"><p class="text-sm font-medium text-gray-500">Pengajuan Pencairan Menunggu</p><p class="mt-3 text-2xl font-bold tracking-tight text-emerald-700">{{ formatNumber(pendingWithdrawalsCount) }} Pengajuan</p><p class="mt-1 text-xs text-gray-400">Permintaan penarikan langsung dari tenant.</p></article>
+                <article class="rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm"><p class="text-sm font-medium text-[#111827]">Total Saldo Belum Dicairkan</p><p class="mt-3 text-2xl font-bold tracking-tight text-[#111827]">{{ formatCurrency(payoutSummary.total_belum_dicairkan) }}</p><p class="mt-1 text-xs text-[#111827]">Akumulasi seluruh periode.</p></article>
+                <article class="rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm"><p class="text-sm font-medium text-[#111827]">Tenant Memiliki Saldo</p><p class="mt-3 text-2xl font-bold tracking-tight text-[#111827]">{{ formatNumber(payoutStans.length) }} Tenant</p><p class="mt-1 text-xs text-[#111827]">Tenant dengan pesanan lunas belum cair.</p></article>
+                <article class="rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm"><p class="text-sm font-medium text-[#111827]">Pengajuan Pencairan Menunggu</p><p class="mt-3 text-2xl font-bold tracking-tight text-[#111827]">{{ formatNumber(pendingWithdrawalsCount) }} Pengajuan</p><p class="mt-1 text-xs text-[#111827]">Permintaan penarikan langsung dari tenant.</p></article>
             </section>
 
-            <!-- DAFTAR PENGAJUAN PENCAIRAN DARI TENANT -->
+<!-- DAFTAR PENGAJUAN PENCAIRAN DARI TENANT -->
             <section class="overflow-hidden rounded-xl border border-[#dce4ee] bg-white shadow-sm">
                 <div class="flex flex-col justify-between gap-4 border-b border-[#edf1f6] p-5 sm:flex-row sm:items-center">
                     <div>
-                        <h2 class="text-lg font-bold text-gray-900">Pengajuan Pencairan dari Tenant</h2>
-                        <p class="mt-1 text-xs leading-5 text-gray-500">Tinjau permintaan penarikan saldo, transfer ke rekening tujuan, lalu setujui untuk mencatat settlement otomatis.</p>
+                        <h2 class="text-lg font-bold text-[#111827]">Pengajuan Pencairan dari Tenant</h2>
                     </div>
                     <div class="flex flex-wrap gap-1.5">
                         <button
@@ -702,43 +715,43 @@ onMounted(async () => {
                     <table class="w-full min-w-[900px] text-left text-sm">
                         <thead class="border-b border-[#edf1f6] bg-[#f7f9fc]">
                             <tr>
-                                <th class="px-5 py-3.5 font-semibold text-gray-600">Kode & Waktu</th>
-                                <th class="px-5 py-3.5 font-semibold text-gray-600">Tenant</th>
-                                <th class="px-5 py-3.5 font-semibold text-gray-600">Rekening Tujuan</th>
-                                <th class="px-5 py-3.5 text-right font-semibold text-gray-600">Nominal</th>
-                                <th class="px-5 py-3.5 font-semibold text-gray-600">Status</th>
-                                <th class="px-5 py-3.5 text-center font-semibold text-gray-600">Tindakan</th>
+                                <th class="px-5 py-3.5 font-semibold text-[#111827]">Kode & Waktu</th>
+                                <th class="px-5 py-3.5 font-semibold text-[#111827]">Tenant</th>
+                                <th class="px-5 py-3.5 font-semibold text-[#111827]">Rekening Tujuan</th>
+                                <th class="px-5 py-3.5 text-right font-semibold text-[#111827]">Nominal</th>
+                                <th class="px-5 py-3.5 font-semibold text-[#111827]">Status</th>
+                                <th class="px-5 py-3.5 text-center font-semibold text-[#111827]">Tindakan</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-[#edf1f6]">
                             <tr v-if="filteredWithdrawals.length === 0">
-                                <td colspan="6" class="px-5 py-10 text-center text-xs text-gray-500">
+                                <td colspan="6" class="px-5 py-10 text-center text-xs text-gray-600">
                                     Tidak ada pengajuan pencairan pada filter ini.
                                 </td>
                             </tr>
                             <tr v-for="req in filteredWithdrawals" :key="req.id" class="transition hover:bg-[#f8fafc]">
                                 <td class="whitespace-nowrap px-5 py-4">
-                                    <p class="font-bold text-gray-900">{{ req.kode_pengajuan }}</p>
-                                    <p class="mt-0.5 text-xs text-gray-500">{{ formatDateTime(req.created_at) }}</p>
+                                    <p class="font-bold text-[#111827]">{{ req.kode_pengajuan }}</p>
+                                    <p class="mt-0.5 text-xs text-gray-600">{{ formatDateTime(req.created_at) }}</p>
                                 </td>
                                 <td class="px-5 py-4">
-                                    <p class="font-semibold text-gray-900">{{ req.stan?.nama_stan || '-' }}</p>
-                                    <p class="mt-0.5 text-xs text-gray-500">{{ req.pemohon?.name || '-' }}</p>
+                                    <p class="font-semibold text-[#111827]">{{ req.stan?.nama_stan || '-' }}</p>
+                                    <p class="mt-0.5 text-xs text-gray-600">{{ req.pemohon?.name || '-' }}</p>
                                     <p v-if="req.catatan_tenant" class="mt-1 text-xs italic text-gray-600">"{{ req.catatan_tenant }}"</p>
                                 </td>
                                 <td class="px-5 py-4 text-xs">
-                                    <p class="font-semibold text-gray-900">{{ req.bank_name }} · {{ req.bank_account_number }}</p>
-                                    <p class="mt-0.5 text-gray-500">a.n. {{ req.bank_account_name }}</p>
+                                    <p class="font-semibold text-[#111827]">{{ req.bank_name }} · {{ req.bank_account_number }}</p>
+                                    <p class="mt-0.5 text-gray-600">a.n. {{ req.bank_account_name }}</p>
                                 </td>
                                 <td class="whitespace-nowrap px-5 py-4 text-right">
-                                    <p class="font-bold text-[#0b3c6f]">{{ formatCurrency(req.total_nominal) }}</p>
-                                    <p class="mt-0.5 text-xs text-gray-500">{{ formatNumber(req.jumlah_pesanan) }} pesanan</p>
+                                    <p class="font-bold text-[#111827]">{{ formatCurrency(req.total_nominal) }}</p>
+                                    <p class="mt-0.5 text-xs text-gray-600">{{ formatNumber(req.jumlah_pesanan) }} pesanan</p>
                                 </td>
                                 <td class="px-5 py-4">
                                     <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset" :class="withdrawalStatusClass(req.status)">
                                         {{ withdrawalStatusLabel(req.status) }}
                                     </span>
-                                    <p v-if="req.catatan_admin" class="mt-1 max-w-[180px] truncate text-[11px] text-gray-500" :title="req.catatan_admin">
+                                    <p v-if="req.catatan_admin" class="mt-1 max-w-[180px] truncate text-[11px] text-gray-600" :title="req.catatan_admin">
                                         {{ req.catatan_admin }}
                                     </p>
                                 </td>
@@ -761,7 +774,7 @@ onMounted(async () => {
                                             Tolak
                                         </button>
                                     </div>
-                                    <span v-else class="text-xs text-gray-400">Selesai diproses</span>
+                                    <span v-else class="text-xs text-gray-600">Selesai diproses</span>
                                 </td>
                             </tr>
                         </tbody>
@@ -771,26 +784,26 @@ onMounted(async () => {
 
             <section class="overflow-hidden rounded-xl border border-[#dce4ee] bg-white shadow-sm">
                 <div class="flex flex-col justify-between gap-4 border-b border-[#edf1f6] p-5 sm:flex-row sm:items-center">
-                    <div><h2 class="text-lg font-bold text-gray-900">Saldo Tenant yang Belum Dicairkan</h2><p class="mt-1 text-xs leading-5 text-gray-500">Pilih tenant untuk memeriksa rincian pesanan dan mencatat pencairan saldo.</p></div>
+                    <div><h2 class="text-lg font-bold text-[#111827]">Saldo Tenant yang Belum Dicairkan</h2></div>
                     <div class="relative w-full sm:w-72"><svg class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4" stroke-linecap="round"/></svg><input v-model="payoutSearch" type="search" placeholder="Cari tenant atau pemilik..." class="w-full rounded-lg border border-[#dce4ee] py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-[#0b3c6f] focus:ring-2 focus:ring-blue-100"></div>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full min-w-[850px] text-left text-sm">
-                        <thead class="border-b border-[#edf1f6] bg-[#f7f9fc]"><tr><th class="px-5 py-4 font-semibold text-gray-600">Tenant</th><th class="px-5 py-4 text-right font-semibold text-gray-600">Pesanan Belum Cair</th><th class="px-5 py-4 text-right font-semibold text-gray-600">Saldo Tersedia</th><th class="px-5 py-4 text-right font-semibold text-gray-600">Sudah Dicairkan</th><th class="px-5 py-4 text-center font-semibold text-gray-600">Aksi</th></tr></thead>
+                        <thead class="border-b border-[#edf1f6] bg-[#f7f9fc]"><tr><th class="px-5 py-4 font-semibold text-[#111827]">Tenant</th><th class="px-5 py-4 text-right font-semibold text-[#111827]">Pesanan Belum Cair</th><th class="px-5 py-4 text-right font-semibold text-[#111827]">Saldo Tersedia</th><th class="px-5 py-4 text-right font-semibold text-[#111827]">Sudah Dicairkan</th><th class="px-5 py-4 text-center font-semibold text-[#111827]">Aksi</th></tr></thead>
                         <tbody class="divide-y divide-[#edf1f6]">
-                            <tr v-if="loading"><td colspan="5" class="px-5 py-12 text-center text-gray-500">Memuat data saldo tenant...</td></tr>
-                            <tr v-else-if="filteredPayoutStans.length === 0"><td colspan="5" class="px-5 py-14 text-center"><p class="font-semibold text-gray-600">Tidak ada saldo yang menunggu pencairan</p><p class="mt-1 text-xs text-gray-400">Semua saldo tenant sudah dicairkan atau belum memiliki transaksi lunas.</p></td></tr>
+                            <tr v-if="loading"><td colspan="5" class="px-5 py-12 text-center text-gray-600">Memuat data saldo tenant...</td></tr>
+                            <tr v-else-if="filteredPayoutStans.length === 0"><td colspan="5" class="px-5 py-14 text-center"><p class="font-semibold text-[#111827]">Tidak ada saldo yang menunggu pencairan</p><p class="mt-1 text-xs text-gray-600">Semua saldo tenant sudah dicairkan atau belum memiliki transaksi lunas.</p></td></tr>
                             <tr v-for="stan in filteredPayoutStans" :key="stan.id_stan" class="transition hover:bg-[#f8fafc]">
-                                <td class="px-5 py-4"><div class="flex items-center gap-3"><div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#edf3fa] text-xs font-bold text-[#0b3c6f]">{{ getStanNumber(stan).replace('STAN ', '') }}</div><div><p class="font-semibold text-gray-900">{{ getStanName(stan) }}</p><p class="mt-0.5 text-xs text-gray-500">{{ stan.pemilik?.name || 'Pemilik tidak tersedia' }} · {{ stan.pemilik?.email || '-' }}</p></div></div></td>
-                                <td class="whitespace-nowrap px-5 py-4 text-right font-medium text-gray-700">{{ formatNumber(stan.jumlah_pesanan_belum_dicairkan) }}</td>
-                                <td class="whitespace-nowrap px-5 py-4 text-right font-bold text-amber-700">{{ formatCurrency(stan.saldo_belum_dicairkan) }}</td>
-                                <td class="whitespace-nowrap px-5 py-4 text-right font-medium text-emerald-700">{{ formatCurrency(stan.saldo_sudah_dicairkan) }}</td>
+                                <td class="px-5 py-4"><div class="flex items-center gap-3"><div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#edf3fa] text-xs font-bold text-[#0b3c6f]">{{ getStanNumber(stan).replace('STAN ', '') }}</div><div><p class="font-semibold text-[#111827]">{{ getStanName(stan) }}</p><p class="mt-0.5 text-xs text-gray-600">{{ stan.pemilik?.name || 'Pemilik tidak tersedia' }} · {{ stan.pemilik?.email || '-' }}</p></div></div></td>
+                                <td class="whitespace-nowrap px-5 py-4 text-right font-medium text-[#111827]">{{ formatNumber(stan.jumlah_pesanan_belum_dicairkan) }}</td>
+                                <td class="whitespace-nowrap px-5 py-4 text-right font-bold text-[#111827]">{{ formatCurrency(stan.saldo_belum_dicairkan) }}</td>
+                                <td class="whitespace-nowrap px-5 py-4 text-right font-medium text-[#111827]">{{ formatCurrency(stan.saldo_sudah_dicairkan) }}</td>
                                 <td class="px-5 py-4 text-center"><button type="button" @click="openStanDetail(stan, 'belum_dicairkan')" class="rounded-lg bg-[#0b3c6f] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#164d80]">Proses Pencairan</button></td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
-                <div class="border-t border-[#edf1f6] bg-[#fafbfd] px-5 py-3"><p class="text-xs text-gray-500">Daftar ini menampilkan saldo tertunggak dari seluruh periode.</p></div>
+                <div class="border-t border-[#edf1f6] bg-[#fafbfd] px-5 py-3"><p class="text-xs text-gray-600">Daftar ini menampilkan saldo tertunggak dari seluruh periode.</p></div>
             </section>
         </template>
     </div>
@@ -798,43 +811,43 @@ onMounted(async () => {
     <div v-if="showDetailModal" class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-3 sm:p-6" @click.self="closeDetailModal">
         <section class="my-auto flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
             <header class="flex items-start justify-between gap-4 border-b border-[#e8edf3] px-5 py-4 sm:px-6">
-                <div><p class="text-xs font-semibold uppercase tracking-wider text-[#7b899b]">Detail saldo tenant</p><h2 class="mt-1 text-lg font-bold text-[#0b3c6f]">{{ getStanName(selectedStan) }}</h2><p class="mt-1 text-xs text-gray-500">{{ selectedStan?.pemilik?.name || 'Pemilik tidak tersedia' }} · {{ selectedStan?.pemilik?.email || '-' }}</p></div>
+                <div><p class="text-xs font-semibold uppercase tracking-wider text-gray-600">Detail saldo tenant</p><h2 class="mt-1 text-lg font-bold text-[#111827]">{{ getStanName(selectedStan) }}</h2><p class="mt-1 text-xs text-gray-600">{{ selectedStan?.pemilik?.name || 'Pemilik tidak tersedia' }} · {{ selectedStan?.pemilik?.email || '-' }}</p></div>
                 <button type="button" @click="closeDetailModal" class="rounded-lg p-2 text-xl leading-none text-gray-400 transition hover:bg-gray-100 hover:text-gray-700" aria-label="Tutup">&times;</button>
             </header>
 
             <div class="overflow-y-auto px-5 py-5 sm:px-6">
                 <div v-if="detailError" class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{{ detailError }}</div>
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <article class="rounded-xl border border-[#e4eaf1] bg-[#f8fafc] p-4"><p class="text-xs font-medium text-gray-500">Total Pendapatan</p><p class="mt-2 text-lg font-bold text-[#0b3c6f]">{{ formatCurrency(detailData.ringkasan?.total_pendapatan) }}</p></article>
-                    <article class="rounded-xl border border-amber-100 bg-amber-50/70 p-4"><p class="text-xs font-medium text-amber-800">Belum Dicairkan</p><p class="mt-2 text-lg font-bold text-amber-800">{{ formatCurrency(detailData.ringkasan?.saldo_belum_dicairkan) }}</p></article>
-                    <article class="rounded-xl border border-emerald-100 bg-emerald-50/70 p-4"><p class="text-xs font-medium text-emerald-800">Sudah Dicairkan</p><p class="mt-2 text-lg font-bold text-emerald-800">{{ formatCurrency(detailData.ringkasan?.saldo_sudah_dicairkan) }}</p></article>
+                    <article class="rounded-xl border border-[#e4eaf1] bg-[#f8fafc] p-4"><p class="text-xs font-medium text-[#111827]">Total Pendapatan</p><p class="mt-2 text-lg font-bold text-[#111827]">{{ formatCurrency(detailData.ringkasan?.total_pendapatan) }}</p></article>
+                    <article class="rounded-xl border border-[#e4eaf1] bg-[#f8fafc] p-4"><p class="text-xs font-medium text-[#111827]">Belum Dicairkan</p><p class="mt-2 text-lg font-bold text-[#111827]">{{ formatCurrency(detailData.ringkasan?.saldo_belum_dicairkan) }}</p></article>
+                    <article class="rounded-xl border border-[#e4eaf1] bg-[#f8fafc] p-4"><p class="text-xs font-medium text-[#111827]">Sudah Dicairkan</p><p class="mt-2 text-lg font-bold text-[#111827]">{{ formatCurrency(detailData.ringkasan?.saldo_sudah_dicairkan) }}</p></article>
                 </div>
 
                 <div class="mt-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                    <div><h3 class="font-bold text-gray-900">Rincian Pesanan</h3><p class="mt-1 text-xs text-gray-500">Periksa daftar pesanan sesuai status pencairan.</p></div>
+                    <div><h3 class="font-bold text-[#111827]">Rincian Pesanan</h3><p class="mt-1 text-xs text-gray-600">Periksa daftar pesanan sesuai status pencairan.</p></div>
                     <div class="inline-flex rounded-lg border border-[#dce4ee] bg-gray-50 p-1">
-                        <button type="button" @click="changeDetailStatus('belum_dicairkan')" class="rounded-md px-3 py-2 text-xs font-semibold transition" :class="detailStatus === 'belum_dicairkan' ? 'bg-white text-[#0b3c6f] shadow-sm' : 'text-gray-500 hover:text-gray-800'">Belum Dicairkan</button>
-                        <button type="button" @click="changeDetailStatus('sudah_dicairkan')" class="rounded-md px-3 py-2 text-xs font-semibold transition" :class="detailStatus === 'sudah_dicairkan' ? 'bg-white text-[#0b3c6f] shadow-sm' : 'text-gray-500 hover:text-gray-800'">Riwayat Dicairkan</button>
+                        <button type="button" @click="changeDetailStatus('belum_dicairkan')" class="rounded-md px-3 py-2 text-xs font-semibold transition" :class="detailStatus === 'belum_dicairkan' ? 'bg-white text-[#0b3c6f] shadow-sm' : 'text-gray-600 hover:text-[#111827]'">Belum Dicairkan</button>
+                        <button type="button" @click="changeDetailStatus('sudah_dicairkan')" class="rounded-md px-3 py-2 text-xs font-semibold transition" :class="detailStatus === 'sudah_dicairkan' ? 'bg-white text-[#0b3c6f] shadow-sm' : 'text-gray-600 hover:text-[#111827]'">Riwayat Dicairkan</button>
                     </div>
                 </div>
 
                 <div v-if="detailStatus === 'belum_dicairkan' && detailOrders.length" class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#dce4ee] bg-[#f8fafc] px-4 py-3">
-                    <label class="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-gray-700"><input type="checkbox" :checked="allPendingOrdersSelected" @change="toggleSelectAll($event.target.checked)" class="h-4 w-4 rounded border-gray-300 text-[#0b3c6f] focus:ring-[#0b3c6f]"> Pilih semua pesanan belum dicairkan</label>
-                    <p class="text-xs text-gray-500">Terpilih: <span class="font-bold text-[#0b3c6f]">{{ formatNumber(selectedOrderIds.length) }} pesanan</span> · <span class="font-bold text-[#0b3c6f]">{{ formatCurrency(selectedPayoutAmount) }}</span></p>
+                    <label class="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#111827]"><input type="checkbox" :checked="allPendingOrdersSelected" @change="toggleSelectAll($event.target.checked)" class="h-4 w-4 rounded border-gray-300 text-[#0b3c6f] focus:ring-[#0b3c6f]"> Pilih semua pesanan belum dicairkan</label>
+                    <p class="text-xs text-gray-600">Terpilih: <span class="font-bold text-[#0b3c6f]">{{ formatNumber(selectedOrderIds.length) }} pesanan</span> · <span class="font-bold text-[#0b3c6f]">{{ formatCurrency(selectedPayoutAmount) }}</span></p>
                 </div>
 
                 <div class="mt-3 overflow-x-auto rounded-xl border border-[#e6ebf1]">
                     <table class="w-full min-w-[720px] text-left text-sm">
-                        <thead class="bg-[#f7f9fc] text-xs text-gray-600"><tr><th v-if="detailStatus === 'belum_dicairkan'" class="w-12 px-4 py-3">Pilih</th><th class="px-4 py-3">Pesanan</th><th class="px-4 py-3">Pembeli</th><th class="px-4 py-3">Waktu Pembayaran</th><th class="px-4 py-3 text-right">Total</th></tr></thead>
+                        <thead class="bg-[#f7f9fc] text-xs text-[#111827]"><tr><th v-if="detailStatus === 'belum_dicairkan'" class="w-12 px-4 py-3 font-semibold">Pilih</th><th class="px-4 py-3 font-semibold">Pesanan</th><th class="px-4 py-3 font-semibold">Pembeli</th><th class="px-4 py-3 font-semibold">Waktu Pembayaran</th><th class="px-4 py-3 text-right font-semibold">Total</th></tr></thead>
                         <tbody class="divide-y divide-[#edf1f6]">
-                            <tr v-if="detailLoading"><td :colspan="detailStatus === 'belum_dicairkan' ? 5 : 4" class="px-4 py-10 text-center text-gray-500">Memuat rincian pesanan...</td></tr>
-                            <tr v-else-if="detailOrders.length === 0"><td :colspan="detailStatus === 'belum_dicairkan' ? 5 : 4" class="px-4 py-10 text-center text-sm text-gray-500">{{ detailStatus === 'belum_dicairkan' ? 'Tidak ada pesanan yang menunggu pencairan.' : 'Belum ada riwayat pencairan untuk tenant ini.' }}</td></tr>
+                            <tr v-if="detailLoading"><td :colspan="detailStatus === 'belum_dicairkan' ? 5 : 4" class="px-4 py-10 text-center text-gray-600">Memuat rincian pesanan...</td></tr>
+                            <tr v-else-if="detailOrders.length === 0"><td :colspan="detailStatus === 'belum_dicairkan' ? 5 : 4" class="px-4 py-10 text-center text-sm text-gray-600">{{ detailStatus === 'belum_dicairkan' ? 'Tidak ada pesanan yang menunggu pencairan.' : 'Belum ada riwayat pencairan untuk tenant ini.' }}</td></tr>
                             <tr v-for="order in detailOrders" :key="order.id" class="hover:bg-gray-50">
                                 <td v-if="detailStatus === 'belum_dicairkan'" class="px-4 py-3"><input type="checkbox" :checked="selectedOrderIds.includes(Number(order.id))" @change="toggleOrderSelection(order.id, $event.target.checked)" class="h-4 w-4 rounded border-gray-300 text-[#0b3c6f] focus:ring-[#0b3c6f]"></td>
-                                <td class="px-4 py-3"><p class="font-semibold text-gray-800">#{{ order.id }}</p><p class="mt-0.5 text-[11px] text-gray-400">{{ order.transaksi?.kode_transaksi || 'Transaksi online' }}</p></td>
-                                <td class="px-4 py-3"><p class="font-medium text-gray-700">{{ order.pembeli?.name || 'Pembeli' }}</p><p class="mt-0.5 text-[11px] text-gray-400">{{ order.pembeli?.email || '-' }}</p></td>
+                                <td class="px-4 py-3"><p class="font-semibold text-[#111827]">#{{ order.id }}</p><p class="mt-0.5 text-[11px] text-gray-600">{{ order.transaksi?.kode_transaksi || 'Transaksi online' }}</p></td>
+                                <td class="px-4 py-3"><p class="font-medium text-[#111827]">{{ order.pembeli?.name || 'Pembeli' }}</p><p class="mt-0.5 text-[11px] text-gray-600">{{ order.pembeli?.email || '-' }}</p></td>
                                 <td class="whitespace-nowrap px-4 py-3 text-xs text-gray-600">{{ formatDateTime(order.transaksi?.paid_at || order.created_at) }}</td>
-                                <td class="whitespace-nowrap px-4 py-3 text-right font-semibold text-gray-800">{{ formatCurrency(order.total_harga) }}</td>
+                                <td class="whitespace-nowrap px-4 py-3 text-right font-semibold text-[#111827]">{{ formatCurrency(order.total_harga) }}</td>
                             </tr>
                         </tbody>
                     </table>
@@ -847,7 +860,7 @@ onMounted(async () => {
             </div>
 
             <footer class="flex flex-col-reverse justify-between gap-3 border-t border-[#e8edf3] bg-[#fafbfd] px-5 py-4 sm:flex-row sm:items-center sm:px-6">
-                <p class="text-xs text-gray-500">{{ detailStatus === 'belum_dicairkan' ? 'Pilih pesanan yang sudah ditransfer untuk mencatat pencairannya.' : 'Ini adalah daftar pesanan yang status settlement-nya sudah selesai.' }}</p>
+                <p class="text-xs text-gray-600">{{ detailStatus === 'belum_dicairkan' ? 'Pilih pesanan yang sudah ditransfer untuk mencatat pencairannya.' : 'Ini adalah daftar pesanan yang status settlement-nya sudah selesai.' }}</p>
                 <div class="flex flex-col-reverse gap-2 sm:flex-row">
                     <button type="button" @click="closeDetailModal" class="rounded-lg border border-[#dce4ee] bg-white px-4 py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-50">Tutup</button>
                     <button v-if="detailStatus === 'belum_dicairkan'" type="button" @click="openPayoutConfirmation" :disabled="detailLoading || selectedOrderIds.length === 0" class="rounded-lg bg-[#0b3c6f] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#164d80] disabled:cursor-not-allowed disabled:opacity-50">Catat Pencairan ({{ formatNumber(selectedOrderIds.length) }})</button>
@@ -858,11 +871,11 @@ onMounted(async () => {
 
     <div v-if="showConfirmModal" class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4">
         <section class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
-            <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-amber-700"><svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 2.8 19h18.4L12 3Z" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 9v4m0 3h.01" stroke-linecap="round"/></svg></div>
-            <h2 class="mt-4 text-lg font-bold text-gray-900">Konfirmasi Pencatatan Pencairan</h2>
-            <p class="mt-2 text-sm leading-6 text-gray-600">Anda akan mengubah status <span class="font-semibold text-gray-900">{{ formatNumber(selectedOrderIds.length) }} pesanan</span> milik <span class="font-semibold text-gray-900">{{ getStanName(selectedStan) }}</span> menjadi sudah dicairkan.</p>
-            <div class="mt-4 rounded-xl bg-[#f7f9fc] p-4"><p class="text-xs text-gray-500">Total yang akan dicatat</p><p class="mt-1 text-xl font-bold text-[#0b3c6f]">{{ formatCurrency(selectedPayoutAmount) }}</p></div>
-            <p class="mt-3 text-xs leading-5 text-gray-500">Pastikan transfer ke tenant sudah berhasil dilakukan. Sistem tidak melakukan transfer dana secara otomatis.</p>
+            <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-amber-600"><svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 2.8 19h18.4L12 3Z" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 9v4m0 3h.01" stroke-linecap="round"/></svg></div>
+            <h2 class="mt-4 text-lg font-bold text-[#111827]">Konfirmasi Pencatatan Pencairan</h2>
+            <p class="mt-2 text-sm leading-6 text-gray-600">Anda akan mengubah status <span class="font-semibold text-[#111827]">{{ formatNumber(selectedOrderIds.length) }} pesanan</span> milik <span class="font-semibold text-[#111827]">{{ getStanName(selectedStan) }}</span> menjadi sudah dicairkan.</p>
+            <div class="mt-4 rounded-xl bg-[#f7f9fc] p-4"><p class="text-xs text-gray-600">Total yang akan dicatat</p><p class="mt-1 text-xl font-bold text-[#0b3c6f]">{{ formatCurrency(selectedPayoutAmount) }}</p></div>
+            <p class="mt-3 text-xs leading-5 text-gray-600">Pastikan transfer ke tenant sudah berhasil dilakukan. Sistem tidak melakukan transfer dana secara otomatis.</p>
             <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <button type="button" @click="showConfirmModal = false" :disabled="processingPayout" class="rounded-lg border border-[#dce4ee] px-4 py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50">Kembali</button>
                 <button type="button" @click="confirmPayout" :disabled="processingPayout" class="rounded-lg bg-[#0b3c6f] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#164d80] disabled:opacity-50">{{ processingPayout ? 'Memproses...' : 'Ya, Catat Pencairan' }}</button>
@@ -872,35 +885,36 @@ onMounted(async () => {
 
     <div v-if="showApproveModal && approvingRequest" class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4" @click.self="closeApproveModal">
         <section class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
-            <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+            <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
                 <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 6 9 17l-5-5" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </div>
-            <h2 class="mt-4 text-lg font-bold text-gray-900">Setujui &amp; Catat Pencairan</h2>
-            <p class="mt-1 text-xs leading-5 text-gray-500">
-                Pastikan transfer ke rekening tujuan sudah dilakukan sebelum menyetujui pengajuan <span class="font-semibold text-gray-800">{{ approvingRequest.kode_pengajuan }}</span>.
+            <h2 class="mt-4 text-lg font-bold text-[#111827]">Setujui &amp; Catat Pencairan</h2>
+            <p class="mt-1 text-xs leading-5 text-gray-600">
+                Pastikan transfer ke rekening tujuan sudah dilakukan sebelum menyetujui pengajuan <span class="font-semibold text-[#111827]">{{ approvingRequest.kode_pengajuan }}</span>.
             </p>
             <div class="mt-4 space-y-2 rounded-xl bg-[#f7f9fc] p-4 text-xs">
                 <div class="flex justify-between gap-2">
-                    <span class="text-gray-500">Tenant</span>
-                    <span class="text-right font-semibold text-gray-900">{{ approvingRequest.stan_name || getStanName(approvingRequest.stan) }}</span>
+                    <span class="text-gray-600">Tenant</span>
+                    <span class="text-right font-semibold text-[#111827]">{{ approvingRequest.stan_name || getStanName(approvingRequest.stan) }}</span>
                 </div>
                 <div class="flex justify-between gap-2">
-                    <span class="text-gray-500">Rekening Tujuan</span>
-                    <span class="text-right font-semibold text-gray-900">{{ approvingRequest.bank_name }} · {{ approvingRequest.bank_account_number }}</span>
+                    <span class="text-gray-600">Rekening Tujuan</span>
+                    <span class="text-right font-semibold text-[#111827]">{{ approvingRequest.bank_name }} · {{ approvingRequest.bank_account_number }}</span>
                 </div>
                 <div v-if="approvingRequest.bank_account_name" class="flex justify-between gap-2">
-                    <span class="text-gray-500">Atas Nama</span>
-                    <span class="text-right font-semibold text-gray-900">{{ approvingRequest.bank_account_name }}</span>
+                    <span class="text-gray-600">Atas Nama</span>
+                    <span class="text-right font-semibold text-[#111827]">{{ approvingRequest.bank_account_name }}</span>
                 </div>
                 <div class="flex justify-between gap-2 border-t border-[#e5eaf1] pt-2">
-                    <span class="text-gray-500">Total Pencairan</span>
-                    <span class="text-base font-bold text-emerald-700">{{ formatCurrency(approvingRequest.total_nominal) }}</span>
+                    <span class="text-gray-600">Total Pencairan</span>
+                    <span class="text-base font-bold text-emerald-600">{{ formatCurrency(approvingRequest.total_nominal) }}</span>
                 </div>
             </div>
             <div class="mt-4">
-                <label class="mb-1.5 block text-xs font-semibold text-gray-700">Catatan Admin (opsional)</label>
+                <label class="mb-1.5 block text-xs font-semibold text-[#111827]">Catatan Admin (opsional)</label>
                 <textarea v-model="approveNote" rows="2" maxlength="500" placeholder="Contoh: Ditransfer via BRI, ref #12345" class="w-full rounded-lg border border-[#dce4ee] px-3 py-2 text-sm outline-none focus:border-[#0b3c6f]"></textarea>
             </div>
+            <p v-if="approveError" class="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700" role="alert">{{ approveError }}</p>
             <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <button type="button" :disabled="processingWithdrawalId !== null" class="rounded-lg border border-[#dce4ee] px-4 py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50" @click="closeApproveModal">Batal</button>
                 <button type="button" :disabled="processingWithdrawalId !== null" class="rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50" @click="submitApproveWithdrawal">
@@ -912,13 +926,13 @@ onMounted(async () => {
 
     <div v-if="showRejectModal && rejectingRequest" class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4" @click.self="closeRejectModal">
         <section class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
-            <h2 class="text-lg font-bold text-gray-900">Tolak Pengajuan {{ rejectingRequest.kode_pengajuan }}</h2>
-            <p class="mt-1 text-xs leading-5 text-gray-500">
+            <h2 class="text-lg font-bold text-[#111827]">Tolak Pengajuan {{ rejectingRequest.kode_pengajuan }}</h2>
+            <p class="mt-1 text-xs leading-5 text-gray-600">
                 Saldo pesanan tetap berstatus belum dicairkan agar tenant dapat memperbaiki data dan mengajukan kembali.
             </p>
             <form class="mt-4 space-y-4" @submit.prevent="submitRejectWithdrawal">
                 <div>
-                    <label class="mb-1.5 block text-xs font-semibold text-gray-700">Alasan Penolakan</label>
+                    <label class="mb-1.5 block text-xs font-semibold text-[#111827]">Alasan Penolakan</label>
                     <textarea
                         v-model="rejectReason"
                         rows="3"

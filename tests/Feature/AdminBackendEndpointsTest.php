@@ -110,9 +110,11 @@ class AdminBackendEndpointsTest extends TestCase
             ->assertJsonPath('data.status', 'rejected')
             ->assertJsonPath('data.alasan_penolakan', 'Pesanan sudah selesai dibuat');
 
+        config()->set('services.payment_gateway', 'ipaymu');
+
         $this->getJson('/api/admin/pembayaran/integrasi')
             ->assertOk()
-            ->assertJsonPath('data.integration.provider', 'Midtrans');
+            ->assertJsonPath('data.integration.provider', 'iPaymu');
 
         $this->getJson('/api/admin/pembayaran/log-aktivitas')
             ->assertOk()

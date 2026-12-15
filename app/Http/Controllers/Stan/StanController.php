@@ -60,11 +60,32 @@ class StanController extends Controller
             'phone' => ['nullable', 'string', 'max:30'],
             'alamat' => ['nullable', 'string', 'max:1000'],
             'status' => ['nullable', Rule::in(['aktif', 'nonaktif'])],
-            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif,bmp,avif', 'max:5120'],
+            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'bank_name' => ['nullable', 'string', 'max:100'],
             'bank_account_name' => ['nullable', 'string', 'max:255'],
             'bank_account_number' => ['nullable', 'string', 'max:50'],
         ]);
+
+        $newBankName = trim((string) ($validated['bank_name'] ?? ''));
+        $newAccountName = trim((string) ($validated['bank_account_name'] ?? ''));
+        $newAccountNumber = trim((string) ($validated['bank_account_number'] ?? ''));
+
+        $filledBankCount = collect([$newBankName, $newAccountName, $newAccountNumber])
+            ->filter(fn (string $value): bool => $value !== '')
+            ->count();
+
+        if ($filledBankCount > 0 && $filledBankCount < 3) {
+            throw ValidationException::withMessages([
+                'bank_name' => ['Lengkapi nama bank, nama pemilik rekening, dan nomor rekening sekaligus.'],
+            ]);
+        }
+
+        $validated['bank_name'] = $filledBankCount === 3 ? $newBankName : null;
+        $validated['bank_account_name'] = $filledBankCount === 3 ? $newAccountName : null;
+        $validated['bank_account_number'] = $filledBankCount === 3 ? $newAccountNumber : null;
+        $validated['bank_account_status'] = $filledBankCount === 3 ? 'menunggu' : 'belum_diisi';
+        $validated['bank_account_verified_at'] = null;
+        $validated['bank_account_note'] = null;
 
         if ($user->role === 'admin') {
             $validated['id_user'] = $validated['id_user'] ?? $user->id;
@@ -154,24 +175,24 @@ class StanController extends Controller
             'phone' => ['nullable', 'string', 'max:30'],
             'alamat' => ['nullable', 'string', 'max:1000'],
             'status' => ['sometimes', 'required', Rule::in(['aktif', 'nonaktif'])],
-            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif,bmp,avif', 'max:5120'],
+            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'bank_name' => ['nullable', 'string', 'max:100'],
             'bank_account_name' => ['nullable', 'string', 'max:255'],
             'bank_account_number' => ['nullable', 'string', 'max:50'],
         ]);
 
-        if ($request->hasFile('logo')) {
-            if ($stan->logo && Storage::disk('public')->exists($stan->logo)) {
-                Storage::disk('public')->delete($stan->logo);
-            }
+        $oldLogo = $stan->logo;
+        $newLogo = null;
 
-            $validated['logo'] = $this->webpImageService->storeAsWebp(
+        if ($request->hasFile('logo')) {
+            $newLogo = $this->webpImageService->storeAsWebp(
                 file: $request->file('logo'),
                 directory: 'stans',
                 quality: 85,
                 maxDimension: 800,
                 fieldName: 'logo'
             );
+            $validated['logo'] = $newLogo;
         } else {
             unset($validated['logo']);
         }
@@ -180,9 +201,9 @@ class StanController extends Controller
         $hasBankInput = collect($bankFields)->contains(fn (string $field): bool => array_key_exists($field, $validated));
 
         if ($hasBankInput) {
-            $newBankName = trim((string) ($validated['bank_name'] ?? $stan->bank_name ?? ''));
-            $newAccountName = trim((string) ($validated['bank_account_name'] ?? $stan->bank_account_name ?? ''));
-            $newAccountNumber = trim((string) ($validated['bank_account_number'] ?? $stan->bank_account_number ?? ''));
+            $newBankName = trim((string) (array_key_exists('bank_name', $validated) ? ($validated['bank_name'] ?? '') : ($stan->bank_name ?? '')));
+            $newAccountName = trim((string) (array_key_exists('bank_account_name', $validated) ? ($validated['bank_account_name'] ?? '') : ($stan->bank_account_name ?? '')));
+            $newAccountNumber = trim((string) (array_key_exists('bank_account_number', $validated) ? ($validated['bank_account_number'] ?? '') : ($stan->bank_account_number ?? '')));
 
             $filledCount = collect([$newBankName, $newAccountName, $newAccountNumber])
                 ->filter(fn (string $value): bool => $value !== '')
@@ -198,7 +219,9 @@ class StanController extends Controller
                 || $newAccountName !== (string) ($stan->bank_account_name ?? '')
                 || $newAccountNumber !== (string) ($stan->bank_account_number ?? '');
 
-            if ($bankChanged) {
+            $resubmittedFromRevision = $filledCount === 3 && $stan->bank_account_status === 'revisi';
+
+            if ($bankChanged || $resubmittedFromRevision) {
                 $validated['bank_name'] = $newBankName !== '' ? $newBankName : null;
                 $validated['bank_account_name'] = $newAccountName !== '' ? $newAccountName : null;
                 $validated['bank_account_number'] = $newAccountNumber !== '' ? $newAccountNumber : null;
@@ -209,6 +232,10 @@ class StanController extends Controller
         }
 
         $stan->update($validated);
+
+        if ($newLogo !== null && $oldLogo && $oldLogo !== $newLogo && Storage::disk('public')->exists($oldLogo)) {
+            Storage::disk('public')->delete($oldLogo);
+        }
 
         ActivityLogger::log('Ubah', 'Tenant', "Memperbarui data stan {$stan->nama_stan}", $user, ['stan_id' => $stan->id]);
 

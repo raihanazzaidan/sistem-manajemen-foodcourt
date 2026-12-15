@@ -1,8 +1,10 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { Head, router } from '@inertiajs/vue3'
+import { Head, router, usePage } from '@inertiajs/vue3'
 import AdminLayout from '../../Layouts/AdminLayout.vue'
+
+const page = usePage()
 
 const props = defineProps({
     students: { type: Array, default: () => [] },
@@ -21,6 +23,9 @@ const nextStatus = ref('')
 const transactionStatusFilter = ref('Semua')
 const dateFrom = ref('')
 const dateTo = ref('')
+const processing = ref(false)
+const actionError = ref('')
+const flashSuccess = computed(() => page.props.flash?.success ?? null)
 
 const students = ref(props.students)
 
@@ -49,7 +54,9 @@ watch(facultyFilter, () => {
 const filteredStudents = computed(() => {
     return students.value.filter(student => {
         const keyword = search.value.toLowerCase()
-        const matchesSearch = student.name.toLowerCase().includes(keyword) || student.nim.toLowerCase().includes(keyword) || student.email.toLowerCase().includes(keyword)
+        const matchesSearch = String(student.name ?? '').toLowerCase().includes(keyword)
+            || String(student.nim ?? '').toLowerCase().includes(keyword)
+            || String(student.email ?? '').toLowerCase().includes(keyword)
         const matchesFaculty = facultyFilter.value === 'Semua' || student.faculty === facultyFilter.value
         const matchesProgram = programStudyFilter.value === 'Semua' || student.programStudy === programStudyFilter.value
 
@@ -158,20 +165,31 @@ const closeTransactionDetail = () => {
 }
 
 const openStatusConfirmation = student => {
+    actionError.value = ''
     selectedStudent.value = student
     nextStatus.value = student.status === 'Aktif' ? 'Suspend' : 'Aktif'
     showStatusConfirmation.value = true
 }
 
 const confirmStatusChange = () => {
-    if (!selectedStudent.value) return
+    if (!selectedStudent.value || processing.value) return
+    actionError.value = ''
+    processing.value = true
 
     router.patch(`/admin/mahasiswa/${selectedStudent.value.id}/status`, {}, {
         preserveScroll: true,
         onSuccess: () => {
             showStatusConfirmation.value = false
+            showDetail.value = false
             selectedStudent.value = null
             nextStatus.value = ''
+        },
+        onError: errors => {
+            const firstKey = Object.keys(errors || {})[0]
+            actionError.value = firstKey ? errors[firstKey] : 'Gagal memperbarui status mahasiswa.'
+        },
+        onFinish: () => {
+            processing.value = false
         },
     })
 }
@@ -188,21 +206,29 @@ const confirmStatusChange = () => {
                 <h1 class="text-2xl font-bold text-[#111827]">PENGELOLAAN DATA MAHASISWA</h1>
             </div>
 
+            <div v-if="flashSuccess" role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+                {{ flashSuccess }}
+            </div>
+            <div v-if="actionError" role="alert" class="flex items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+                <span>{{ actionError }}</span>
+                <button type="button" class="shrink-0 font-bold" aria-label="Tutup pesan" @click="actionError = ''">×</button>
+            </div>
+
 <!-- STATISTIK -->
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div class="rounded-xl border border-gray-200 bg-white p-5">
-                    <p class="text-sm text-[#111827]">Total Mahasiswa</p>
+                <div class="rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm">
+                    <p class="text-sm font-medium text-[#111827]">Total Mahasiswa</p>
                     <p class="mt-2 text-2xl font-bold text-[#111827]">{{ totalStudents }}</p>
                 </div>
 
-                <div class="rounded-xl border border-gray-200 bg-white p-5">
-                    <p class="text-sm text-[#111827]">Akun Aktif</p>
-                    <p class="mt-2 text-2xl font-bold text-green-600">{{ activeStudents }}</p>
+                <div class="rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm">
+                    <p class="text-sm font-medium text-[#111827]">Akun Aktif</p>
+                    <p class="mt-2 text-2xl font-bold text-[#111827]">{{ activeStudents }}</p>
                 </div>
 
-                <div class="rounded-xl border border-gray-200 bg-white p-5">
-                    <p class="text-sm text-[#111827]">Akun Suspend</p>
-                    <p class="mt-2 text-2xl font-bold text-red-600">{{ suspendedStudents }}</p>
+                <div class="rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm">
+                    <p class="text-sm font-medium text-[#111827]">Akun Suspend</p>
+                    <p class="mt-2 text-2xl font-bold text-[#111827]">{{ suspendedStudents }}</p>
                 </div>
             </div>
 
@@ -296,7 +322,7 @@ const confirmStatusChange = () => {
 
 <!-- MODAL DETAIL MAHASISWA -->
         <div v-if="showDetail && selectedStudent" class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4">
-            <div class="my-8 w-full max-w-5xl rounded-xl bg-white p-6 shadow-xl">
+            <div class="my-auto max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
                 <div class="mb-6 flex items-center justify-between">
                     <div>
                         <h2 class="text-lg font-bold text-[#111827]">Detail Mahasiswa</h2>
@@ -479,7 +505,7 @@ const confirmStatusChange = () => {
 
 <!-- MODAL DETAIL TRANSAKSI -->
         <div v-if="showTransactionDetail && selectedTransaction" class="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/50 p-4">
-            <div class="my-8 w-full max-w-3xl rounded-xl bg-white p-6 shadow-xl">
+            <div class="my-auto max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
                 <div class="mb-6 flex items-center justify-between gap-3">
                     <div>
                         <h2 class="text-lg font-bold text-[#111827]">Detail Transaksi</h2>
@@ -597,12 +623,12 @@ const confirmStatusChange = () => {
             <div class="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
                 <h2 class="text-lg font-bold text-[#111827]">{{ nextStatus === 'Suspend' ? 'Suspend Akun Mahasiswa' : 'Aktifkan Akun Mahasiswa' }}</h2>
                 <p class="mt-3 text-sm leading-6 text-[#111827]">
-                    {{ nextStatus === 'Suspend' ? 'Apakah kamu yakin ingin menangguhkan akses akun mahasiswa' : 'Apakah kamu yakin ingin mengaktifkan kembali akun mahasiswa' }}
+                    {{ nextStatus === 'Suspend' ? 'Apakah Anda yakin ingin menangguhkan akses akun mahasiswa' : 'Apakah Anda yakin ingin mengaktifkan kembali akun mahasiswa' }}
                     <span class="font-semibold">{{ selectedStudent.name }}</span>?
                 </p>
                 <div class="mt-6 flex justify-end gap-3">
-                    <button @click="showStatusConfirmation = false" class="rounded-lg border border-gray-300 px-4 py-3 text-sm font-semibold text-[#111827]">Batal</button>
-                    <button @click="confirmStatusChange" :class="nextStatus === 'Suspend' ? 'bg-red-600 hover:bg-red-700' : 'bg-green-600 hover:bg-green-700'" class="rounded-lg px-5 py-3 text-sm font-semibold text-white">{{ nextStatus === 'Suspend' ? 'Ya, Suspend' : 'Ya, Aktifkan' }}</button>
+                    <button :disabled="processing" @click="showStatusConfirmation = false" class="rounded-lg border border-gray-300 px-4 py-3 text-sm font-semibold text-[#111827] disabled:opacity-50">Batal</button>
+                    <button :disabled="processing" @click="confirmStatusChange" :class="nextStatus === 'Suspend' ? 'bg-red-600 hover:bg-red-700' : 'bg-green-600 hover:bg-green-700'" class="rounded-lg px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{{ processing ? 'Memproses...' : (nextStatus === 'Suspend' ? 'Ya, Suspend' : 'Ya, Aktifkan') }}</button>
                 </div>
             </div>
         </div>

@@ -7,6 +7,7 @@ use App\Models\Pengumuman;
 use App\Services\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -37,7 +38,7 @@ class InertiaPengumumanController extends Controller
             'judul' => ['required', 'string', 'max:150'],
             'isi' => ['required', 'string', 'max:5000'],
             'mulai' => ['nullable', 'date'],
-            'selesai' => ['nullable', 'date', 'after_or_equal:mulai'],
+            'selesai' => ['nullable', 'date', Rule::when($request->filled('mulai'), ['after_or_equal:mulai'])],
         ], [
             'selesai.after_or_equal' => 'Tanggal selesai tidak boleh sebelum tanggal mulai.',
         ]);
@@ -67,7 +68,7 @@ class InertiaPengumumanController extends Controller
             'judul' => ['required', 'string', 'max:150'],
             'isi' => ['required', 'string', 'max:5000'],
             'mulai' => ['nullable', 'date'],
-            'selesai' => ['nullable', 'date', 'after_or_equal:mulai'],
+            'selesai' => ['nullable', 'date', Rule::when($request->filled('mulai'), ['after_or_equal:mulai'])],
         ], [
             'selesai.after_or_equal' => 'Tanggal selesai tidak boleh sebelum tanggal mulai.',
         ]);

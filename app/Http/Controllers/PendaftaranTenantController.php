@@ -310,6 +310,21 @@ class PendaftaranTenantController extends Controller
      */
     protected function formatApplication(PengajuanTenant $application): array
     {
+        $canRevise = $application->status === 'revisi'
+            || $application->bank_account_status === 'revisi';
+
+        $documents = collect($application->documents ?? [])
+            ->map(fn (array $document): array => [
+                'key' => $document['key'] ?? '',
+                'name' => $document['name'] ?? '',
+            ])
+            ->values()
+            ->all();
+
+        $bankAccountNumber = $canRevise
+            ? ($application->bank_account_number ?? '')
+            : $this->maskBankAccountNumber($application->bank_account_number);
+
         return [
             'id' => $application->id,
             'kodePendaftaran' => $application->kode_pendaftaran,
@@ -323,12 +338,23 @@ class PendaftaranTenantController extends Controller
             'note' => $application->note ?? '',
             'bankName' => $application->bank_name ?? '',
             'bankAccountName' => $application->bank_account_name ?? '',
-            'bankAccountNumber' => $application->bank_account_number ?? '',
+            'bankAccountNumber' => $bankAccountNumber,
             'bankStatus' => $application->bank_account_status ?? 'belum_diisi',
             'bankNote' => $application->bank_account_note ?? '',
-            'documents' => $application->documents ?? [],
+            'documents' => $documents,
             'createdAt' => $application->created_at?->translatedFormat('d F Y, H.i') ?? '-',
             'updatedAt' => $application->updated_at?->translatedFormat('d F Y, H.i') ?? '-',
         ];
+    }
+
+    protected function maskBankAccountNumber(?string $number): string
+    {
+        $value = trim((string) ($number ?? ''));
+
+        if ($value === '') {
+            return '';
+        }
+
+        return str_repeat('•', max(strlen($value) - 4, 0)).substr($value, -4);
     }
 }

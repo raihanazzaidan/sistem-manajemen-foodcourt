@@ -92,17 +92,32 @@ const prepOptions = [
 ]
 const bankStatus = computed(() => stan.value?.bank_account_status || 'belum_diisi')
 const bankStatusLabel = computed(() => ({
-    belum_diisi: 'Belum diisi', menunggu: 'Menunggu verifikasi', terverifikasi: 'Terverifikasi', revisi: 'Perlu diperbaiki',
+    belum_diisi: 'Belum diisi', menunggu: 'Menunggu verifikasi', terverifikasi: 'Terverifikasi', revisi: 'Perlu revisi',
 }[bankStatus.value] || 'Belum diisi'))
 const openDaysCount = computed(() => ops.value.jam_operasional.filter(day => day.aktif).length)
 const specialScheduleCount = computed(() => ops.value.jadwal_khusus.length)
 const isProfileComplete = computed(() => Boolean(form.value.nama_stan.trim() && form.value.phone.trim() && form.value.alamat.trim()))
+const isEffectivelyOpen = computed(() => stan.value?.status === 'aktif' && ops.value.is_open && ops.value.is_currently_open !== false)
+const effectiveStatusText = computed(() => {
+    if (stan.value?.status !== 'aktif') return 'Outlet belum diaktifkan administrator'
+    if (!ops.value.is_open) return 'Pesanan sedang dijeda secara manual'
+    if (ops.value.is_currently_open === false) return 'Outlet sedang di luar jam operasional'
+    return 'Sedang menerima pesanan'
+})
+
+let audioContext = null
 
 watch(selectedLogo, file => {
     if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
     previewUrl.value = file ? URL.createObjectURL(file) : ''
 })
-onBeforeUnmount(() => { if (previewUrl.value) URL.revokeObjectURL(previewUrl.value) })
+onBeforeUnmount(() => {
+    if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
+    if (audioContext && audioContext.state !== 'closed') {
+        audioContext.close().catch(() => {})
+        audioContext = null
+    }
+})
 
 function applyStan(updated) {
     if (!updated) return
@@ -280,7 +295,13 @@ function addSpecialSchedule() {
         errorMessage.value = 'Jadwal dengan jam khusus harus memiliki jam buka dan tutup yang berbeda.'
         return
     }
-    ops.value.jadwal_khusus.push({ ...specialForm.value })
+    const entry = {
+        ...specialForm.value,
+        judul: specialForm.value.judul.trim(),
+        jam_buka: specialForm.value.jenis === 'tutup' ? null : specialForm.value.jam_buka,
+        jam_tutup: specialForm.value.jenis === 'tutup' ? null : specialForm.value.jam_tutup,
+    }
+    ops.value.jadwal_khusus.push(entry)
     specialForm.value = defaultSpecialSchedule()
     showSpecialForm.value = false
 }
@@ -326,7 +347,13 @@ function testNotificationSound() {
     try {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext
         if (!AudioContextClass) return
-        const context = new AudioContextClass()
+        if (!audioContext || audioContext.state === 'closed') {
+            audioContext = new AudioContextClass()
+        }
+        if (audioContext.state === 'suspended') {
+            audioContext.resume().catch(() => {})
+        }
+        const context = audioContext
         const start = context.currentTime
         ;[880, 1174.66].forEach((frequency, index) => {
             const oscillator = context.createOscillator()
@@ -378,11 +405,11 @@ onMounted(loadOperations)
                             <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold" :class="stan?.status === 'aktif' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'"><span class="h-1.5 w-1.5 rounded-full" :class="stan?.status === 'aktif' ? 'bg-emerald-500' : 'bg-amber-500'"></span>{{ stan?.status === 'aktif' ? 'Outlet aktif' : 'Menunggu aktivasi admin' }}</span>
                             <span class="text-xs text-[#64748b]">{{ openDaysCount }} hari operasional · {{ specialScheduleCount }} jadwal khusus</span>
                         </div>
-                        <p class="mt-1 text-xs text-[#64748b]">{{ ops.is_open ? 'Sedang menerima pesanan' : 'Pesanan sedang dijeda' }}</p>
+                        <p class="mt-1 text-xs text-[#64748b]">{{ effectiveStatusText }}</p>
                     </div>
                 </div>
                 <div class="flex w-full items-center justify-between gap-3 rounded-xl bg-[#f5f7fa] px-4 py-3 sm:w-auto sm:min-w-[220px]">
-                    <div><p class="text-sm font-bold text-[#111827]">{{ ops.is_open ? 'Outlet buka' : 'Outlet tutup' }}</p><p class="mt-0.5 text-xs text-[#64748b]">{{ ops.is_open ? 'Menerima pesanan baru' : 'Tidak menerima pesanan baru' }}</p></div>
+                    <div><p class="text-sm font-bold text-[#111827]">{{ isEffectivelyOpen ? 'Outlet buka' : (ops.is_open ? 'Di luar jam buka' : 'Outlet tutup') }}</p><p class="mt-0.5 text-xs text-[#64748b]">{{ ops.is_open ? 'Sakelar manual aktif' : 'Sakelar manual nonaktif' }}</p></div>
                     <button type="button" role="switch" :aria-checked="ops.is_open" :disabled="savingOps || !stan" class="relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-50" :class="ops.is_open ? 'bg-emerald-600' : 'bg-slate-300'" @click="toggleOutletOpen"><span class="absolute left-1 top-1 h-5 w-5 rounded-full bg-white shadow transition-transform" :class="ops.is_open ? 'translate-x-5' : 'translate-x-0'"></span></button>
                 </div>
             </div>
@@ -447,8 +474,8 @@ onMounted(loadOperations)
                 <div class="flex flex-wrap items-start justify-between gap-3"><div><h4 class="text-sm font-bold text-[#111827]">Jadwal khusus</h4><p class="mt-1 text-xs text-[#64748b]">Atur hari libur, tanggal merah, atau perubahan jam sementara. Maksimal 10 jadwal.</p></div><button type="button" :disabled="ops.jadwal_khusus.length >= 10" class="h-9 rounded-lg border border-[#dce4ee] px-3 text-xs font-semibold text-[#0b3c6f] hover:bg-[#f8fafc] disabled:opacity-40" @click="showSpecialForm = !showSpecialForm">{{ showSpecialForm ? 'Tutup form' : '+ Tambah jadwal' }}</button></div>
                 <form v-if="showSpecialForm" class="mt-3 space-y-3 rounded-xl bg-[#f8fafc] p-3 sm:p-4" @submit.prevent="addSpecialSchedule">
                     <label class="block text-sm font-medium text-[#334155]">Nama jadwal<input v-model="specialForm.judul" type="text" maxlength="100" placeholder="Contoh: Libur Tahun Baru" class="mt-1.5 h-10 w-full rounded-lg border border-[#dce4ee] bg-white px-3 text-sm font-normal outline-none focus:border-[#0b3c6f]"></label>
-                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2"><label class="block text-sm font-medium text-[#64748b]">Tanggal mulai<input v-model="specialForm.tanggal_mulai" type="date" class="mt-1.5 h-10 w-full min-w-0 rounded-lg border border-[#dce4ee] bg-white px-3 text-sm font-normal"></label><label class="block text-sm font-medium text-[#64748b]">Tanggal selesai<input v-model="specialForm.tanggal_selesai" type="date" :min="specialForm.tanggal_mulai" class="mt-1.5 h-10 w-full min-w-0 rounded-lg border border-[#dce4ee] bg-white px-3 text-sm font-normal"></label></div>
-                    <div><span class="mb-1.5 block text-sm font-medium text-[#64748b]">Jenis jadwal</span><div class="grid grid-cols-2 gap-2"><button type="button" class="h-10 rounded-lg border text-xs font-semibold" :class="specialForm.jenis === 'tutup' ? 'border-[#0b3c6f] bg-[#edf3fa] text-[#0b3c6f]' : 'border-[#dce4ee] bg-white text-[#475569]'" @click="specialForm.jenis = 'tutup'">Tutup outlet</button><button type="button" class="h-10 rounded-lg border text-xs font-semibold" :class="specialForm.jenis === 'jam_khusus' ? 'border-[#0b3c6f] bg-[#edf3fa] text-[#0b3c6f]' : 'border-[#dce4ee] bg-white text-[#475569]'" @click="specialForm.jenis = 'jam_khusus'">Jam khusus</button></div></div>
+                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2"><label class="block text-sm font-medium text-[#64748b]">Tanggal mulai<input v-model="specialForm.tanggal_mulai" type="date" :min="localDate()" class="mt-1.5 h-10 w-full min-w-0 rounded-lg border border-[#dce4ee] bg-white px-3 text-sm font-normal"></label><label class="block text-sm font-medium text-[#64748b]">Tanggal selesai<input v-model="specialForm.tanggal_selesai" type="date" :min="specialForm.tanggal_mulai || localDate()" class="mt-1.5 h-10 w-full min-w-0 rounded-lg border border-[#dce4ee] bg-white px-3 text-sm font-normal"></label></div>
+                    <div><span class="mb-1.5 block text-sm font-medium text-[#64748b]">Jenis jadwal</span><div class="grid grid-cols-2 gap-2"><button type="button" class="h-10 rounded-lg border text-xs font-semibold" :class="specialForm.jenis === 'tutup' ? 'border-[#0b3c6f] bg-[#edf3fa] text-[#0b3c6f]' : 'border-[#dce4ee] bg-white text-[#475569]'" @click="specialForm.jenis = 'tutup'; specialForm.jam_buka = null; specialForm.jam_tutup = null">Tutup outlet</button><button type="button" class="h-10 rounded-lg border text-xs font-semibold" :class="specialForm.jenis === 'jam_khusus' ? 'border-[#0b3c6f] bg-[#edf3fa] text-[#0b3c6f]' : 'border-[#dce4ee] bg-white text-[#475569]'" @click="specialForm.jenis = 'jam_khusus'; specialForm.jam_buka = specialForm.jam_buka || '08:00'; specialForm.jam_tutup = specialForm.jam_tutup || '17:00'">Jam khusus</button></div></div>
                     <div v-if="specialForm.jenis === 'jam_khusus'" class="grid grid-cols-2 gap-2"><label class="text-sm font-medium text-[#64748b]">Jam buka<input v-model="specialForm.jam_buka" type="time" class="mt-1 h-10 w-full rounded-lg border border-[#dce4ee] bg-white px-3 text-sm font-normal"></label><label class="text-sm font-medium text-[#64748b]">Jam tutup<input v-model="specialForm.jam_tutup" type="time" class="mt-1 h-10 w-full rounded-lg border border-[#dce4ee] bg-white px-3 text-sm font-normal"></label></div>
                     <button type="submit" class="h-10 w-full rounded-lg bg-[#0b3c6f] text-sm font-semibold text-white">Tambahkan jadwal</button>
                 </form>
@@ -474,7 +501,7 @@ onMounted(loadOperations)
                 <button type="button" class="inline-flex h-9 shrink-0 items-center justify-center rounded-lg border border-[#dce4ee] bg-[#f8fafc] px-3 text-xs font-semibold text-[#0b3c6f] transition hover:bg-[#edf3fa]" @click="testNotificationSound">Uji suara</button>
             </div>
             <div class="border-t border-[#edf1f6] pt-4"><label class="mb-1.5 block text-sm font-medium text-[#64748b]">Estimasi waktu persiapan</label><SelectMenu v-model="ops.estimasi_siap" :options="prepOptions" placeholder="Pilih estimasi" /><p class="mt-1.5 text-xs text-[#94a3b8]">Estimasi ditampilkan sebagai informasi bagi pelanggan.</p></div>
-            <div class="flex justify-end border-t border-[#edf1f6] pt-4"><button type="button" :disabled="savingOps" class="h-11 w-full rounded-lg bg-[#0b3c6f] px-6 text-sm font-semibold text-white hover:bg-[#164d80] disabled:opacity-50 sm:w-auto" @click="saveOperations">{{ savingOps ? 'Menyimpan...' : 'Simpan layanan' }}</button></div>
+            <div class="flex justify-end border-t border-[#edf1f6] pt-4"><button type="button" :disabled="savingOps || !stan" class="h-11 w-full rounded-lg bg-[#0b3c6f] px-6 text-sm font-semibold text-white hover:bg-[#164d80] disabled:opacity-50 sm:w-auto" @click="saveOperations">{{ savingOps ? 'Menyimpan...' : 'Simpan layanan' }}</button></div>
         </section>
 
         <!-- MANAGER ACCOUNT -->

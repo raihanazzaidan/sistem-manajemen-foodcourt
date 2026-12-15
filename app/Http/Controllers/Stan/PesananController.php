@@ -14,6 +14,7 @@ use App\Services\StanAvailabilityService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -67,7 +68,13 @@ class PesananController extends Controller
             )
             ->when(isset($validated['tipe_order']), fn (Builder $query): Builder => $query->where('tipe_order', $validated['tipe_order']))
             ->when(isset($validated['tipe_pesanan']), fn (Builder $query): Builder => $query->where('tipe_pesanan', $validated['tipe_pesanan']))
-            ->when(isset($validated['tanggal']), fn (Builder $query): Builder => $query->whereDate('created_at', $validated['tanggal']))
+            ->when(isset($validated['tanggal']), function (Builder $query) use ($validated): Builder {
+                $appTimezone = (string) config('app.timezone', 'UTC');
+                $start = Carbon::parse($validated['tanggal'], 'Asia/Jakarta')->startOfDay()->setTimezone($appTimezone);
+                $end = Carbon::parse($validated['tanggal'], 'Asia/Jakarta')->endOfDay()->setTimezone($appTimezone);
+
+                return $query->whereBetween('created_at', [$start, $end]);
+            })
             ->oldest()
             ->get();
 
@@ -123,6 +130,12 @@ class PesananController extends Controller
                 ]);
             }
 
+            if ($newStatus === 'dibatalkan' && $lockedPesanan->status_settlement === 'sudah_dicairkan') {
+                throw ValidationException::withMessages([
+                    'status' => ['Pesanan yang sudah dicairkan tidak dapat dibatalkan.'],
+                ]);
+            }
+
             if ($newStatus === 'dibatalkan') {
                 foreach ($lockedPesanan->menuPesanans as $item) {
                     if ($item->id_menu !== null) {
@@ -146,7 +159,7 @@ class PesananController extends Controller
                         $existingRefund = Refund::query()
                             ->where('id_transaksi', $lockedTransaksi->id)
                             ->where('id_stan', $lockedPesanan->id_stan)
-                            ->whereIn('status', ['pending', 'approved'])
+                            ->whereIn('status', ['pending', 'approved', 'processed'])
                             ->exists();
 
                         if (! $existingRefund) {
@@ -249,10 +262,10 @@ class PesananController extends Controller
                 Rule::requiredIf(fn (): bool => $request->input('tipe_order') === 'dine-in'),
                 'nullable',
                 'integer',
-                'exists:mejas,id',
+                Rule::exists('mejas', 'id')->whereNull('deleted_at'),
             ],
             'items' => ['required', 'array', 'min:1'],
-            'items.*.id_menu' => ['required', 'integer', 'exists:menus,id'],
+            'items.*.id_menu' => ['required', 'integer', Rule::exists('menus', 'id')->whereNull('deleted_at')],
             'items.*.jumlah' => ['required', 'integer', 'min:1'],
             'items.*.catatan' => ['nullable', 'string', 'max:500'],
         ]);
@@ -346,6 +359,14 @@ class PesananController extends Controller
                 'menuPesanans.menu',
             ]);
         });
+
+        ActivityLogger::log(
+            'Tambah',
+            'Pesanan',
+            "Mencatat pesanan walk-in {$pesanan->nomor_antrean} untuk stan {$stan->nama_stan}",
+            $request->user(),
+            ['pesanan_id' => $pesanan->id, 'stan_id' => $stan->id, 'total_harga' => $pesanan->total_harga]
+        );
 
         return response()->json([
             'success' => true,

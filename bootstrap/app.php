@@ -16,6 +16,14 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->statefulApi();
+        $middleware->redirectUsersTo(function (Request $request): string {
+            return match ($request->user()?->role) {
+                'admin' => route('admin.dashboard'),
+                'penjual' => route('stan.dashboard'),
+                'mahasiswa' => route('mahasiswa.home'),
+                default => route('login'),
+            };
+        });
         $middleware->validateCsrfTokens(except: [
             'api/webhooks/*',
         ]);

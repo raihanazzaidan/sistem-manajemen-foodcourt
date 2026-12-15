@@ -41,7 +41,7 @@ class PemulihanController extends Controller
                         'jenis' => 'Tenant',
                         'nama' => $stan->nama_stan,
                         'oleh' => $stan->deletedBy?->name ?? 'Sistem',
-                        'tgl' => $stan->deleted_at?->translatedFormat('d M Y') ?? '-',
+                        'tgl' => $stan->deleted_at?->timezone('Asia/Jakarta')->translatedFormat('d M Y') ?? '-',
                         'deleted_at' => $stan->deleted_at?->toIso8601String(),
                     ])
             );
@@ -50,7 +50,10 @@ class PemulihanController extends Controller
         if ($filterJenis === null || $filterJenis === 'menu') {
             $items = $items->merge(
                 Menu::onlyTrashed()
-                    ->with(['stan:id,nama_stan', 'deletedBy:id,name'])
+                    ->with([
+                        'stan' => fn ($q) => $q->withTrashed()->select('id', 'nama_stan'),
+                        'deletedBy:id,name',
+                    ])
                     ->latest('deleted_at')
                     ->get()
                     ->map(fn (Menu $menu): array => [
@@ -59,7 +62,7 @@ class PemulihanController extends Controller
                         'jenis' => 'Menu',
                         'nama' => $menu->stan ? "{$menu->nama_menu} ({$menu->stan->nama_stan})" : $menu->nama_menu,
                         'oleh' => $menu->deletedBy?->name ?? 'Sistem',
-                        'tgl' => $menu->deleted_at?->translatedFormat('d M Y') ?? '-',
+                        'tgl' => $menu->deleted_at?->timezone('Asia/Jakarta')->translatedFormat('d M Y') ?? '-',
                         'deleted_at' => $menu->deleted_at?->toIso8601String(),
                     ])
             );
@@ -77,7 +80,7 @@ class PemulihanController extends Controller
                         'jenis' => 'Meja',
                         'nama' => "Meja {$meja->nomor}",
                         'oleh' => $meja->deletedBy?->name ?? 'Sistem',
-                        'tgl' => $meja->deleted_at?->translatedFormat('d M Y') ?? '-',
+                        'tgl' => $meja->deleted_at?->timezone('Asia/Jakarta')->translatedFormat('d M Y') ?? '-',
                         'deleted_at' => $meja->deleted_at?->toIso8601String(),
                     ])
             );

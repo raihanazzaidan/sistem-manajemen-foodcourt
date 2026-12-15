@@ -90,7 +90,7 @@ class HandleInertiaRequests extends Middleware
         $items = [];
 
         $pendingApplications = PengajuanTenant::query()
-            ->whereIn('status', ['terkirim', 'menunggu', 'peninjauan'])
+            ->whereIn('status', ['terkirim', 'menunggu', 'peninjauan', 'revisi'])
             ->count();
 
         if ($pendingApplications > 0) {
@@ -99,7 +99,7 @@ class HandleInertiaRequests extends Middleware
                 'title' => 'Pengajuan Tenant Menunggu',
                 'description' => "{$pendingApplications} pengajuan pendaftaran stan perlu ditinjau.",
                 'count' => $pendingApplications,
-                'href' => '/admin/tenant',
+                'href' => '/admin/tenant?tab=pengajuan',
                 'tone' => 'amber',
             ];
         }
@@ -130,7 +130,7 @@ class HandleInertiaRequests extends Middleware
                     'title' => 'Pengajuan Pencairan Dana',
                     'description' => "{$pendingWithdrawals} permintaan pencairan saldo tenant menunggu diproses.",
                     'count' => $pendingWithdrawals,
-                    'href' => '/admin/laporan',
+                    'href' => '/admin/laporan?tab=pencairan',
                     'tone' => 'emerald',
                 ];
             }
@@ -146,7 +146,7 @@ class HandleInertiaRequests extends Middleware
                 'title' => 'Permintaan Refund Pembeli',
                 'description' => "{$pendingRefunds} pengajuan pengembalian dana menunggu keputusan.",
                 'count' => $pendingRefunds,
-                'href' => '/admin/pembayaran',
+                'href' => '/admin/pembayaran?tab=refund',
                 'tone' => 'rose',
             ];
         }

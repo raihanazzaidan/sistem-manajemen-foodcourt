@@ -14,49 +14,51 @@ class AuthController extends Controller
 {
     public function register(Request $request)
     {
-        $role = $request->input('role', 'mahasiswa');
-
-        $rules = [
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:8'],
-            'role' => ['nullable', Rule::in(['mahasiswa', 'penjual'])],
-        ];
-
-        if ($role === 'mahasiswa') {
-            $allowedDomainsLabel = EmailDomain::formattedDomainList();
-            $rules['email'][] = function (string $attribute, mixed $value, Closure $fail) use ($allowedDomainsLabel): void {
-                if (! EmailDomain::isAllowedStudentEmail((string) $value)) {
-                    $fail("Registrasi mahasiswa wajib menggunakan email domain {$allowedDomainsLabel}.");
-                }
-            };
-            $rules['nim'] = ['required', 'string', 'max:50', 'unique:mahasiswas,nim'];
-            $rules['prodi'] = ['required', 'string', 'max:255'];
+        if ($request->filled('email')) {
+            $request->merge([
+                'email' => strtolower(trim((string) $request->input('email'))),
+            ]);
         }
 
-        $validated = $request->validate($rules);
+        $allowedDomainsLabel = EmailDomain::formattedDomainList();
 
-        $user = DB::transaction(function () use ($validated, $role) {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => [
+                'required',
+                'string',
+                'email',
+                'max:255',
+                'unique:users,email',
+                function (string $attribute, mixed $value, Closure $fail) use ($allowedDomainsLabel): void {
+                    if (! EmailDomain::isAllowedStudentEmail((string) $value)) {
+                        $fail("Registrasi mahasiswa wajib menggunakan email domain {$allowedDomainsLabel}.");
+                    }
+                },
+            ],
+            'password' => ['required', 'string', 'min:8'],
+            'role' => ['nullable', Rule::in(['mahasiswa'])],
+            'nim' => ['required', 'string', 'max:50', 'unique:mahasiswas,nim'],
+            'prodi' => ['required', 'string', 'max:255'],
+        ]);
+
+        $user = DB::transaction(function () use ($validated): User {
             $user = User::create([
                 'name' => $validated['name'],
                 'email' => $validated['email'],
                 'password' => Hash::make($validated['password']),
-                'role' => $role,
+                'role' => 'mahasiswa',
             ]);
 
-            if ($role === 'mahasiswa') {
-                $user->mahasiswa()->create([
-                    'nim' => $validated['nim'],
-                    'prodi' => $validated['prodi'],
-                ]);
-            }
+            $user->mahasiswa()->create([
+                'nim' => $validated['nim'],
+                'prodi' => $validated['prodi'],
+            ]);
 
             return $user;
         });
 
-        if ($user->role === 'mahasiswa') {
-            $user->load('mahasiswa');
-        }
+        $user->load('mahasiswa');
 
         $token = $user->createToken('auth_token')->plainTextToken;
 
@@ -71,6 +73,12 @@ class AuthController extends Controller
 
     public function login(Request $request)
     {
+        if ($request->filled('email')) {
+            $request->merge([
+                'email' => strtolower(trim((string) $request->input('email'))),
+            ]);
+        }
+
         $credentials = $request->validate([
             'email' => ['required', 'email'],
             'password' => ['required', 'string'],
@@ -83,6 +91,26 @@ class AuthController extends Controller
                 'success' => false,
                 'message' => 'Email atau password salah.',
             ], 401);
+        }
+
+        if ($user->role === 'mahasiswa') {
+            if (! EmailDomain::isAllowedStudentEmail($user->email)) {
+                $allowedDomainsLabel = EmailDomain::formattedDomainList();
+
+                return response()->json([
+                    'success' => false,
+                    'message' => "Akun mahasiswa wajib menggunakan email {$allowedDomainsLabel}.",
+                ], 403);
+            }
+
+            $user->loadMissing('mahasiswa');
+
+            if ($user->mahasiswa !== null && $user->mahasiswa->status !== 'aktif') {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Akun mahasiswa Anda sedang tidak aktif. Silakan hubungi Admin Foodcourt.',
+                ], 403);
+            }
         }
 
         $this->loadRoleRelation($user);
@@ -112,7 +140,11 @@ class AuthController extends Controller
 
     public function logout(Request $request)
     {
-        $request->user()->currentAccessToken()->delete();
+        $token = $request->user()?->currentAccessToken();
+
+        if ($token !== null && method_exists($token, 'delete')) {
+            $token->delete();
+        }
 
         return response()->json([
             'success' => true,

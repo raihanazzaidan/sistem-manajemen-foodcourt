@@ -36,7 +36,7 @@ class Pengumuman extends Model
      */
     public function scopeAktif(Builder $query): Builder
     {
-        $today = now()->toDateString();
+        $today = now('Asia/Jakarta')->toDateString();
 
         return $query
             ->where(function (Builder $q) use ($today): void {

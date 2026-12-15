@@ -129,6 +129,7 @@ function closeOverlays() {
 }
 
 function logout() {
+    mahasiswaStore.reset()
     router.post('/keluar')
 }
 
@@ -269,8 +270,8 @@ onBeforeUnmount(() => {
             </aside>
 
             <!-- KONTEN HALAMAN -->
-            <main class="h-full min-w-0 w-full flex-1 overflow-x-clip overflow-y-auto px-3 py-4 transition-[margin] duration-200 ease-in-out sm:px-6 sm:py-6 lg:ml-[76px] lg:px-8 lg:py-7 lg:peer-hover:ml-[270px]" :class="showFloatingCart ? 'pb-24 sm:pb-24' : ''">
-                <div class="mahasiswa-content mx-auto min-w-0 w-full max-w-[1600px]">
+            <main class="h-full min-w-0 w-full flex-1 overflow-x-clip overflow-y-auto px-4 py-5 transition-[margin] duration-200 ease-in-out sm:px-6 sm:py-7 lg:ml-[76px] lg:px-8 xl:px-9 lg:py-8 lg:peer-hover:ml-[270px]" :class="showFloatingCart ? 'pb-28 sm:pb-28 lg:pb-32' : ''">
+                <div class="mahasiswa-content min-w-0 w-full max-w-full">
                     <slot/>
                 </div>
             </main>
@@ -340,7 +341,6 @@ onBeforeUnmount(() => {
 .mahasiswa-content {
     min-width: 0;
     width: 100%;
-    max-width: 100%;
     color: #111827;
     font-family: Inter, Arial, sans-serif;
 }

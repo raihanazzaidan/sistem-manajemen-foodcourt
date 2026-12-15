@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Socialite\Facades\Socialite;
+use Laravel\Socialite\Two\GoogleProvider;
 use Throwable;
 
 class GoogleAuthController extends Controller
@@ -17,6 +18,7 @@ class GoogleAuthController extends Controller
     public function redirect(): RedirectResponse
     {
         $domains = EmailDomain::allowedStudentDomains();
+        /** @var GoogleProvider $driver */
         $driver = Socialite::driver('google');
 
         if (count($domains) === 1) {
@@ -48,18 +50,27 @@ class GoogleAuthController extends Controller
 
         if ($existingUser && $existingUser->role !== 'mahasiswa') {
             return redirect()->route('login')
-                ->withErrors(['email' => 'Email ini sudah terdaftar sebagai ' . $existingUser->role . '. Silakan masuk menggunakan form manual.']);
+                ->withErrors(['email' => 'Email ini sudah terdaftar sebagai '.$existingUser->role.'. Silakan masuk menggunakan form manual.']);
+        }
+
+        if ($existingUser !== null) {
+            $existingUser->loadMissing('mahasiswa');
+
+            if ($existingUser->mahasiswa !== null && $existingUser->mahasiswa->status !== 'aktif') {
+                return redirect()->route('login')
+                    ->withErrors(['email' => 'Akun mahasiswa Anda sedang tidak aktif. Silakan hubungi Admin Foodcourt.']);
+            }
         }
 
         $localPart = Str::before($email, '@');
         preg_match('/\d{8,15}/', $localPart, $matches);
         $nim = $matches[0] ?? $localPart;
 
-        $user = DB::transaction(function () use ($existingUser, $googleUser, $email, $nim) {
+        $user = DB::transaction(function () use ($existingUser, $googleUser, $email, $nim): User {
             $user = $existingUser ?? new User;
 
             $user->fill([
-                'name' => $googleUser->getName() ?: $nim,
+                'name' => $existingUser?->name ?: ($googleUser->getName() ?: $nim),
                 'email' => $email,
                 'google_id' => $googleUser->getId(),
                 'role' => 'mahasiswa',

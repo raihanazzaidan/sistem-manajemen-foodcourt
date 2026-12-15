@@ -42,10 +42,13 @@ export async function apiRequest(url, options = {}) {
         ...(options.headers || {}),
     }
 
-    const csrfToken = readCsrfToken()
     const xsrfToken = readCookie('XSRF-TOKEN')
-    if (csrfToken) headers['X-CSRF-TOKEN'] = csrfToken
-    if (xsrfToken) headers['X-XSRF-TOKEN'] = xsrfToken
+    if (xsrfToken) {
+        headers['X-XSRF-TOKEN'] = xsrfToken
+    } else {
+        const csrfToken = readCsrfToken()
+        if (csrfToken) headers['X-CSRF-TOKEN'] = csrfToken
+    }
 
     let body = options.body
     if (body !== undefined && body !== null && !isFormData && typeof body !== 'string') {
@@ -132,8 +135,25 @@ const state = reactive({
 
 let cartFetchPromise = null
 
+function findCartItem(itemIdOrMenuId) {
+    return (
+        state.cart.find(entry => String(entry.id) === String(itemIdOrMenuId))
+        || state.cart.find(entry => String(entry.menuId) === String(itemIdOrMenuId))
+    )
+}
+
 export const mahasiswaStore = {
     state,
+
+    reset() {
+        state.cart = []
+        state.loadingCart = false
+        state.cartLoaded = false
+        state.cartError = ''
+        state.orders = []
+        state.activeOrder = null
+        cartFetchPromise = null
+    },
 
     async fetchCart(force = false) {
         if (cartFetchPromise && !force) return cartFetchPromise
@@ -173,13 +193,21 @@ export const mahasiswaStore = {
     },
 
     async setQuantity(itemIdOrMenuId, quantity) {
-        const item = state.cart.find(
-            entry => String(entry.id) === String(itemIdOrMenuId) || String(entry.menuId) === String(itemIdOrMenuId)
-        )
+        const item = findCartItem(itemIdOrMenuId)
         if (!item) return
 
-        const maxQty = item.stok > 0 ? item.stok : Number(quantity) || 0
-        const nextQty = Math.min(Number(quantity) || 0, maxQty)
+        const requestedQty = Number(quantity) || 0
+        if (requestedQty <= 0) {
+            await this.removeItem(item.id)
+            return
+        }
+
+        if (item.stok <= 0 && requestedQty > item.quantity) {
+            return
+        }
+
+        const maxQty = item.stok > 0 ? item.stok : requestedQty
+        const nextQty = Math.min(requestedQty, maxQty)
         if (nextQty <= 0) {
             await this.removeItem(item.id)
             return
@@ -193,9 +221,7 @@ export const mahasiswaStore = {
     },
 
     async updateItemNote(itemIdOrMenuId, note) {
-        const item = state.cart.find(
-            entry => String(entry.id) === String(itemIdOrMenuId) || String(entry.menuId) === String(itemIdOrMenuId)
-        )
+        const item = findCartItem(itemIdOrMenuId)
         if (!item) return
 
         const trimmedNote = note !== undefined && note !== null ? String(note).trim() : ''
@@ -207,9 +233,7 @@ export const mahasiswaStore = {
     },
 
     async removeItem(itemIdOrMenuId) {
-        const item = state.cart.find(
-            entry => String(entry.id) === String(itemIdOrMenuId) || String(entry.menuId) === String(itemIdOrMenuId)
-        )
+        const item = findCartItem(itemIdOrMenuId)
         if (!item) return
 
         await apiRequest(`/api/keranjang/items/${item.id}`, { method: 'DELETE' })

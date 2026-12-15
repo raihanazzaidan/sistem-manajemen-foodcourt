@@ -1,5 +1,44 @@
+let activeStanContext = {
+    role: null,
+    stanId: null,
+}
+
+export function setStanContext(context = {}) {
+    activeStanContext = {
+        role: context.role || null,
+        stanId: context.stanId ?? null,
+    }
+}
+
 export function csrfToken() {
     return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? ''
+}
+
+function readCookie(name) {
+    if (typeof document === 'undefined') return ''
+    const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`))
+    return match ? decodeURIComponent(match[1]) : ''
+}
+
+function appendAdminStanId(url) {
+    if (activeStanContext.role !== 'admin') return url
+
+    let stanId = activeStanContext.stanId
+    if (!stanId && typeof window !== 'undefined') {
+        stanId = new URLSearchParams(window.location.search).get('id_stan')
+    }
+    if (!stanId) return url
+
+    const target = String(url || '')
+    if (!target.startsWith('/api/stan') && !target.startsWith('/api/menus') && !target.startsWith('/api/stans')) {
+        return url
+    }
+    if (/[?&]id_stan=/.test(target)) {
+        return url
+    }
+
+    const separator = target.includes('?') ? '&' : '?'
+    return `${target}${separator}id_stan=${encodeURIComponent(String(stanId))}`
 }
 
 export async function stanRequest(url, options = {}) {
@@ -17,7 +56,13 @@ export async function stanRequest(url, options = {}) {
     }
 
     if (!['GET', 'HEAD'].includes(method)) {
-        headers['X-CSRF-TOKEN'] = csrfToken()
+        const xsrf = readCookie('XSRF-TOKEN')
+        if (xsrf) {
+            headers['X-XSRF-TOKEN'] = xsrf
+        } else {
+            const token = csrfToken()
+            if (token) headers['X-CSRF-TOKEN'] = token
+        }
     }
 
     if (options.body !== undefined) {
@@ -29,7 +74,7 @@ export async function stanRequest(url, options = {}) {
         }
     }
 
-    const response = await fetch(url, requestOptions)
+    const response = await fetch(appendAdminStanId(url), requestOptions)
     const payload = await response.json().catch(() => ({}))
 
     if (!response.ok) {

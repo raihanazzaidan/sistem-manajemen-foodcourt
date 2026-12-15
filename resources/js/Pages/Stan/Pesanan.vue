@@ -33,7 +33,7 @@ const errorMessage = ref('')
 const walkInError = ref('')
 const successMessage = ref('')
 const search = ref('')
-const statusFilter = ref('semua')
+const statusFilter = ref('aktif')
 const typeFilter = ref('semua')
 const periodFilter = ref('semua')
 const customDate = ref('')
@@ -44,6 +44,7 @@ const selectedOrder = ref(null)
 const walkInForm = ref(createWalkInForm())
 
 const statusOptions = [
+    { label: 'Antrean aktif', value: 'aktif' },
     { label: 'Semua status', value: 'semua' },
     { label: 'Menunggu pembayaran', value: 'menunggu pembayaran' },
     { label: 'Sedang diproses', value: 'sedang diproses' },
@@ -154,9 +155,16 @@ function orderLocation(order) {
 }
 
 function paymentLabel(order) {
-    const status = order.transaksi?.status_pembayaran
+    const status = String(order.transaksi?.status_pembayaran || '').toLowerCase()
     if (!status) return order.tipe_pesanan === 'walk-in' ? 'Pembayaran langsung' : 'Belum tersedia'
-    return String(status).replaceAll('_', ' ').replaceAll('-', ' ')
+    return {
+        paid: 'Lunas',
+        pending: 'Menunggu pembayaran',
+        expired: 'Kedaluwarsa',
+        cancelled: 'Dibatalkan',
+        failed: 'Gagal',
+        refunded: 'Dana dikembalikan',
+    }[status] || status.replaceAll('_', ' ').replaceAll('-', ' ')
 }
 
 function yesterdayDate() {
@@ -174,12 +182,13 @@ async function loadOrders({ silent = false } = {}) {
     }
 
     const params = new URLSearchParams()
-    params.set('status', statusFilter.value)
+    if (statusFilter.value !== 'aktif') params.set('status', statusFilter.value)
     if (typeFilter.value !== 'semua') params.set('tipe_pesanan', typeFilter.value)
     if (customDate.value) params.set('tanggal', customDate.value)
 
     try {
-        const payload = await stanRequest(`/api/stan/pesanan?${params.toString()}`)
+        const query = params.toString()
+        const payload = await stanRequest(`/api/stan/pesanan${query ? `?${query}` : ''}`)
         orders.value = Array.isArray(payload.data?.pesanans) ? payload.data.pesanans : []
     } catch (error) {
         if (!silent) errorMessage.value = error.message || 'Daftar pesanan gagal dimuat.'
@@ -228,7 +237,7 @@ async function handleCustomDateChange() {
 
 async function resetFilters() {
     search.value = ''
-    statusFilter.value = 'semua'
+    statusFilter.value = 'aktif'
     typeFilter.value = 'semua'
     periodFilter.value = 'semua'
     customDate.value = ''
@@ -251,7 +260,6 @@ function isConfirming(order, status) {
 }
 
 async function updateOrderStatus(order, status) {
-    confirmAction.value = null
     updatingId.value = order.id
     errorMessage.value = ''
     successMessage.value = ''
@@ -263,9 +271,14 @@ async function updateOrderStatus(order, status) {
         })
 
         const updated = payload.data
-        orders.value = orders.value.map(item =>
-            Number(item.id) === Number(updated.id) ? updated : item
-        )
+        const matchesCurrentFilter = statusFilter.value === 'semua'
+            || (statusFilter.value === 'aktif' && !['menunggu pembayaran', 'dibatalkan'].includes(updated.status))
+            || updated.status === statusFilter.value
+
+        orders.value = matchesCurrentFilter
+            ? orders.value.map(item => Number(item.id) === Number(updated.id) ? updated : item)
+            : orders.value.filter(item => Number(item.id) !== Number(updated.id))
+
         if (selectedOrder.value && Number(selectedOrder.value.id) === Number(updated.id)) {
             selectedOrder.value = updated
         }
@@ -276,6 +289,7 @@ async function updateOrderStatus(order, status) {
     } catch (error) {
         errorMessage.value = error.message || 'Status pesanan gagal diperbarui.'
     } finally {
+        confirmAction.value = null
         updatingId.value = null
     }
 }
@@ -343,6 +357,8 @@ function printOrderReceipt(order) {
         popup.document.open()
         popup.document.write(html)
         popup.document.close()
+    } else {
+        errorMessage.value = 'Jendela cetak diblokir oleh browser. Izinkan pop-up untuk mencetak struk.'
     }
 }
 
@@ -360,8 +376,18 @@ watch(() => walkInForm.value.tipe_order, value => {
 
 async function submitWalkIn() {
     walkInError.value = ''
-    const items = walkInForm.value.items
-        .filter(item => item.id_menu && Number(item.jumlah) > 0)
+    const selectedRows = walkInForm.value.items.filter(item => item.id_menu)
+    const hasInvalidQty = selectedRows.some(item => {
+        const qty = Number(item.jumlah)
+        return !Number.isInteger(qty) || qty <= 0
+    })
+
+    if (hasInvalidQty) {
+        walkInError.value = 'Jumlah setiap menu harus berupa bilangan bulat minimal 1.'
+        return
+    }
+
+    const items = selectedRows
         .map(item => ({
             id_menu: Number(item.id_menu),
             jumlah: Number(item.jumlah),
@@ -770,7 +796,7 @@ onBeforeUnmount(() => {
                         <div v-for="(item, index) in walkInForm.items" :key="index" class="space-y-2 rounded-xl border border-[#dce4ee] bg-[#f8fafc] p-3">
                             <div class="flex min-w-0 gap-2">
                                 <div class="min-w-0 flex-1"><SelectMenu v-model="item.id_menu" :options="menuOptions" placeholder="Pilih menu..." :menu-width="'auto'" /></div>
-                                <input v-model.number="item.jumlah" type="number" min="1" inputmode="numeric" aria-label="Jumlah menu" class="h-10 w-[68px] shrink-0 rounded-lg border border-[#dce4ee] bg-white px-2 text-center text-sm outline-none focus:border-[#0b3c6f]">
+                                <input v-model.number="item.jumlah" type="number" min="1" step="1" inputmode="numeric" aria-label="Jumlah menu" class="h-10 w-[68px] shrink-0 rounded-lg border border-[#dce4ee] bg-white px-2 text-center text-sm outline-none focus:border-[#0b3c6f]">
                                 <button v-if="walkInForm.items.length > 1" type="button" aria-label="Hapus item" class="h-10 w-8 shrink-0 rounded-lg text-sm font-bold text-rose-600 hover:bg-rose-50" @click="removeWalkInItem(index)">×</button>
                             </div>
                             <input v-model="item.catatan" type="text" placeholder="Catatan khusus (opsional)" class="h-9 w-full rounded-lg border border-[#dce4ee] bg-white px-3 text-sm outline-none focus:border-[#0b3c6f]">

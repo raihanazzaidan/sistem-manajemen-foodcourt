@@ -58,6 +58,13 @@ const tenants = computed(() => [
     ...new Set(transactions.value.flatMap(item => item.pesanans.map(order => order.stan?.nama_stan).filter(Boolean))),
 ].sort())
 
+function toJakartaDateKey(value) {
+    if (!value) return ''
+    const date = new Date(value)
+    if (Number.isNaN(date.getTime())) return String(value).slice(0, 10)
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(date)
+}
+
 // PENCARIAN DAN FILTER
 const filteredTransactions = computed(() => {
     const keyword = search.value.trim().toLowerCase()
@@ -75,7 +82,7 @@ const filteredTransactions = computed(() => {
         const matchesStatus = statusFilter.value === 'Semua' || transaction.pesanans.some(order => order.status === statusFilter.value)
         const matchesPayment = paymentFilter.value === 'Semua' || transaction.status_pembayaran === paymentFilter.value
 
-        const transactionDate = transaction.created_at?.slice(0, 10) || ''
+        const transactionDate = toJakartaDateKey(transaction.created_at)
         const matchesDateFrom = !dateFrom.value || transactionDate >= dateFrom.value
         const matchesDateTo = !dateTo.value || transactionDate <= dateTo.value
 
@@ -133,6 +140,7 @@ const paymentStatusClass = status => ({
     paid: 'bg-emerald-50 text-emerald-700',
     expired: 'bg-gray-100 text-gray-600',
     cancelled: 'bg-red-50 text-red-700',
+    refunded: 'bg-purple-50 text-purple-700',
 }[status] || 'bg-gray-100 text-gray-600')
 
 const orderStatusClass = status => ({
@@ -151,7 +159,10 @@ const orderStatusClass = status => ({
 
 // RINGKASAN STATUS TRANSAKSI
 function transactionStatus(transaction) {
-    const statuses = [...new Set(transaction.pesanans.map(order => order.status))]
+    const orders = Array.isArray(transaction.pesanans) ? transaction.pesanans : []
+    if (!orders.length) return transaction.status || 'menunggu pembayaran'
+    const statuses = [...new Set(orders.map(order => order.status).filter(Boolean))]
+    if (!statuses.length) return transaction.status || 'menunggu pembayaran'
 
     return statuses.length === 1 ? statuses[0] : 'beragam'
 }
@@ -213,25 +224,25 @@ function resetFilter() {
         <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-4">
             <article class="flex min-h-[135px] flex-col justify-between rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm">
                 <p class="text-sm font-medium text-[#111827]">Total Transaksi</p>
-                <p class="text-3xl font-bold text-[#0b3c6f]">{{ totalTransactions }}</p>
+                <p class="text-3xl font-bold text-[#111827]">{{ totalTransactions }}</p>
                 <p class="text-xs text-[#111827]">Seluruh transaksi terdaftar</p>
             </article>
 
             <article class="flex min-h-[135px] flex-col justify-between rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm">
                 <p class="text-sm font-medium text-[#111827]">Menunggu Pembayaran</p>
-                <p class="text-3xl font-bold text-amber-600">{{ waitingPayments }}</p>
+                <p class="text-3xl font-bold text-[#111827]">{{ waitingPayments }}</p>
                 <p class="text-xs text-[#111827]">Pembayaran pending</p>
             </article>
 
             <article class="flex min-h-[135px] flex-col justify-between rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm">
                 <p class="text-sm font-medium text-[#111827]">Pesanan Diproses</p>
-                <p class="text-3xl font-bold text-blue-600">{{ processingOrders }}</p>
+                <p class="text-3xl font-bold text-[#111827]">{{ processingOrders }}</p>
                 <p class="text-xs text-[#111827]">Pesanan yang sedang ditangani tenant</p>
             </article>
 
             <article class="flex min-h-[135px] flex-col justify-between rounded-xl border border-[#dce4ee] bg-white p-5 shadow-sm">
                 <p class="text-sm font-medium text-[#111827]">Pesanan Selesai</p>
-                <p class="text-3xl font-bold text-emerald-600">{{ completedOrders }}</p>
+                <p class="text-3xl font-bold text-[#111827]">{{ completedOrders }}</p>
                 <p class="text-xs text-[#111827]">Pesanan yang telah diselesaikan</p>
             </article>
         </section>
@@ -246,14 +257,14 @@ function resetFilter() {
 
             <!-- PENCARIAN -->
             <div class="mb-4">
-                <label for="search-transaction" class="mb-2 block text-lg font-semibold text-[#111827]">Pencarian Transaksi</label>
-                <input id="search-transaction" v-model="search" type="text" placeholder="Cari kode transaksi , nama mahasiswa" class="w-full rounded-lg border border-[#dce4ee] px-4 py-3 text-sm outline-none transition focus:border-[#0b3c6f] focus:ring-2 focus:ring-[#0b3c6f]/10" />
+                <label for="search-transaction" class="mb-2 block text-xs font-semibold text-[#111827]">Pencarian Transaksi</label>
+                <input id="search-transaction" v-model="search" type="text" placeholder="Cari kode transaksi, nama mahasiswa" class="w-full rounded-lg border border-[#dce4ee] px-4 py-3 text-sm outline-none transition focus:border-[#0b3c6f] focus:ring-2 focus:ring-[#0b3c6f]/10" />
             </div>
 
             <!-- FILTER -->
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
                 <div>
-                    <label class="mb-2 block text-lg font-semibold text-[#111827]">Tenant</label>
+                    <label class="mb-2 block text-xs font-semibold text-[#111827]">Tenant</label>
                     <select v-model="tenantFilter" class="w-full rounded-lg border border-[#dce4ee] px-3 py-3 text-sm outline-none focus:border-[#0b3c6f]">
                         <option value="Semua">Semua Tenant</option>
                         <option v-for="tenant in tenants" :key="tenant" :value="tenant">{{ tenant }}</option>
@@ -261,7 +272,7 @@ function resetFilter() {
                 </div>
 
                 <div>
-                    <label class="mb-2 block text-lg font-semibold text-[#111827]">Status Pesanan</label>
+                    <label class="mb-2 block text-xs font-semibold text-[#111827]">Status Pesanan</label>
                     <select v-model="statusFilter" class="w-full rounded-lg border border-[#dce4ee] px-3 py-3 text-sm outline-none focus:border-[#0b3c6f]">
                         <option value="Semua">Semua Status</option>
                         <option v-for="status in orderStatuses" :key="status" :value="status">{{ orderStatusLabel(status) }}</option>
@@ -269,7 +280,7 @@ function resetFilter() {
                 </div>
 
                 <div>
-                    <label class="mb-2 block text-lg font-semibold text-[#111827]">Pembayaran</label>
+                    <label class="mb-2 block text-xs font-semibold text-[#111827]">Pembayaran</label>
                     <select v-model="paymentFilter" class="w-full rounded-lg border border-[#dce4ee] px-3 py-3 text-sm outline-none focus:border-[#0b3c6f]">
                         <option value="Semua">Semua Pembayaran</option>
                         <option v-for="status in paymentStatuses" :key="status" :value="status">{{ paymentStatusLabel(status) }}</option>
@@ -277,12 +288,12 @@ function resetFilter() {
                 </div>
 
                 <div>
-                    <label class="mb-2 block text-lg font-semibold text-[#111827]">Dari Tanggal</label>
+                    <label class="mb-2 block text-xs font-semibold text-[#111827]">Dari Tanggal</label>
                     <input v-model="dateFrom" type="date" class="w-full rounded-lg border border-[#dce4ee] px-3 py-3 text-sm outline-none focus:border-[#0b3c6f]" />
                 </div>
 
                 <div>
-                    <label class="mb-2 block text-lg font-semibold text-[#111827]">Sampai Tanggal</label>
+                    <label class="mb-2 block text-xs font-semibold text-[#111827]">Sampai Tanggal</label>
                     <input v-model="dateTo" type="date" :min="dateFrom || undefined" class="w-full rounded-lg border border-[#dce4ee] px-3 py-3 text-sm outline-none focus:border-[#0b3c6f]" />
                 </div>
             </div>
@@ -321,7 +332,7 @@ function resetFilter() {
 
                             <td class="px-4 py-4">
                                 <p class="font-medium text-[#111827]">{{ tenantSummary(transaction) }}</p>
-                                <p class="mt-1 text-xs text-gray-500">{{ transaction.pesanans.length }} Tenant Order</p>
+                                <p class="mt-1 text-xs text-gray-500">{{ transaction.pesanans.length }} Pesanan Tenant</p>
                             </td>
 
                             <td class="px-4 py-4 text-[#111827]">{{ transaction.pesanans.length }} Pesanan</td>

@@ -1,4 +1,4 @@
-﻿
+
 <script setup>
 import { computed, ref } from 'vue'
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3'
@@ -219,7 +219,7 @@ function maskAccount(number) {
             <!-- PAGE INTRO -->
             <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
                 <div>
-                    <p class="text-[20px] font-bold uppercase tracking-[0.16em] text-[#8a640e]">Portal Pendaftaran </p>
+                    <p class="text-xs font-bold uppercase tracking-[0.16em] text-[#8a640e]">Portal Pendaftaran</p>
                     <h1 class="mt-1.5 text-2xl font-extrabold tracking-tight text-[#172033] sm:text-3xl">
                         Status Pendaftaran
                     </h1>
@@ -243,7 +243,7 @@ function maskAccount(number) {
                     <div>
                         <h2 class="text-sm font-bold text-[#172033]">Cari status pendaftaran</h2>
                         <p class="mt-1 text-xs leading-5 text-[#66758a]">
-                            Masukkan kode registrasi atau email yang digunakan saat mendaftar.
+                            Masukkan nomor pendaftaran atau email yang digunakan saat mendaftar.
                         </p>
                     </div>
 
@@ -253,7 +253,7 @@ function maskAccount(number) {
                             type="text"
                             autocomplete="off"
                             placeholder="Contoh: REG-2026-ABC123 atau email"
-                            class="h-11 min-w-0 flex-1 rounded-lg border border-[#dce4ee] bg-[#fafbfd] px-3.5 text-xs outline-none transition focus:border-[#0b3c6f] focus:ring-2 focus:ring-[#0b3c6f]/10 sm:text-sm"
+                            class="h-11 w-full min-w-0 rounded-lg border border-[#dce4ee] bg-[#fafbfd] px-3.5 text-xs outline-none transition focus:border-[#0b3c6f] focus:ring-2 focus:ring-[#0b3c6f]/10 sm:flex-1 sm:text-sm"
                         >
 
                         <button
@@ -268,7 +268,7 @@ function maskAccount(number) {
                 </div>
 
                 <div v-if="notFound" role="alert" class="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-3 text-xs leading-5 text-rose-700">
-                    Data pendaftaran tidak ditemukan. Periksa kembali kode registrasi atau email yang kamu masukkan.
+                    Data pendaftaran tidak ditemukan. Periksa kembali nomor pendaftaran atau email yang kamu masukkan.
                 </div>
             </section>
 
@@ -298,7 +298,7 @@ function maskAccount(number) {
                     <div class="flex flex-wrap items-start justify-between gap-4 p-4 sm:p-6">
                         <div class="min-w-0">
                             <p class="text-[10px] font-bold uppercase tracking-[0.13em] text-[#8a640e]">
-                                Nomor Registrasi
+                                Nomor Pendaftaran
                             </p>
 
                             <h2 class="mt-1.5 break-all text-xl font-extrabold tracking-wide text-[#0b3c6f] sm:text-2xl">
@@ -564,6 +564,7 @@ function maskAccount(number) {
                                     <label class="block">
                                         <span class="mb-1.5 block text-xs font-semibold text-[#334155]">Nomor Rekening</span>
                                         <input v-model="revisionForm.bank_account_number" type="text" maxlength="50" autocomplete="off" class="h-10 w-full rounded-lg border border-[#dce4ee] px-3 text-xs outline-none transition focus:border-[#0b3c6f]">
+                                        <span v-if="revisionForm.errors.bank_account_number" class="mt-1 block text-[11px] text-rose-600">{{ revisionForm.errors.bank_account_number }}</span>
                                     </label>
 
                                     <div class="border-t border-[#edf1f6] pt-4">
@@ -631,7 +632,7 @@ function maskAccount(number) {
             </div>
 
             <!-- FOOTER -->
-            <footer class="mt-8 flex flex-col gap-3 border-t border-[#e1e7ef] pt-5 text-[10px] text-[#94a3b8] sm:flex-row sm:items-center sm:justify-between">
+            <footer class="mt-8 flex flex-col gap-3 border-t border-[#e1e7ef] pt-5 text-xs text-[#64748b] sm:flex-row sm:items-center sm:justify-between">
                 <p>© Foodcourt UNESA · Universitas Negeri Surabaya</p>
                 <div class="flex items-center gap-4">
                     <Link href="/daftar-stand" class="font-semibold text-[#0b3c6f] hover:underline">Daftar Tenant</Link>

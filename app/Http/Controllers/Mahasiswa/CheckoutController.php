@@ -13,10 +13,13 @@ use App\Models\Pesanan;
 use App\Models\Refund;
 use App\Models\Transaksi;
 use App\Services\ActivityLogger;
+use App\Services\IpaymuService;
+use App\Services\MidtransQrisService;
 use App\Services\StanAvailabilityService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -61,7 +64,7 @@ class CheckoutController extends Controller
                 'exists:mejas,id',
             ],
             'items' => ['nullable', 'array', 'min:1'],
-            'items.*.id_menu' => ['required_with:items', 'integer', 'exists:menus,id'],
+            'items.*.id_menu' => ['required_with:items', 'integer', Rule::exists('menus', 'id')->whereNull('deleted_at')],
             'items.*.jumlah' => ['required_with:items', 'integer', 'min:1'],
             'items.*.catatan' => ['nullable', 'string', 'max:500'],
         ]);
@@ -231,9 +234,14 @@ class CheckoutController extends Controller
                 ]);
             });
         } catch (RuntimeException $e) {
+            Log::error('Gagal membuat pembayaran melalui gateway saat checkout.', [
+                'user_id' => $user->id,
+                'error' => $e->getMessage(),
+            ]);
+
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage(),
+                'message' => 'Layanan pembayaran sedang mengalami gangguan. Silakan coba beberapa saat lagi.',
             ], 502);
         }
 
@@ -268,12 +276,18 @@ class CheckoutController extends Controller
         $transaksi = $this->findAuthorizedTransaksi($request, $kodeTransaksi);
 
         if ($transaksi->status_pembayaran === 'pending') {
+            $gateway = $this->resolveGatewayForTransaksi($transaksi);
             $syncError = null;
             try {
-                $gatewayStatus = $this->paymentGateway->fetchTransactionStatus($transaksi->kode_transaksi);
-                $internalStatus = $this->paymentGateway->normalizeStatus($gatewayStatus);
-                $transaksi = $this->paymentGateway->syncTransactionStatus($transaksi, $internalStatus, $gatewayStatus);
+                $gatewayStatus = $gateway->fetchTransactionStatus($transaksi->kode_transaksi);
+                $internalStatus = $gateway->normalizeStatus($gatewayStatus);
+                $transaksi = $gateway->syncTransactionStatus($transaksi, $internalStatus, $gatewayStatus);
             } catch (RuntimeException $e) {
+                Log::error('Gagal memeriksa status pembayaran ke gateway.', [
+                    'kode_transaksi' => $transaksi->kode_transaksi,
+                    'payment_gateway' => $transaksi->payment_gateway,
+                    'error' => $e->getMessage(),
+                ]);
                 $syncError = $e;
             }
 
@@ -284,7 +298,7 @@ class CheckoutController extends Controller
                 && $transaksi->expires_at !== null
                 && $transaksi->expires_at->isPast()
             ) {
-                $transaksi = DB::transaction(function () use ($transaksi): Transaksi {
+                $transaksi = DB::transaction(function () use ($transaksi, $gateway): Transaksi {
                     /** @var Transaksi $lockedTransaksi */
                     $lockedTransaksi = Transaksi::query()
                         ->whereKey($transaksi->id)
@@ -292,7 +306,7 @@ class CheckoutController extends Controller
                         ->firstOrFail();
 
                     if ($lockedTransaksi->status_pembayaran === 'pending') {
-                        $this->paymentGateway->cancelPendingOrdersAndRestoreStock($lockedTransaksi, 'expired');
+                        $gateway->cancelPendingOrdersAndRestoreStock($lockedTransaksi, 'expired');
                     }
 
                     return $lockedTransaksi->fresh([
@@ -306,7 +320,7 @@ class CheckoutController extends Controller
             } elseif ($syncError !== null) {
                 return response()->json([
                     'success' => false,
-                    'message' => $syncError->getMessage(),
+                    'message' => 'Gagal memeriksa status pembayaran saat ini. Silakan coba beberapa saat lagi.',
                     'data' => $transaksi,
                 ], 502);
             }
@@ -406,10 +420,29 @@ class CheckoutController extends Controller
             'id_stan' => ['nullable', 'integer', 'exists:stans,id'],
         ]);
 
-        $stanId = $validated['id_stan'] ?? $transaksi->pesanans->first()?->id_stan;
+        $requestedStanId = isset($validated['id_stan']) ? (int) $validated['id_stan'] : null;
 
-        $hasReadyOrCompletedOrder = $transaksi->pesanans
-            ->when($stanId !== null, fn ($pesanans) => $pesanans->where('id_stan', (int) $stanId))
+        if ($requestedStanId !== null) {
+            $targetPesanans = $transaksi->pesanans->where('id_stan', $requestedStanId);
+
+            if ($targetPesanans->isEmpty()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Stan yang dipilih tidak termasuk dalam transaksi ini.',
+                ], 422);
+            }
+        } else {
+            $targetPesanans = $transaksi->pesanans;
+        }
+
+        if ($targetPesanans->isEmpty() || $targetPesanans->every(fn (Pesanan $pesanan): bool => $pesanan->status === 'dibatalkan')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Refund tidak dapat diajukan karena seluruh pesanan target sudah dibatalkan.',
+            ], 422);
+        }
+
+        $hasReadyOrCompletedOrder = $targetPesanans
             ->contains(fn (Pesanan $pesanan): bool => in_array($pesanan->status, ['siap diambil', 'selesai'], true));
 
         if ($hasReadyOrCompletedOrder) {
@@ -419,13 +452,18 @@ class CheckoutController extends Controller
             ], 422);
         }
 
+        $stanId = $requestedStanId ?? ($transaksi->pesanans->count() === 1 ? $transaksi->pesanans->first()?->id_stan : null);
+        $nominal = $requestedStanId !== null
+            ? (int) round((float) $targetPesanans->sum('total_harga'))
+            : (int) $transaksi->total_bayar;
+
         $refund = Refund::query()->create([
             'id_transaksi' => $transaksi->id,
             'id_pembeli' => $request->user()->id,
             'id_stan' => $stanId,
             'kode_transaksi' => $transaksi->kode_transaksi,
             'alasan' => $validated['alasan'],
-            'nominal' => (int) $transaksi->total_bayar,
+            'nominal' => $nominal,
             'status' => 'pending',
         ]);
 
@@ -442,6 +480,22 @@ class CheckoutController extends Controller
             'message' => 'Permintaan refund berhasil dikirim dan menunggu persetujuan admin.',
             'data' => $refund,
         ], 201);
+    }
+
+    protected function resolveGatewayForTransaksi(Transaksi $transaksi): PaymentGateway
+    {
+        $defaultGateway = strtolower(trim((string) config('services.payment_gateway', 'midtrans')));
+        $transaksiGateway = strtolower(trim((string) ($transaksi->payment_gateway ?? $defaultGateway)));
+
+        if ($transaksiGateway === $defaultGateway) {
+            return $this->paymentGateway;
+        }
+
+        return match ($transaksiGateway) {
+            'ipaymu' => app(IpaymuService::class),
+            'midtrans' => app(MidtransQrisService::class),
+            default => $this->paymentGateway,
+        };
     }
 
     protected function findAuthorizedTransaksi(Request $request, string $kodeTransaksi): Transaksi

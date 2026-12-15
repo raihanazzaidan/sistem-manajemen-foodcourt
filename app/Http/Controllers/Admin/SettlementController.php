@@ -24,7 +24,7 @@ class SettlementController extends Controller
     {
         $validated = $request->validate([
             'tanggal_mulai' => ['nullable', 'date'],
-            'tanggal_selesai' => ['nullable', 'date', 'after_or_equal:tanggal_mulai'],
+            'tanggal_selesai' => ['nullable', 'date', Rule::when($request->filled('tanggal_mulai'), ['after_or_equal:tanggal_mulai'])],
             'hanya_belum_cair' => ['nullable', 'boolean'],
         ]);
 
@@ -46,8 +46,17 @@ class SettlementController extends Controller
             ->get()
             ->keyBy('id_stan');
 
-        $stans = Stan::query()
+        $stanIdsWithOrders = $rekapByStan->keys()->map(fn ($id): int => (int) $id)->all();
+
+        $stans = Stan::withTrashed()
             ->with('user:id,name,email')
+            ->where(function (Builder $query) use ($stanIdsWithOrders): void {
+                $query->whereNull('deleted_at');
+
+                if ($stanIdsWithOrders !== []) {
+                    $query->orWhereIn('id', $stanIdsWithOrders);
+                }
+            })
             ->orderBy('nama_stan')
             ->get()
             ->map(function (Stan $stan) use ($rekapByStan): array {
@@ -96,7 +105,7 @@ class SettlementController extends Controller
         $validated = $request->validate([
             'status_settlement' => ['nullable', Rule::in(['belum_dicairkan', 'sudah_dicairkan'])],
             'tanggal_mulai' => ['nullable', 'date'],
-            'tanggal_selesai' => ['nullable', 'date', 'after_or_equal:tanggal_mulai'],
+            'tanggal_selesai' => ['nullable', 'date', Rule::when($request->filled('tanggal_mulai'), ['after_or_equal:tanggal_mulai'])],
         ]);
 
         $tanggalMulai = $validated['tanggal_mulai'] ?? null;
@@ -160,14 +169,15 @@ class SettlementController extends Controller
             'pesanan_ids' => ['nullable', 'array', 'min:1'],
             'pesanan_ids.*' => ['required_with:pesanan_ids', 'integer', 'exists:pesanans,id'],
             'tanggal_mulai' => ['nullable', 'date'],
-            'tanggal_selesai' => ['nullable', 'date', 'after_or_equal:tanggal_mulai'],
+            'tanggal_selesai' => ['nullable', 'date', Rule::when($request->filled('tanggal_mulai'), ['after_or_equal:tanggal_mulai'])],
         ]);
 
         $tanggalMulai = $validated['tanggal_mulai'] ?? null;
         $tanggalSelesai = $validated['tanggal_selesai'] ?? null;
         $pesananIds = $validated['pesanan_ids'] ?? null;
+        $adminId = $request->user()?->id;
 
-        $hasilPencairan = DB::transaction(function () use ($stan, $tanggalMulai, $tanggalSelesai, $pesananIds): array {
+        $hasilPencairan = DB::transaction(function () use ($stan, $tanggalMulai, $tanggalSelesai, $pesananIds, $adminId): array {
             $query = $this->paidOrdersQuery($tanggalMulai, $tanggalSelesai)
                 ->where('id_stan', $stan->id)
                 ->where('status_settlement', 'belum_dicairkan')
@@ -201,18 +211,20 @@ class SettlementController extends Controller
 
                 foreach ($pendingRequests as $pendingReq) {
                     $reqIds = array_map('intval', $pendingReq->pesanan_ids ?? []);
-                    $stillUnsettled = $reqIds !== []
-                        ? Pesanan::query()
-                            ->whereIn('id', $reqIds)
-                            ->where('status_settlement', 'belum_dicairkan')
-                            ->exists()
-                        : false;
+                    if ($reqIds === []) {
+                        continue;
+                    }
+
+                    $stillUnsettled = Pesanan::query()
+                        ->whereIn('id', $reqIds)
+                        ->where('status_settlement', 'belum_dicairkan')
+                        ->exists();
 
                     if (! $stillUnsettled) {
                         $pendingReq->update([
                             'status' => 'disetujui',
                             'catatan_admin' => 'Diselesaikan melalui pencatatan settlement manual.',
-                            'processed_by' => auth()->id(),
+                            'processed_by' => $adminId,
                             'processed_at' => now(),
                         ]);
                     }
@@ -302,10 +314,16 @@ class SettlementController extends Controller
 
             $pesananIds = array_map('intval', $locked->pesanan_ids ?? []);
 
+            if ($pesananIds === []) {
+                throw ValidationException::withMessages([
+                    'settlement' => ['Pengajuan pencairan tidak memiliki daftar pesanan yang valid.'],
+                ]);
+            }
+
             $ordersToSettle = $this->paidOrdersQuery()
                 ->where('id_stan', $locked->id_stan)
                 ->where('status_settlement', 'belum_dicairkan')
-                ->when($pesananIds !== [], fn (Builder $q): Builder => $q->whereIn('id', $pesananIds))
+                ->whereIn('id', $pesananIds)
                 ->lockForUpdate()
                 ->get();
 

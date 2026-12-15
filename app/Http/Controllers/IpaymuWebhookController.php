@@ -94,10 +94,14 @@ class IpaymuWebhookController extends Controller
             ], 502);
         }
 
+        $verifiedData = is_array($verifiedResponse['Data'] ?? null) ? $verifiedResponse['Data'] : [];
+        $numericTransactionId = trim((string) ($verifiedData['TransactionId'] ?? $transactionId));
+        if ($numericTransactionId !== '' && ctype_digit($numericTransactionId) && $transaksi->payment_reference !== $numericTransactionId) {
+            $transaksi->update(['payment_reference' => $numericTransactionId]);
+        }
+
         $internalStatus = $this->ipaymuService->normalizeStatus($verifiedResponse);
         $updatedTransaksi = $this->ipaymuService->syncTransactionStatus($transaksi, $internalStatus, $verifiedResponse);
-
-        $verifiedData = is_array($verifiedResponse['Data'] ?? null) ? $verifiedResponse['Data'] : [];
         WebhookLog::query()->create([
             'id_transaksi' => $updatedTransaksi->id,
             'kode_transaksi' => $updatedTransaksi->kode_transaksi,

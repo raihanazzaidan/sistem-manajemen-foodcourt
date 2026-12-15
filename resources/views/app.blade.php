@@ -10,6 +10,11 @@
     >
 
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <link rel="icon" type="image/png" href="/images/unesa.png">
+    <meta name="description" content="Sistem Manajemen dan Pemesanan Foodcourt Universitas Negeri Surabaya (UNESA).">
+    <meta property="og:title" content="Foodcourt UNESA">
+    <meta property="og:description" content="Sistem Manajemen dan Pemesanan Foodcourt Universitas Negeri Surabaya (UNESA).">
+    <meta property="og:image" content="/images/Eatery-unesa.png">
 
     @vite([
         'resources/css/app.css',

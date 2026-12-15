@@ -1,4 +1,4 @@
-﻿
+
 <script setup>
 import { computed, ref } from 'vue';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
@@ -44,9 +44,9 @@ const submit = () => {
         </svg>
 
         <!-- GAMBAR FOODCOURT UNESA -->
-        <section class="foodcourt-image relative z-20 h-[230px] w-full overflow-hidden sm:h-[260px] lg:absolute lg:inset-y-0 lg:left-0 lg:h-full lg:w-[64%] lg:overflow-visible">
+        <section class="foodcourt-image pointer-events-none relative z-20 h-[230px] w-full overflow-hidden sm:h-[260px] lg:absolute lg:inset-y-0 lg:left-0 lg:h-full lg:w-[64%] lg:overflow-visible">
             <img
-                src="/images/eatery-unesa.png"
+                src="/images/Eatery-unesa.png"
                 alt="Ilustrasi Foodcourt UNESA"
                 class="foodcourt-image-content h-full w-full"
             >
@@ -91,11 +91,11 @@ const submit = () => {
 
                 <!-- HEADER LOGIN -->
                 <div class="mb-8">
-                    <p class="text-[35px] font-bold uppercase tracking-[em] text-[#f5b800]">
+                    <p class="text-[35px] font-bold uppercase text-[#f5b800]">
                         FOODCOURT UNESA
                     </p>
 
-                    <h1 class="mt text-[30px] font-extrabold tracking-tight text-white sm:text-[34px]">
+                    <h1 class="mt-1 text-[30px] font-extrabold tracking-tight text-white sm:text-[34px]">
                         LOGIN
                     </h1>
                 </div>
@@ -244,12 +244,20 @@ const submit = () => {
                 </div>
 
                 <!-- PENDAFTARAN -->
-                <p class="mt-6 text-center text-[12px] text-[#c6d5e5]">
-                    Belum punya akun?
-                    <Link href="/daftar-stand" class="font-bold text-[#f5b800] hover:underline">
-                        Daftar sekarang
-                    </Link>
-                </p>
+                <div class="mt-6 space-y-2 text-center text-[12px] text-[#c6d5e5]">
+                    <p>
+                        Belum punya akun?
+                        <Link href="/daftar-stand" class="font-bold text-[#f5b800] hover:underline">
+                            Daftar sekarang
+                        </Link>
+                    </p>
+                    <p>
+                        Sudah mendaftar stand?
+                        <Link href="/status-pendaftaran" class="font-bold text-[#f5b800] hover:underline">
+                            Cek status pendaftaran
+                        </Link>
+                    </p>
+                </div>
             </div>
         </section>
     </main>

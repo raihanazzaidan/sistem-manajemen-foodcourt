@@ -119,20 +119,20 @@ function openMenu(item) {
                 <div class="flex flex-col justify-between gap-5 p-5 sm:p-6">
                     <div class="space-y-3">
                         <div class="flex flex-wrap items-center gap-2">
-                            <span class="rounded-full bg-[#edf3fa] px-3 py-1 text-[11px] font-bold text-[#0b3c6f]">{{ menuData.kategori }}</span>
-                            <span class="rounded-full px-3 py-1 text-[11px] font-semibold" :class="menuData.stok > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'">
+                            <span class="rounded-full bg-[#edf3fa] px-3 py-1 text-xs font-bold text-[#0b3c6f]">{{ menuData.kategori }}</span>
+                            <span class="rounded-full px-3 py-1 text-xs font-semibold" :class="menuData.stok > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'">
                                 {{ menuData.stok > 0 ? `Tersedia ${menuData.stok}` : 'Stok habis' }}
                             </span>
                         </div>
 
-                        <h1 class="text-xl font-bold text-[#172033] sm:text-2xl">{{ menuData.nama_menu }}</h1>
+                        <h1 class="text-2xl font-bold tracking-tight text-[#111827] sm:text-3xl">{{ menuData.nama_menu }}</h1>
                         <p class="text-sm leading-6 text-[#66758a]">{{ menuData.deskripsi }}</p>
                         <p class="text-xl font-extrabold text-[#0b3c6f]">{{ formatRupiah(menuData.harga) }}</p>
 
                         <div v-if="tenant" class="flex items-center gap-3 rounded-xl border border-[#edf1f6] bg-[#fafbfd] p-3">
                             <img :src="tenant.logo" :alt="tenant.nama_stan" class="h-11 w-11 rounded-lg border border-[#e5eaf1] object-cover">
                             <div class="min-w-0 flex-1">
-                                <Link :href="`/mahasiswa/tenant/${tenant.id}`" class="block truncate text-sm font-bold text-[#172033] hover:text-[#0b3c6f]">
+                                <Link :href="`/mahasiswa/tenant/${tenant.id}`" class="block truncate text-sm font-bold text-[#111827] hover:text-[#0b3c6f]">
                                     {{ tenant.nama_stan }}
                                 </Link>
                                 <p class="mt-0.5 text-xs text-[#66758a]">
@@ -144,32 +144,32 @@ function openMenu(item) {
 
                     <div class="space-y-3 border-t border-[#edf1f6] pt-4">
                         <div>
-                            <label class="text-xs font-semibold text-[#475569]">Catatan untuk tenant (opsional)</label>
-                            <input v-model="note" type="text" maxlength="500" placeholder="Contoh: pedas sedang, tanpa bawang..." class="mt-1.5 h-10 w-full rounded-lg border border-[#dce4ee] px-3 text-xs outline-none focus:border-[#0b3c6f]">
+                            <label class="text-sm font-semibold text-[#111827]">Catatan untuk tenant (opsional)</label>
+                            <input v-model="note" type="text" maxlength="500" placeholder="Contoh: pedas sedang, tanpa bawang..." class="mt-1.5 h-10 w-full rounded-lg border border-[#dce4ee] px-3 text-sm text-[#111827] outline-none focus:border-[#0b3c6f]">
                         </div>
 
                         <div class="flex flex-wrap items-center gap-3">
                             <div class="flex h-10 items-center rounded-lg border border-[#dce4ee]">
-                                <button type="button" class="h-10 w-9 text-[#0b3c6f]" @click="quantity = Math.max(1, quantity - 1)">
+                                <button type="button" aria-label="Kurangi jumlah" class="h-10 w-9 text-[#0b3c6f]" @click="quantity = Math.max(1, quantity - 1)">
                                     <MahasiswaIcon name="minus" class="mx-auto" :size="14" />
                                 </button>
-                                <span class="w-8 text-center text-xs font-bold">{{ quantity }}</span>
-                                <button type="button" class="h-10 w-9 text-[#0b3c6f] disabled:opacity-40" :disabled="quantity >= Math.max(1, remainingStock)" @click="quantity = Math.min(Math.max(1, remainingStock), quantity + 1)">
+                                <span class="w-8 text-center text-sm font-bold text-[#111827]">{{ quantity }}</span>
+                                <button type="button" aria-label="Tambah jumlah" class="h-10 w-9 text-[#0b3c6f] disabled:opacity-40" :disabled="quantity >= Math.max(1, remainingStock)" @click="quantity = Math.min(Math.max(1, remainingStock), quantity + 1)">
                                     <MahasiswaIcon name="plus" class="mx-auto" :size="14" />
                                 </button>
                             </div>
 
-                            <button type="button" class="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-[#0b3c6f] px-4 text-xs font-semibold text-white hover:bg-[#164d80] disabled:bg-slate-300" :disabled="remainingStock <= 0 || (tenant && !tenant.is_open) || adding" @click="addMainMenu">
+                            <button type="button" class="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-[#0b3c6f] px-4 text-sm font-semibold text-white hover:bg-[#164d80] disabled:bg-slate-300" :disabled="remainingStock <= 0 || (tenant && !tenant.is_open) || adding" @click="addMainMenu">
                                 <MahasiswaIcon name="cart" :size="16" />
-                                {{ adding ? 'Menambahkan...' : (tenant && !tenant.is_open ? 'Stan sedang tutup' : (remainingStock <= 0 && menuData.stok > 0 ? 'Stok sudah di keranjang' : 'Tambah ke keranjang')) }}
+                                {{ adding ? 'Menambahkan...' : (menuData.stok <= 0 ? 'Stok habis' : (tenant && !tenant.is_open ? 'Stan sedang tutup' : (remainingStock <= 0 ? 'Stok sudah di keranjang' : 'Tambah ke keranjang'))) }}
                             </button>
 
-                            <Link href="/mahasiswa/cart" class="inline-flex h-10 items-center justify-center rounded-lg border border-[#dce4ee] px-4 text-xs font-semibold text-[#0b3c6f] hover:bg-[#f5f7fa]">
+                            <Link href="/mahasiswa/cart" class="inline-flex h-10 items-center justify-center rounded-lg border border-[#dce4ee] px-4 text-sm font-semibold text-[#0b3c6f] hover:bg-[#f5f7fa]">
                                 Keranjang ({{ mahasiswaStore.itemCount }})
                             </Link>
                         </div>
 
-                        <p v-if="inCartQuantity > 0" class="text-[11px] font-medium text-[#0b3c6f]">
+                        <p v-if="inCartQuantity > 0" class="text-xs font-medium text-[#0b3c6f]">
                             Sudah ada {{ inCartQuantity }}× di keranjang (sisa stok dapat ditambah: {{ remainingStock }}).
                         </p>
                     </div>
@@ -179,7 +179,7 @@ function openMenu(item) {
 
         <section v-if="tenant?.menus?.length" class="space-y-3">
             <div>
-                <h2 class="text-base font-bold text-[#172033] sm:text-lg">Menu lain dari {{ tenant.nama_stan }}</h2>
+                <h2 class="text-base font-bold text-[#111827] sm:text-lg">Menu lain dari {{ tenant.nama_stan }}</h2>
                 <p class="mt-0.5 text-xs text-[#66758a]">Lengkapi pesananmu dari tenant yang sama.</p>
             </div>
             <div class="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
@@ -188,7 +188,7 @@ function openMenu(item) {
         </section>
     </div>
 
-    <div v-if="toast" class="fixed inset-x-3 z-[80] flex items-center justify-between gap-3 rounded-xl bg-[#172033] px-4 py-3 text-xs font-medium text-white shadow-xl sm:inset-x-auto sm:left-1/2 sm:w-auto sm:max-w-md sm:-translate-x-1/2" :class="mahasiswaStore.itemCount > 0 ? 'bottom-24' : 'bottom-5'">
+    <div v-if="toast" class="fixed inset-x-3 z-[80] flex items-center justify-between gap-3 rounded-xl bg-[#111827] px-4 py-3 text-sm font-medium text-white shadow-xl sm:inset-x-auto sm:left-1/2 sm:w-auto sm:max-w-md sm:-translate-x-1/2" :class="mahasiswaStore.itemCount > 0 ? 'bottom-24' : 'bottom-5'">
         <span class="min-w-0 flex-1">{{ toast }}</span>
         <Link href="/mahasiswa/cart" class="shrink-0 font-bold text-[#f6c453] hover:underline">Lihat keranjang →</Link>
     </div>

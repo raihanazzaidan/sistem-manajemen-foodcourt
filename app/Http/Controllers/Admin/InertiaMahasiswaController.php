@@ -42,13 +42,17 @@ class InertiaMahasiswaController extends Controller
 
             $activities = $userLogs->map(fn (ActivityLog $log): array => [
                 'title' => $log->aktivitas,
-                'date' => ($log->created_at?->timezone('Asia/Jakarta')->translatedFormat('d F Y, H.i') ?? '-').' WIB',
+                'date' => $log->created_at
+                    ? $log->created_at->timezone('Asia/Jakarta')->translatedFormat('d F Y, H.i').' WIB'
+                    : '-',
             ])->values()->all();
 
             if ($activities === []) {
                 $activities[] = [
                     'title' => 'Akun mahasiswa terdaftar pada sistem',
-                    'date' => ($mahasiswa->created_at?->timezone('Asia/Jakarta')->translatedFormat('d F Y, H.i') ?? '-').' WIB',
+                    'date' => $mahasiswa->created_at
+                        ? $mahasiswa->created_at->timezone('Asia/Jakarta')->translatedFormat('d F Y, H.i').' WIB'
+                        : '-',
                 ];
             }
 
@@ -74,11 +78,29 @@ class InertiaMahasiswaController extends Controller
                 $paymentStatus = match ($transaksi->status_pembayaran) {
                     'paid' => 'Lunas',
                     'refunded' => 'Direfund',
-                    'expired', 'cancelled' => 'Gagal',
+                    'expired', 'cancelled', 'failed' => 'Gagal',
                     default => 'Menunggu',
                 };
 
-                $orderStatus = match ($firstOrder?->status ?? $transaksi->status) {
+                $orderStatuses = $transaksi->pesanans->pluck('status')->filter()->values();
+                $derivedStatus = $transaksi->status;
+                if ($orderStatuses->isNotEmpty()) {
+                    if ($orderStatuses->contains('sedang diproses')) {
+                        $derivedStatus = 'sedang diproses';
+                    } elseif ($orderStatuses->contains('siap diambil')) {
+                        $derivedStatus = 'siap diambil';
+                    } elseif ($orderStatuses->contains('menunggu pembayaran')) {
+                        $derivedStatus = 'menunggu pembayaran';
+                    } elseif ($orderStatuses->every(fn (string $status): bool => $status === 'dibatalkan')) {
+                        $derivedStatus = 'dibatalkan';
+                    } elseif ($orderStatuses->contains('selesai')) {
+                        $derivedStatus = 'selesai';
+                    } else {
+                        $derivedStatus = $firstOrder?->status ?? $transaksi->status;
+                    }
+                }
+
+                $orderStatus = match ($derivedStatus) {
                     'selesai' => 'Selesai',
                     'dibayar' => 'Dibayar',
                     'sedang diproses' => 'Diproses',
@@ -89,26 +111,27 @@ class InertiaMahasiswaController extends Controller
                 };
 
                 $createdAt = $transaksi->created_at?->timezone('Asia/Jakarta');
+                $formattedTime = $createdAt ? $createdAt->format('H.i').' WIB' : '-';
 
                 return [
                     'id' => $transaksi->id,
                     'code' => $transaksi->kode_transaksi,
                     'date' => $createdAt?->translatedFormat('d F Y') ?? '-',
                     'dateISO' => $createdAt?->format('Y-m-d') ?? '',
-                    'time' => ($createdAt?->format('H.i') ?? '-').' WIB',
+                    'time' => $formattedTime,
                     'tenant' => $tenantNames !== '' ? $tenantNames : '-',
                     'type' => $firstOrder?->tipe_order === 'dine-in' ? 'Dine-in' : 'Takeaway',
                     'table' => $firstOrder?->meja?->nomor ?? '-',
                     'total' => (int) $transaksi->total_bayar,
                     'paymentMethod' => 'QRIS',
                     'paymentStatus' => $paymentStatus,
-                    'paymentReference' => $transaksi->midtrans_transaction_id ?? '-',
+                    'paymentReference' => $transaksi->payment_reference ?? $transaksi->midtrans_transaction_id ?? '-',
                     'orderStatus' => $orderStatus,
                     'items' => $items,
                     'history' => [
                         [
                             'status' => $orderStatus,
-                            'time' => ($createdAt?->format('H.i') ?? '-').' WIB',
+                            'time' => $formattedTime,
                         ],
                     ],
                 ];
@@ -137,6 +160,10 @@ class InertiaMahasiswaController extends Controller
     {
         $newStatus = $mahasiswa->status === 'suspend' ? 'aktif' : 'suspend';
         $mahasiswa->update(['status' => $newStatus]);
+
+        if ($newStatus === 'suspend') {
+            $mahasiswa->user?->tokens()->delete();
+        }
 
         $nama = $mahasiswa->user?->name ?? $mahasiswa->nim;
         $label = $newStatus === 'suspend' ? 'menangguhkan' : 'mengaktifkan kembali';

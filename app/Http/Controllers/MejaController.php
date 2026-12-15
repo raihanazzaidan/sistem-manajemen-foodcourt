@@ -53,17 +53,22 @@ class MejaController extends Controller
     public function store(Request $request): JsonResponse
     {
         $nomorInput = $request->input('nomor_meja', $request->input('nomor'));
-        $request->merge(['nomor' => $nomorInput]);
+        $request->merge(['nomor' => is_string($nomorInput) ? trim($nomorInput) : $nomorInput]);
 
         $validated = $request->validate([
             'nomor' => ['required', 'string', 'max:50', 'unique:mejas,nomor'],
             'keterangan' => ['nullable', 'string', 'max:255'],
             'is_active' => ['sometimes', 'boolean'],
+        ], [
+            'nomor.required' => 'Nomor meja wajib diisi.',
+            'nomor.max' => 'Nomor meja maksimal 50 karakter.',
+            'nomor.unique' => 'Nomor meja tersebut sudah terdaftar.',
+            'keterangan.max' => 'Keterangan meja maksimal 255 karakter.',
         ]);
 
         $meja = Meja::query()->create([
-            'nomor' => $validated['nomor'],
-            'keterangan' => $validated['keterangan'] ?? null,
+            'nomor' => trim($validated['nomor']),
+            'keterangan' => isset($validated['keterangan']) ? trim((string) $validated['keterangan']) ?: null : null,
             'is_active' => $validated['is_active'] ?? true,
         ]);
 
@@ -94,14 +99,27 @@ class MejaController extends Controller
     public function update(Request $request, Meja $meja): JsonResponse
     {
         if ($request->has('nomor_meja') || $request->has('nomor')) {
-            $request->merge(['nomor' => $request->input('nomor_meja', $request->input('nomor'))]);
+            $nomorInput = $request->input('nomor_meja', $request->input('nomor'));
+            $request->merge(['nomor' => is_string($nomorInput) ? trim($nomorInput) : $nomorInput]);
         }
 
         $validated = $request->validate([
             'nomor' => ['sometimes', 'required', 'string', 'max:50', Rule::unique('mejas', 'nomor')->ignore($meja->id)],
             'keterangan' => ['nullable', 'string', 'max:255'],
             'is_active' => ['sometimes', 'boolean'],
+        ], [
+            'nomor.required' => 'Nomor meja wajib diisi.',
+            'nomor.max' => 'Nomor meja maksimal 50 karakter.',
+            'nomor.unique' => 'Nomor meja tersebut sudah terdaftar.',
+            'keterangan.max' => 'Keterangan meja maksimal 255 karakter.',
         ]);
+
+        if (array_key_exists('nomor', $validated)) {
+            $validated['nomor'] = trim($validated['nomor']);
+        }
+        if (array_key_exists('keterangan', $validated)) {
+            $validated['keterangan'] = trim((string) ($validated['keterangan'] ?? '')) ?: null;
+        }
 
         $meja->update($validated);
 

@@ -95,45 +95,43 @@ onMounted(() => {
 <template>
     <Head title="Checkout · Foodcourt UNESA" />
 
-    <div class="space-y-5">
+    <div class="w-full space-y-6">
         <div>
-            <p class="text-xs font-semibold uppercase tracking-[0.12em] text-[#8a640e]">Satu langkah lagi</p>
-            <h1 class="mt-1 text-xl font-bold text-[#172033] sm:text-2xl">Checkout</h1>
-            <p class="mt-1 text-xs text-[#66758a] sm:text-sm">Pastikan informasi pesananmu sudah benar.</p>
+            <h1 class="text-2xl font-bold tracking-tight text-[#111827] sm:text-3xl">CHECKOUT</h1>
         </div>
 
-        <p v-if="cartError" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
+        <p v-if="cartError" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
             {{ cartError }}
         </p>
 
-        <section v-if="loading" class="rounded-xl border border-[#dce4ee] bg-white px-4 py-12 text-center text-xs text-[#66758a]">
+        <section v-if="loading" class="rounded-xl border border-[#dce4ee] bg-white px-4 py-12 text-center text-sm text-[#66758a]">
             Memuat ringkasan checkout...
         </section>
 
-        <div v-else-if="cart.length" class="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
-            <div class="space-y-4">
+        <div v-else-if="cart.length" class="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
+            <div class="space-y-5">
                 <section class="rounded-xl border border-[#dce4ee] bg-white p-4 shadow-sm sm:p-5">
-                    <h2 class="text-sm font-bold text-[#172033]">Informasi pemesan</h2>
+                    <h2 class="text-base font-bold text-[#111827]">Informasi pemesan</h2>
                     <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <div class="rounded-lg bg-[#f5f7fa] p-3">
-                            <p class="text-[11px] text-[#66758a]">Nama mahasiswa</p>
-                            <p class="mt-1 text-sm font-semibold text-[#172033]">{{ studentName }}</p>
+                        <div class="rounded-lg bg-[#f5f7fa] p-3.5">
+                            <p class="text-xs text-[#66758a]">Nama mahasiswa</p>
+                            <p class="mt-1 text-sm font-semibold text-[#111827]">{{ studentName }}</p>
                         </div>
-                        <div class="rounded-lg bg-[#f5f7fa] p-3">
-                            <p class="text-[11px] text-[#66758a]">Email</p>
-                            <p class="mt-1 break-all text-sm font-semibold text-[#172033]">{{ studentEmail }}</p>
+                        <div class="rounded-lg bg-[#f5f7fa] p-3.5">
+                            <p class="text-xs text-[#66758a]">Email</p>
+                            <p class="mt-1 break-all text-sm font-semibold text-[#111827]">{{ studentEmail }}</p>
                         </div>
                     </div>
                 </section>
 
                 <section class="rounded-xl border border-[#dce4ee] bg-white p-4 shadow-sm sm:p-5">
-                    <h2 class="text-sm font-bold text-[#172033]">Metode pemesanan</h2>
+                    <h2 class="text-base font-bold text-[#111827]">Metode pemesanan</h2>
                     <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <button type="button" class="rounded-xl border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-50" :class="orderType === 'take-away' && canTakeaway ? 'border-[#0b3c6f] bg-[#edf3fa]' : 'border-[#dce4ee] hover:bg-[#fafbfd]'" :disabled="!canTakeaway" @click="orderType = 'take-away'; selectedMejaId = ''">
                             <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-[#0b3c6f]">
                                 <MahasiswaIcon name="receipt" />
                             </span>
-                            <span class="mt-3 block text-sm font-bold text-[#172033]">Take-away</span>
+                            <span class="mt-3 block text-sm font-bold text-[#111827]">Take-away</span>
                             <span class="mt-1 block text-xs text-[#66758a]">
                                 {{ canTakeaway ? 'Ambil pesanan langsung di tenant.' : 'Tidak tersedia untuk salah satu tenant di keranjang.' }}
                             </span>
@@ -143,7 +141,7 @@ onMounted(() => {
                             <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-[#0b3c6f]">
                                 <MahasiswaIcon name="store" />
                             </span>
-                            <span class="mt-3 block text-sm font-bold text-[#172033]">Dine-in</span>
+                            <span class="mt-3 block text-sm font-bold text-[#111827]">Dine-in</span>
                             <span class="mt-1 block text-xs text-[#66758a]">
                                 {{ canDinein ? 'Nikmati makanan di area foodcourt.' : 'Tidak tersedia untuk salah satu tenant di keranjang.' }}
                             </span>
@@ -155,7 +153,7 @@ onMounted(() => {
                     </p>
 
                     <div v-if="orderType === 'dine-in' && canDinein" class="mt-4">
-                        <p class="text-xs font-semibold text-[#475569]">Pilih nomor meja</p>
+                        <p class="text-sm font-semibold text-[#111827]">Pilih nomor meja</p>
                         <div v-if="mejas.length" class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
                             <button
                                 v-for="meja in mejas"
@@ -164,11 +162,11 @@ onMounted(() => {
                                 class="rounded-lg border px-3 py-2.5 text-left transition"
                                 :class="String(selectedMejaId) === String(meja.id)
                                     ? 'border-[#0b3c6f] bg-[#edf3fa] text-[#0b3c6f] ring-1 ring-[#0b3c6f]/20'
-                                    : 'border-[#dce4ee] bg-white text-[#172033] hover:bg-[#fafbfd]'"
+                                    : 'border-[#dce4ee] bg-white text-[#111827] hover:bg-[#fafbfd]'"
                                 @click="selectedMejaId = meja.id"
                             >
-                                <span class="block text-xs font-bold">Meja {{ meja.nomor }}</span>
-                                <span v-if="meja.keterangan" class="mt-0.5 block truncate text-[10px] text-[#66758a]">{{ meja.keterangan }}</span>
+                                <span class="block text-sm font-bold">Meja {{ meja.nomor }}</span>
+                                <span v-if="meja.keterangan" class="mt-0.5 block truncate text-xs text-[#66758a]">{{ meja.keterangan }}</span>
                             </button>
                         </div>
                         <p v-else class="mt-2 rounded-lg border border-dashed border-[#cbd5e1] px-3 py-3 text-xs text-[#66758a]">
@@ -178,53 +176,53 @@ onMounted(() => {
                 </section>
             </div>
 
-            <aside class="rounded-xl border border-[#dce4ee] bg-white p-4 shadow-sm sm:p-5 xl:sticky xl:top-28">
-                <h2 class="text-base font-bold text-[#172033]">Ringkasan pesanan</h2>
+            <aside class="rounded-xl border border-[#dce4ee] bg-white p-4 shadow-sm sm:p-5 xl:sticky xl:top-5">
+                <h2 class="text-base font-bold text-[#111827]">Ringkasan pesanan</h2>
                 <div class="mt-3 space-y-3">
                     <div v-for="group in groups" :key="group.id" class="border-b border-[#edf1f6] pb-3">
                         <div class="flex items-center justify-between gap-2">
-                            <p class="text-xs font-bold text-[#0b3c6f]">{{ group.name }}</p>
-                            <span class="rounded-full bg-[#edf3fa] px-2 py-0.5 text-[10px] font-semibold text-[#0b3c6f]">
+                            <p class="text-sm font-bold text-[#0b3c6f]">{{ group.name }}</p>
+                            <span class="rounded-full bg-[#edf3fa] px-2.5 py-0.5 text-xs font-semibold text-[#0b3c6f]">
                                 Estimasi {{ group.eta }}
                             </span>
                         </div>
-                        <p v-if="group.stanNote" class="mt-1 rounded bg-[#f8fafc] px-2 py-1 text-[10px] text-[#475569]">
+                        <p v-if="group.stanNote" class="mt-1.5 rounded bg-[#f8fafc] px-2.5 py-1.5 text-xs text-[#475569]">
                             Info stan: {{ group.stanNote }}
                         </p>
-                        <div v-for="item in group.items" :key="item.id" class="mt-2 flex justify-between gap-3 text-xs">
+                        <div v-for="item in group.items" :key="item.id" class="mt-2 flex justify-between gap-3 text-sm">
                             <div class="min-w-0">
                                 <span class="text-[#66758a]">{{ item.quantity }}× {{ item.name }}</span>
-                                <p v-if="item.note" class="mt-0.5 truncate text-[10px] text-[#8b99aa]">Catatan: {{ item.note }}</p>
+                                <p v-if="item.note" class="mt-0.5 truncate text-xs text-[#66758a]">Catatan: {{ item.note }}</p>
                             </div>
-                            <span class="shrink-0 font-semibold text-[#172033]">{{ formatRupiah(item.price * item.quantity) }}</span>
+                            <span class="shrink-0 font-semibold text-[#111827]">{{ formatRupiah(item.price * item.quantity) }}</span>
                         </div>
                     </div>
                 </div>
 
-                <div class="mt-4 flex justify-between text-xs text-[#66758a]">
+                <div class="mt-4 flex justify-between text-sm text-[#66758a]">
                     <span>Subtotal</span>
-                    <span>{{ formatRupiah(mahasiswaStore.subtotal) }}</span>
+                    <span class="font-medium text-[#111827]">{{ formatRupiah(mahasiswaStore.subtotal) }}</span>
                 </div>
                 <div class="my-3 h-px bg-[#edf1f6]"></div>
-                <div class="flex justify-between text-sm font-bold text-[#172033]">
+                <div class="flex justify-between text-base font-bold text-[#111827]">
                     <span>Total pembayaran</span>
                     <span class="text-[#0b3c6f]">{{ formatRupiah(mahasiswaStore.subtotal) }}</span>
                 </div>
 
                 <p v-if="error" class="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{{ error }}</p>
 
-                <button type="button" class="mt-5 h-11 w-full rounded-lg bg-[#0b3c6f] text-xs font-semibold text-white hover:bg-[#164d80] disabled:bg-slate-300" :disabled="submitting || hasServiceConflict" @click="submitOrder">
+                <button type="button" class="mt-5 h-11 w-full rounded-lg bg-[#0b3c6f] text-sm font-semibold text-white hover:bg-[#164d80] disabled:bg-slate-300" :disabled="submitting || hasServiceConflict" @click="submitOrder">
                     {{ submitting ? 'Memproses...' : 'Buat pesanan & bayar QRIS' }}
                 </button>
-                <Link href="/mahasiswa/cart" class="mt-3 block text-center text-xs font-semibold text-[#0b3c6f] hover:underline">
+                <Link href="/mahasiswa/cart" class="mt-3 block text-center text-sm font-semibold text-[#0b3c6f] hover:underline">
                     Kembali ke keranjang
                 </Link>
             </aside>
         </div>
 
         <section v-else class="rounded-xl border border-dashed border-[#cbd5e1] bg-white px-4 py-14 text-center">
-            <p class="text-sm font-semibold text-[#172033]">Belum ada item untuk checkout</p>
-            <Link href="/mahasiswa/menu" class="mt-3 inline-flex h-10 items-center rounded-lg bg-[#0b3c6f] px-4 text-xs font-semibold text-white">
+            <p class="text-sm font-semibold text-[#111827]">Belum ada item untuk checkout</p>
+            <Link href="/mahasiswa/menu" class="mt-3 inline-flex h-10 items-center rounded-lg bg-[#0b3c6f] px-4 text-sm font-semibold text-white">
                 Jelajahi menu
             </Link>
         </section>

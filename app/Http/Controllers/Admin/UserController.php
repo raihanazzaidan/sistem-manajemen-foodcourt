@@ -28,6 +28,10 @@ class UserController extends Controller
     // create user
     public function store(Request $request)
     {
+        if ($request->has('email') && is_string($request->input('email'))) {
+            $request->merge(['email' => strtolower(trim($request->input('email')))]);
+        }
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users'],
@@ -36,6 +40,8 @@ class UserController extends Controller
         ]);
 
         $user = User::create($validated);
+
+        ActivityLogger::log('Tambah', 'Pengguna', "Menambahkan akun {$user->email}", $request->user(), ['user_id' => $user->id]);
 
         return response()->json([
             'success' => true,
@@ -57,12 +63,23 @@ class UserController extends Controller
     // update user
     public function update(Request $request, User $user)
     {
+        if ($request->has('email') && is_string($request->input('email'))) {
+            $request->merge(['email' => strtolower(trim($request->input('email')))]);
+        }
+
         $validated = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'email' => ['sometimes', 'required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'password' => ['sometimes', 'required', 'string', 'min:8'],
             'role' => ['sometimes', 'required', 'string', Rule::in(['admin', 'penjual', 'mahasiswa'])],
         ]);
+
+        if ((int) $request->user()?->id === (int) $user->id && array_key_exists('role', $validated) && $validated['role'] !== $user->role) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Anda tidak dapat mengubah peran akun Anda sendiri.',
+            ], 422);
+        }
 
         $user->update($validated);
 

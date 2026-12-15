@@ -9,6 +9,7 @@ use App\Models\Menu;
 use App\Services\StanAvailabilityService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class KeranjangController extends Controller
@@ -20,8 +21,21 @@ class KeranjangController extends Controller
 
         $keranjang->load(['items.menu.stan.pengaturanOperasional']);
 
+        $invalidItemIds = $keranjang->items
+            ->filter(fn (ItemKeranjang $item): bool => $item->menu === null || $item->menu->stan === null)
+            ->pluck('id')
+            ->all();
+
+        if ($invalidItemIds !== []) {
+            ItemKeranjang::query()->whereIn('id', $invalidItemIds)->delete();
+            $keranjang->setRelation(
+                'items',
+                $keranjang->items->reject(fn (ItemKeranjang $item): bool => in_array($item->id, $invalidItemIds, true))->values()
+            );
+        }
+
         $ringkasanPerStan = $keranjang->items
-            ->groupBy(fn (ItemKeranjang $item): int => (int) $item->menu?->id_stan)
+            ->groupBy(fn (ItemKeranjang $item): int => (int) $item->menu->id_stan)
             ->map(function ($items) {
                 $stan = $items->first()?->menu?->stan;
                 $subtotal = $items->sum(fn (ItemKeranjang $item): int => (int) $item->menu->harga * (int) $item->jumlah);
@@ -51,7 +65,7 @@ class KeranjangController extends Controller
     public function storeItem(Request $request, StanAvailabilityService $availabilityService): JsonResponse
     {
         $validated = $request->validate([
-            'id_menu' => ['required', 'integer', 'exists:menus,id'],
+            'id_menu' => ['required', 'integer', Rule::exists('menus', 'id')->whereNull('deleted_at')],
             'jumlah' => ['required', 'integer', 'min:1'],
             'catatan' => ['nullable', 'string', 'max:500'],
         ]);
@@ -120,13 +134,18 @@ class KeranjangController extends Controller
             'catatan' => ['nullable', 'string', 'max:500'],
         ]);
 
-        if (isset($validated['jumlah'])) {
-            $menu = $itemKeranjang->menu;
-            if ($menu !== null && $menu->stok < (int) $validated['jumlah']) {
-                throw ValidationException::withMessages([
-                    'jumlah' => ["Stok menu '{$menu->nama_menu}' tidak mencukupi (tersisa {$menu->stok})."],
-                ]);
-            }
+        $menu = $itemKeranjang->menu()->with('stan')->first();
+
+        if ($menu === null || $menu->stan === null || $menu->stan->status !== 'aktif') {
+            throw ValidationException::withMessages([
+                'id_menu' => ['Menu atau stan sudah tidak tersedia atau tidak aktif.'],
+            ]);
+        }
+
+        if (isset($validated['jumlah']) && $menu->stok < (int) $validated['jumlah']) {
+            throw ValidationException::withMessages([
+                'jumlah' => ["Stok menu '{$menu->nama_menu}' tidak mencukupi (tersisa {$menu->stok})."],
+            ]);
         }
 
         $itemKeranjang->update($validated);

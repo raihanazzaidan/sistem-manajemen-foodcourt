@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\PengaturanStan;
 use App\Models\Stan;
+use Carbon\CarbonInterface;
 use Illuminate\Validation\ValidationException;
 
 class StanAvailabilityService
@@ -26,22 +27,21 @@ class StanAvailabilityService
             return false;
         }
 
-        $now = now();
-        $today = $now->toDateString();
-        $special = collect($settings->jadwal_khusus ?? [])->first(function (array $entry) use ($today): bool {
-            $start = $entry['tanggal_mulai'] ?? null;
-            $end = $entry['tanggal_selesai'] ?? $start;
+        $now = now('Asia/Jakarta');
 
-            return $start && $end && $today >= $start && $today <= $end;
-        });
+        if ($this->isWithinOvernightContinuation($settings, $now)) {
+            return true;
+        }
+
+        $today = $now->toDateString();
+        $special = $this->findSpecialSchedule($settings, $today);
 
         if ($special !== null) {
             return ($special['jenis'] ?? 'tutup') === 'jam_khusus'
-                && $this->withinHours($now->format('H:i'), $special['jam_buka'] ?? null, $special['jam_tutup'] ?? null);
+                && $this->withinTodayHours($now->format('H:i'), $special['jam_buka'] ?? null, $special['jam_tutup'] ?? null);
         }
 
-        $dayKeys = [1 => 'sen', 2 => 'sel', 3 => 'rab', 4 => 'kam', 5 => 'jum', 6 => 'sab', 7 => 'min'];
-        $day = collect($settings->jam_operasional ?? [])->firstWhere('hari', $dayKeys[(int) $now->isoWeekday()]);
+        $day = $this->findDaySchedule($settings, $now);
         if (! $day || ! ($day['aktif'] ?? false)) {
             return false;
         }
@@ -49,7 +49,7 @@ class StanAvailabilityService
             return true;
         }
 
-        return $this->withinHours($now->format('H:i'), $day['jam_buka'] ?? null, $day['jam_tutup'] ?? null);
+        return $this->withinTodayHours($now->format('H:i'), $day['jam_buka'] ?? null, $day['jam_tutup'] ?? null);
     }
 
     /** Ensure the outlet can accept this order type at the current server time. */
@@ -85,14 +85,14 @@ class StanAvailabilityService
             ]);
         }
 
-        $now = now();
-        $today = $now->toDateString();
-        $special = collect($settings->jadwal_khusus ?? [])->first(function (array $entry) use ($today): bool {
-            $start = $entry['tanggal_mulai'] ?? null;
-            $end = $entry['tanggal_selesai'] ?? $start;
+        $now = now('Asia/Jakarta');
 
-            return $start && $end && $today >= $start && $today <= $end;
-        });
+        if ($this->isWithinOvernightContinuation($settings, $now)) {
+            return;
+        }
+
+        $today = $now->toDateString();
+        $special = $this->findSpecialSchedule($settings, $today);
 
         if ($special !== null) {
             if (($special['jenis'] ?? 'tutup') === 'tutup') {
@@ -101,7 +101,7 @@ class StanAvailabilityService
                 ]);
             }
 
-            if (! $this->withinHours($now->format('H:i'), $special['jam_buka'] ?? null, $special['jam_tutup'] ?? null)) {
+            if (! $this->withinTodayHours($now->format('H:i'), $special['jam_buka'] ?? null, $special['jam_tutup'] ?? null)) {
                 throw ValidationException::withMessages([
                     'stan' => ['Pesanan belum dapat diterima di luar jam operasional khusus hari ini.'],
                 ]);
@@ -110,9 +110,7 @@ class StanAvailabilityService
             return;
         }
 
-        $dayKeys = [1 => 'sen', 2 => 'sel', 3 => 'rab', 4 => 'kam', 5 => 'jum', 6 => 'sab', 7 => 'min'];
-        $dayKey = $dayKeys[(int) $now->isoWeekday()];
-        $day = collect($settings->jam_operasional ?? [])->firstWhere('hari', $dayKey);
+        $day = $this->findDaySchedule($settings, $now);
 
         if (! $day || ! ($day['aktif'] ?? false)) {
             throw ValidationException::withMessages([
@@ -124,27 +122,86 @@ class StanAvailabilityService
             return;
         }
 
-        if (! $this->withinHours($now->format('H:i'), $day['jam_buka'] ?? null, $day['jam_tutup'] ?? null)) {
+        if (! $this->withinTodayHours($now->format('H:i'), $day['jam_buka'] ?? null, $day['jam_tutup'] ?? null)) {
             throw ValidationException::withMessages([
                 'stan' => ['Stan sedang di luar jam operasional. Silakan pesan kembali pada jam buka.'],
             ]);
         }
     }
 
-    private function withinHours(string $current, ?string $start, ?string $end): bool
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function findSpecialSchedule(PengaturanStan $settings, string $dateString): ?array
     {
-        if (! $start || ! $end) {
-            return false;
+        return collect($settings->jadwal_khusus ?? [])->first(function (array $entry) use ($dateString): bool {
+            $start = $entry['tanggal_mulai'] ?? null;
+            $end = $entry['tanggal_selesai'] ?? $start;
+
+            return $start && $end && $dateString >= $start && $dateString <= $end;
+        });
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function findDaySchedule(PengaturanStan $settings, CarbonInterface $date): ?array
+    {
+        $dayKeys = [1 => 'sen', 2 => 'sel', 3 => 'rab', 4 => 'kam', 5 => 'jum', 6 => 'sab', 7 => 'min'];
+        $dayKey = $dayKeys[(int) $date->isoWeekday()];
+
+        return collect($settings->jam_operasional ?? [])->firstWhere('hari', $dayKey);
+    }
+
+    private function isWithinOvernightContinuation(PengaturanStan $settings, CarbonInterface $now): bool
+    {
+        $yesterday = $now->copy()->subDay();
+        $currentTime = $now->format('H:i');
+
+        $yesterdaySpecial = $this->findSpecialSchedule($settings, $yesterday->toDateString());
+        if ($yesterdaySpecial !== null) {
+            if (($yesterdaySpecial['jenis'] ?? 'tutup') !== 'jam_khusus') {
+                return false;
+            }
+
+            return $this->isOvernightEndMatch(
+                $currentTime,
+                $yesterdaySpecial['jam_buka'] ?? null,
+                $yesterdaySpecial['jam_tutup'] ?? null
+            );
         }
-        if ($start === $end) {
+
+        $yesterdayDay = $this->findDaySchedule($settings, $yesterday);
+        if (! $yesterdayDay || ! ($yesterdayDay['aktif'] ?? false) || (($yesterdayDay['buka_24_jam'] ?? false) === true)) {
             return false;
         }
 
-        // Supports an overnight schedule such as 20:00–02:00.
+        return $this->isOvernightEndMatch(
+            $currentTime,
+            $yesterdayDay['jam_buka'] ?? null,
+            $yesterdayDay['jam_tutup'] ?? null
+        );
+    }
+
+    private function isOvernightEndMatch(string $current, ?string $start, ?string $end): bool
+    {
+        if (! $start || ! $end || $start <= $end) {
+            return false;
+        }
+
+        return $current < $end;
+    }
+
+    private function withinTodayHours(string $current, ?string $start, ?string $end): bool
+    {
+        if (! $start || ! $end || $start === $end) {
+            return false;
+        }
+
         if ($start < $end) {
             return $current >= $start && $current < $end;
         }
 
-        return $current >= $start || $current < $end;
+        return $current >= $start;
     }
 }

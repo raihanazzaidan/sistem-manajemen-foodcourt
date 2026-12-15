@@ -1,6 +1,6 @@
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Lenis from 'lenis'
 import 'lenis/dist/lenis.css'
 import { Head, Link, router } from '@inertiajs/vue3'
@@ -80,6 +80,8 @@ const vReveal = {
 
 // Lenis dipasang pada area scroll internal MahasiswaLayout.
 function initLenisScroll() {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
     const content = document.querySelector('.mahasiswa-content')
     const wrapper = content?.parentElement
 
@@ -107,6 +109,7 @@ const quickFilters = [
 
 const normalizeMenu = menu => ({
     ...menu,
+    hasRealPhoto: Boolean(menu.foto && String(menu.foto).trim()),
     foto: imageUrl(menu.foto, 'menu'),
     kategori: normalizeCategory(menu.kategori),
     deskripsi: menu.deskripsi || 'Menu pilihan dari tenant.',
@@ -186,11 +189,22 @@ const featuredMenus = computed(() => [...visibleMenus.value]
     .sort((a, b) => activeQuickFilter.value === 'cheap' ? a.harga - b.harga : b.stok - a.stok)
     .slice(0, 4))
 
+const failedCategoryImages = ref({})
+
 function categoryImage(categoryId) {
-    const allMenus = normalizedTenants.value.flatMap(tenant => tenant.menus)
-    if (categoryId === 'Semua') return allMenus[0]?.foto || imageUrl('', 'menu')
-    const match = allMenus.find(menu => menu.kategori === categoryId)
-    return match?.foto || allMenus[0]?.foto || imageUrl('', 'menu')
+    if (failedCategoryImages.value[categoryId]) return ''
+    const allMenus = normalizedAllMenus.value
+    if (categoryId === 'Semua') {
+        const match = allMenus.find(menu => menu.hasRealPhoto)
+        return match ? match.foto : ''
+    }
+    const match = allMenus.find(menu => menu.kategori === categoryId && menu.hasRealPhoto)
+    return match ? match.foto : ''
+}
+
+function categoryCount(categoryId) {
+    if (categoryId === 'Semua') return normalizedAllMenus.value.length
+    return normalizedAllMenus.value.filter(menu => menu.kategori === categoryId).length
 }
 
 function showToast(message) {
@@ -224,12 +238,19 @@ function selectMenu(menu) {
 
 function selectCategory(categoryId) {
     activeCategory.value = categoryId
-    activeQuickFilter.value = 'all'
 }
 
 function selectQuickFilter(filterId) {
     activeQuickFilter.value = filterId
-    activeCategory.value = 'Semua'
+}
+
+function openRecentOrder(order) {
+    if (!order?.kode_transaksi || order.kode_transaksi === '-') return
+    router.visit(
+        order.status === 'menunggu pembayaran'
+            ? `/mahasiswa/pembayaran?order=${encodeURIComponent(order.kode_transaksi)}`
+            : `/mahasiswa/status-pesanan/${encodeURIComponent(order.kode_transaksi)}`
+    )
 }
 
 function resetFilters() {
@@ -238,11 +259,75 @@ function resetFilters() {
     activeQuickFilter.value = 'all'
 }
 
+const ANNOUNCEMENT_STORAGE_KEY = 'seen_announcement_ids'
+const showAnnouncementModal = ref(false)
+const announcementIndex = ref(0)
+
+const currentAnnouncement = computed(() => props.announcements[announcementIndex.value] || null)
+
+function readSeenAnnouncementIds() {
+    try {
+        const raw = window.sessionStorage.getItem(ANNOUNCEMENT_STORAGE_KEY)
+        const parsed = raw ? JSON.parse(raw) : []
+        return Array.isArray(parsed) ? parsed.map(String) : []
+    } catch {
+        return []
+    }
+}
+
+function checkUnseenAnnouncements() {
+    if (!props.announcements.length) {
+        showAnnouncementModal.value = false
+        return
+    }
+
+    const seen = new Set(readSeenAnnouncementIds())
+    const firstUnseenIndex = props.announcements.findIndex(item => !seen.has(String(item.id)))
+    if (firstUnseenIndex !== -1) {
+        announcementIndex.value = firstUnseenIndex
+        showAnnouncementModal.value = true
+    }
+}
+
+function closeAnnouncementPopup() {
+    showAnnouncementModal.value = false
+    try {
+        const seen = new Set(readSeenAnnouncementIds())
+        props.announcements.forEach(item => seen.add(String(item.id)))
+        window.sessionStorage.setItem(ANNOUNCEMENT_STORAGE_KEY, JSON.stringify([...seen]))
+    } catch {
+        // Abaikan jika sessionStorage tidak tersedia.
+    }
+}
+
+function prevAnnouncement() {
+    if (props.announcements.length <= 1) return
+    announcementIndex.value = (announcementIndex.value - 1 + props.announcements.length) % props.announcements.length
+}
+
+function nextAnnouncement() {
+    if (props.announcements.length <= 1) return
+    announcementIndex.value = (announcementIndex.value + 1) % props.announcements.length
+}
+
+function onAnnouncementKeydown(event) {
+    if (event.key === 'Escape' && showAnnouncementModal.value) {
+        closeAnnouncementPopup()
+    }
+}
+
+watch(() => props.announcements, () => {
+    checkUnseenAnnouncements()
+})
+
 onMounted(() => {
     initLenisScroll()
+    checkUnseenAnnouncements()
+    window.addEventListener('keydown', onAnnouncementKeydown)
 })
 
 onBeforeUnmount(() => {
+    window.removeEventListener('keydown', onAnnouncementKeydown)
     window.clearTimeout(toastTimer)
     lenisInstance?.destroy()
     lenisInstance = null
@@ -311,18 +396,6 @@ onBeforeUnmount(() => {
             </div>
         </section>
 
-        <!-- PENGUMUMAN -->
-        <section v-if="!search.trim() && announcements.length" v-reveal="180" class="space-y-2.5">
-            <h2 class="text-sm font-bold text-[#172033] sm:text-base">Pengumuman Foodcourt</h2>
-            <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
-                <article v-for="(item, index) in announcements" :key="item.id" v-reveal="index * 60" class="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
-                    <p class="text-[11px] font-semibold text-amber-800">{{ item.periode }}</p>
-                    <h3 class="mt-1 text-sm font-bold text-[#172033]">{{ item.judul }}</h3>
-                    <p class="mt-1 line-clamp-2 text-xs leading-5 text-[#475569]">{{ item.isi }}</p>
-                </article>
-            </div>
-        </section>
-
         <!-- PESANAN TERAKHIR -->
         <section v-if="!search.trim() && recentOrders.length" v-reveal="190" class="space-y-2.5">
             <div class="flex items-center justify-between gap-2">
@@ -331,7 +404,7 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
-                <button v-for="order in recentOrders.slice(0, 3)" :key="order.id" type="button" class="flex items-center justify-between gap-3 rounded-xl border border-[#e1e7ef] bg-white p-3.5 text-left transition hover:border-[#b8c9dc] hover:shadow-sm" @click="router.visit(order.status === 'menunggu pembayaran' ? `/mahasiswa/pembayaran?order=${encodeURIComponent(order.kode_transaksi)}` : `/mahasiswa/status-pesanan/${encodeURIComponent(order.kode_transaksi)}`)">
+                <button v-for="order in recentOrders.slice(0, 3)" :key="order.id" type="button" class="flex items-center justify-between gap-3 rounded-xl border border-[#e1e7ef] bg-white p-3.5 text-left transition hover:border-[#b8c9dc] hover:shadow-sm" :disabled="!order.kode_transaksi || order.kode_transaksi === '-'" @click="openRecentOrder(order)">
                     <div class="min-w-0 flex-1">
                         <p class="truncate text-xs font-bold text-[#172033]">{{ order.nama_stan }} · {{ order.nomor_antrean }}</p>
                         <p class="mt-0.5 truncate text-[11px] text-[#66758a]">{{ order.kode_transaksi }} · {{ order.created_at }}</p>
@@ -367,20 +440,63 @@ onBeforeUnmount(() => {
         <section v-if="!search.trim()" v-reveal="190" class="space-y-4 rounded-xl border border-[#e1e7ef] bg-white px-4 py-5 shadow-sm sm:px-5 sm:py-6">
             <div class="flex items-center justify-between gap-3">
                 <div>
-                    <h2 class="text-lg font-bold text-[#172033] sm:text-xl">Kategori makanan</h2>
+                    <h2 class="text-lg font-bold text-[#111827] sm:text-xl">Kategori makanan</h2>
                 </div>
                 <Link href="/mahasiswa/menu" class="shrink-0 text-sm font-semibold text-[#0b3c6f] hover:underline">Lihat semua</Link>
             </div>
 
-            <div class="flex gap-5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-8 lg:gap-10">
-                <button v-for="(category, index) in menuCategories" :key="category.id" v-reveal="index * 55" type="button" class="group flex w-[88px] shrink-0 flex-col items-center gap-2.5 text-center sm:w-[100px]" @click="selectCategory(category.id)">
-                    <span class="relative flex h-[76px] w-[76px] items-center justify-center overflow-hidden rounded-full border-2 bg-white p-0.5 transition sm:h-[86px] sm:w-[86px]" :class="activeCategory === category.id ? 'border-[#0b3c6f] shadow-[0_0_0_4px_rgba(11,60,111,.10)]' : 'border-[#e5eaf1] group-hover:border-[#b8c9dc]'">
-                        <img :src="categoryImage(category.id)" :alt="category.label" loading="lazy" class="h-full w-full rounded-full object-cover">
+            <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+                <button
+                    v-for="(category, index) in menuCategories"
+                    :key="category.id"
+                    v-reveal="index * 55"
+                    type="button"
+                    class="flex min-w-0 items-center gap-3 rounded-xl border p-3.5 text-left transition"
+                    :class="activeCategory === category.id ? 'border-[#0b3c6f] bg-[#edf3fa]/70 ring-1 ring-[#0b3c6f]/15' : 'border-[#dce4ee] bg-white hover:border-[#b8c9dc] hover:bg-[#f8fafc]'"
+                    @click="selectCategory(category.id)"
+                >
+                    <span class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#edf3fa] text-[#0b3c6f]">
+                        <img
+                            v-if="categoryImage(category.id)"
+                            :src="categoryImage(category.id)"
+                            :alt="category.label"
+                            loading="lazy"
+                            class="h-full w-full object-cover"
+                            @error="failedCategoryImages[category.id] = true"
+                        >
+                        <svg v-else-if="category.id === 'Makanan'" viewBox="0 0 24 24" class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/>
+                            <path d="M7 2v20"/>
+                            <path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>
+                        </svg>
+                        <svg v-else-if="category.id === 'Minuman'" viewBox="0 0 24 24" class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M17 8h1a4 4 0 1 1 0 8h-1"/>
+                            <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/>
+                            <line x1="6" y1="2" x2="6" y2="4"/>
+                            <line x1="10" y1="2" x2="10" y2="4"/>
+                            <line x1="14" y1="2" x2="14" y2="4"/>
+                        </svg>
+                        <svg v-else-if="category.id === 'Add On'" viewBox="0 0 24 24" class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="9"/>
+                            <path d="M12 8v8"/>
+                            <path d="M8 12h8"/>
+                        </svg>
+                        <svg v-else viewBox="0 0 24 24" class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="3" y="3" width="7" height="7" rx="1"/>
+                            <rect x="14" y="3" width="7" height="7" rx="1"/>
+                            <rect x="14" y="14" width="7" height="7" rx="1"/>
+                            <rect x="3" y="14" width="7" height="7" rx="1"/>
+                        </svg>
                     </span>
 
-                    <span class="text-sm font-semibold leading-5 sm:text-[15px]" :class="activeCategory === category.id ? 'text-[#0b3c6f]' : 'text-[#66758a]'">
-                        {{ category.label }}
-                    </span>
+                    <div class="min-w-0 flex-1">
+                        <p class="truncate text-sm font-bold" :class="activeCategory === category.id ? 'text-[#0b3c6f]' : 'text-[#111827]'">
+                            {{ category.label }}
+                        </p>
+                        <p class="mt-0.5 text-xs text-[#64748b]">
+                            {{ categoryCount(category.id) }} menu
+                        </p>
+                    </div>
                 </button>
             </div>
         </section>
@@ -455,7 +571,7 @@ onBeforeUnmount(() => {
                             <div class="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#66758a]">
                                 <span>{{ tenant.kategori }}</span>
                                 <span>·</span>
-                                <span>{{ tenant.menus.length }} menu</span>
+                                <span>{{ tenant.allMenus.length }} menu</span>
                                 <span>·</span>
                                 <span>{{ tenant.eta }}</span>
                             </div>
@@ -497,8 +613,105 @@ onBeforeUnmount(() => {
         </section>
     </div>
 
+    <!-- POP-UP PENGUMUMAN -->
+    <Transition name="modal">
+        <div
+            v-if="showAnnouncementModal && currentAnnouncement"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Pengumuman Foodcourt"
+            class="fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/50 p-4"
+            @click.self="closeAnnouncementPopup"
+        >
+            <div class="w-full max-w-md overflow-hidden rounded-2xl border border-[#dce4ee] bg-white shadow-2xl">
+                <header class="flex items-center justify-between gap-3 border-b border-[#edf1f6] px-5 py-4">
+                    <div class="flex min-w-0 items-center gap-3">
+                        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#edf3fa] text-[#0b3c6f]">
+                            <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+                                <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+                            </svg>
+                        </span>
+                        <div class="min-w-0">
+                            <p class="text-sm font-bold text-[#111827]">Pengumuman Foodcourt</p>
+                            <p v-if="announcements.length > 1" class="text-xs text-[#64748b]">
+                                {{ announcementIndex + 1 }} dari {{ announcements.length }} pengumuman
+                            </p>
+                        </div>
+                    </div>
+
+                    <button
+                        type="button"
+                        aria-label="Tutup pengumuman"
+                        class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xl leading-none text-[#64748b] transition hover:bg-[#f1f5f9] hover:text-[#111827]"
+                        @click="closeAnnouncementPopup"
+                    >
+                        &times;
+                    </button>
+                </header>
+
+                <div class="max-h-[60vh] overflow-y-auto px-5 py-5">
+                    <span
+                        v-if="currentAnnouncement.periode"
+                        class="inline-flex rounded-full bg-[#edf3fa] px-2.5 py-1 text-xs font-semibold text-[#0b3c6f]"
+                    >
+                        {{ currentAnnouncement.periode }}
+                    </span>
+
+                    <h3 class="mt-3 text-lg font-bold text-[#111827]">
+                        {{ currentAnnouncement.judul }}
+                    </h3>
+
+                    <p class="mt-2 whitespace-pre-line text-sm leading-6 text-[#475569]">
+                        {{ currentAnnouncement.isi }}
+                    </p>
+
+                    <div v-if="announcements.length > 1" class="mt-5 flex items-center justify-between gap-3 border-t border-[#edf1f6] pt-4">
+                        <button
+                            type="button"
+                            class="inline-flex h-8 items-center rounded-lg border border-[#dce4ee] px-3 text-xs font-semibold text-[#0b3c6f] transition hover:bg-[#f8fafc]"
+                            @click="prevAnnouncement"
+                        >
+                            Sebelumnya
+                        </button>
+
+                        <div class="flex items-center gap-1.5">
+                            <button
+                                v-for="(item, idx) in announcements"
+                                :key="item.id"
+                                type="button"
+                                :aria-label="`Pengumuman ${idx + 1}`"
+                                class="h-2 rounded-full transition-all"
+                                :class="idx === announcementIndex ? 'w-5 bg-[#0b3c6f]' : 'w-2 bg-[#cbd5e1] hover:bg-[#94a3b8]'"
+                                @click="announcementIndex = idx"
+                            />
+                        </div>
+
+                        <button
+                            type="button"
+                            class="inline-flex h-8 items-center rounded-lg border border-[#dce4ee] px-3 text-xs font-semibold text-[#0b3c6f] transition hover:bg-[#f8fafc]"
+                            @click="nextAnnouncement"
+                        >
+                            Berikutnya
+                        </button>
+                    </div>
+                </div>
+
+                <footer class="border-t border-[#edf1f6] bg-[#fafbfd] px-5 py-3.5">
+                    <button
+                        type="button"
+                        class="flex h-10 w-full items-center justify-center rounded-lg bg-[#0b3c6f] px-4 text-sm font-semibold text-white transition hover:bg-[#164d80]"
+                        @click="closeAnnouncementPopup"
+                    >
+                        Mengerti
+                    </button>
+                </footer>
+            </div>
+        </div>
+    </Transition>
+
     <Transition name="toast">
-        <div v-if="toast" class="fixed bottom-5 left-1/2 z-[80] -translate-x-1/2 rounded-lg bg-[#172033] px-4 py-3 text-sm font-medium text-white shadow-xl">{{ toast }}</div>
+        <div v-if="toast" class="fixed left-1/2 z-[80] -translate-x-1/2 rounded-lg bg-[#172033] px-4 py-3 text-sm font-medium text-white shadow-xl" :class="mahasiswaStore.itemCount > 0 ? 'bottom-24' : 'bottom-5'">{{ toast }}</div>
     </Transition>
 </template>
 
@@ -510,6 +723,14 @@ onBeforeUnmount(() => {
 .toast-enter-from, .toast-leave-to {
     opacity: 0;
     transform: translate(-50%, 8px);
+}
+
+.modal-enter-active, .modal-leave-active {
+    transition: opacity .18s ease;
+}
+
+.modal-enter-from, .modal-leave-to {
+    opacity: 0;
 }
 
 /* Scroll reveal */
