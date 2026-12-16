@@ -541,13 +541,13 @@ onMounted(async () => {
                     <div><p class="text-xs text-gray-500">{{ integration.provider === 'iPaymu' ? 'API Key' : 'Server Key' }}</p><p class="mt-1 text-sm font-semibold" :class="integration.server_key_configured ? 'text-emerald-700' : 'text-red-600'">{{ integration.server_key_configured ? 'Terkonfigurasi' : 'Belum dikonfigurasi' }}</p></div>
                     <div v-if="integration.provider !== 'iPaymu'"><p class="text-xs text-gray-500">Client Key</p><p class="mt-1 text-sm font-semibold" :class="integration.client_key_configured ? 'text-emerald-700' : 'text-red-600'">{{ integration.client_key_configured ? 'Terkonfigurasi' : 'Belum dikonfigurasi' }}</p></div>
                     <div><p class="text-xs text-gray-500">Status Konfigurasi</p><p class="mt-1 text-sm font-semibold" :class="integrationReady ? 'text-emerald-700' : 'text-amber-600'">{{ integrationReady ? 'Siap digunakan' : 'Perlu pemeriksaan' }}</p></div>
-                    <div><p class="text-xs text-gray-500">Status Webhook</p><span class="mt-1 inline-block rounded-full px-3 py-1 text-xs font-semibold" :class="statusClass(integration.webhook_status)">{{ integration.webhook_status || 'Belum diketahui' }}</span></div>
+                    <div v-if="false"><p class="text-xs text-gray-500">Status Webhook</p><span class="mt-1 inline-block rounded-full px-3 py-1 text-xs font-semibold" :class="statusClass(integration.webhook_status)">{{ integration.webhook_status || 'Belum diketahui' }}</span></div>
                     <div><p class="text-xs text-gray-500">Notifikasi Terakhir</p><p class="mt-1 text-sm font-semibold text-[#111827]">{{ formatDate(integration.last_webhook_at) }}</p></div>
                     <div class="sm:col-span-2"><p class="text-xs text-gray-500">Webhook Notification URL</p><p class="mt-1 break-all text-sm font-medium text-[#0b3c6f]">{{ integration.webhook_url || '-' }}</p></div>
                     <div><p class="text-xs text-gray-500">Sinkronisasi Terakhir</p><p class="mt-1 text-sm font-semibold text-[#111827]">{{ formatDate(integration.last_sync_at) }}</p></div>
                 </div>
             </section>
-            <section class="overflow-hidden rounded-xl border border-[#dce4ee] bg-white shadow-sm">
+            <section v-if="false" class="overflow-hidden rounded-xl border border-[#dce4ee] bg-white shadow-sm">
                 <div class="border-b border-[#edf1f6] px-5 py-4">
                     <h3 class="font-bold text-[#111827]">Riwayat Notifikasi Webhook</h3>
                     <p class="mt-1 text-xs text-gray-500">Riwayat notifikasi transaksi yang diterima dan diproses sistem.</p>
